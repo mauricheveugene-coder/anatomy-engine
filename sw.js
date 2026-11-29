@@ -1,4 +1,5 @@
-const CACHE='anatomy-1.0.13.1';const ASSETS=['./','./index.html','./engine.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('anatomy-')&&k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;const u=new URL(e.request.url);const scope=new URL(self.registration.scope);if(!u.pathname.startsWith(scope.pathname))return; if(e.request.mode==='navigate'){e.respondWith(caches.open(CACHE).then(c=>c.match('./index.html')).then(r=>r||fetch(e.request)));return;}e.respondWith(caches.open(CACHE).then(c=>c.match(e.request)).then(r=>r||fetch(e.request)));});
+const CACHE='anatomy-1.0.13.2';
+const ASSETS=['./index.html','./engine.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS.map(a=>new Request(new URL(a,self.registration.scope),{cache:'reload'})));await self.skipWaiting();})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{await self.clients.claim();for(const k of await caches.keys())if(k.startsWith('anatomy-')&&k!==CACHE)await caches.delete(k);const clients=await self.clients.matchAll({type:'window'});for(const c of clients)c.postMessage({type:'ANATOMY_UPDATED'});})()));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url),s=new URL(self.registration.scope);if(e.request.method!=='GET'||u.origin!==s.origin||!u.pathname.startsWith(s.pathname))return;e.respondWith((async()=>{const c=await caches.open(CACHE);const r=await c.match(e.request.mode==='navigate'?'./index.html':e.request);return r||fetch(e.request);})());});
