@@ -1,0 +1,6 @@
+// Independent signed-distance-field collision helpers, extracted unchanged.
+function sdfSample(f,x,y,z){let a=(x-f.o[0])/2,b=(y-f.o[1])/2,c=(z-f.o[2])/2;const [nx,ny,nz]=f.n;if(a<0||b<0||c<0||a>=nx-1||b>=ny-1||c>=nz-1)return 100;let i=Math.floor(a),j=Math.floor(b),k=Math.floor(c);a-=i;b-=j;c-=k;let d=0;for(let u=0;u<2;u++)for(let v=0;v<2;v++)for(let w=0;w<2;w++)d+=f.d[((i+u)*ny+j+v)*nz+k+w]*(u?a:1-a)*(v?b:1-b)*(w?c:1-c);return d/8;}
+function sdfPush(f,x,y,z){const o=f.contactOrigin||f.frame[0].now,u=f.contactAxes||f.frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k])),r=[x-o[0],y-o[1],z-o[2]],p=u.map(a=>a[0]*r[0]+a[1]*r[1]+a[2]*r[2]);const [a,b,c]=p,d=sdfSample(f,a,b,c),margin=.5;if(d>=margin)return null;const g=[sdfSample(f,a+.5,b,c)-sdfSample(f,a-.5,b,c),sdfSample(f,a,b+.5,c)-sdfSample(f,a,b-.5,c),sdfSample(f,a,b,c+.5)-sdfSample(f,a,b,c-.5)],l=Math.hypot(...g);if(l<1e-6)return null;return [0,1,2].map(k=>Math.min(3,(margin-d)/Math.max(.5,l))*(u[0][k]*g[0]+u[1][k]*g[1]+u[2][k]*g[2])/l);}
+
+function boneSdfPoints(field,pivot){const out=[];for(let i=1;i<field.n[0]-1;i+=2)for(let j=1;j<field.n[1]-1;j+=2)for(let k=1;k<field.n[2]-1;k+=2){const p=[i,j,k].map((x,a)=>field.o[a]+2*x);if(Math.hypot(...p.map((x,a)=>x-pivot[a]))>38)continue;if(Math.abs(sdfSample(field,...p))<=1.2)out.push(p);}return out;}
+
