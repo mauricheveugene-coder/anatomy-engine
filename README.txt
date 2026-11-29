@@ -1,0 +1,1 @@
+Upload all six web files to the same GitHub Pages root. For future releases update engine.js and CACHE version in sw.js together; update index.html if UI changes. Close all app/browser windows and reopen to activate a waiting update. First launch requires internet. Existing muscle engine unchanged.
