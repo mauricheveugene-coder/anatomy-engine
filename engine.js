@@ -2,7 +2,7 @@ const c=document.getElementById('c'),r=document.getElementById('r'),ctx=r.getCon
 const js=document.getElementById('joint'),bend=document.getElementById('bend'),out=document.getElementById('angle'),motion=document.getElementById('motion');
 const unit=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},sub=(a,b)=>a.map((x,i)=>x-b[i]);
 const center=id=>bones[id][2].map((x,i)=>(x+bones[id][3][i])/2);
-function boundedAngle(v,lo,hi){return Math.max(lo,Math.min(hi,Number.isFinite(v)?v:0));}
+
 const mode=(name,lo,hi,axis,ids,p)=>{let value=boundedAngle(0,lo,hi);return {name,lo,hi,axis,ids,p,get value(){return value},set value(v){value=boundedAngle(v,this.lo,this.hi)}};};
 for(let k=0;k<12;k++){let j=joints[k],side=k<6?1:-1,t=k%6; j.m=[mode('Сгибание / разгибание',j.lo,j.hi,[j.d,0,0])];
 if(t===0||t===3){j.m.push(mode('Отведение / приведение',-20,t===0?90:45,[0,-side,0]));j.m.push(mode('Осевое вращение',-45,45,unit(sub(joints[k+1].p,j.p)).map(x=>x*side)));}
@@ -23,7 +23,7 @@ const lower=new Set([0,199,...joints[3].ids,...joints[9].ids]);
 const upper=bones.map((_,i)=>i).filter(i=>!lower.has(i)&&!/hip bone|sacrum/i.test(bones[i][0])&&!lumbar.includes(i));
 extra('Поясница',center(15),[...upper,...lumbar],[mode('Наклон вперёд / назад',-20,40,[-1,0,0]),mode('Боковой наклон',-20,20,[0,1,0]),mode('Поворот',-10,10,[0,0,1])]);js.add(new Option('Поясница',14));
 // Coupled shoulder limits in slider coordinates; conservative envelope above 90 degrees.
-function shoulderFlexMax(abduction){return abduction<=0?180:abduction<90?180-124*abduction/90:56;}
+
 for(const k of [0,6]){const [f,a]=joints[k].m; a.hi=180;const fd=Object.getOwnPropertyDescriptor(f,'value'),ad=Object.getOwnPropertyDescriptor(a,'value');Object.defineProperty(f,'hi',{get(){return shoulderFlexMax(a.value)},configurable:true});Object.defineProperty(f,'value',{get:fd.get,set(v){fd.set.call(f,Math.min(v,f.hi))},configurable:true});Object.defineProperty(a,'value',{get:ad.get,set(v){ad.set.call(a,v);if(f.value>f.hi)f.value=f.hi},configurable:true});}
 // Keep the geometry-derived radioulnar axis from mode initialization.
 for(const k of [1,7]){const m=joints[k].m[1];m.ulna=k===1?99:193;m.ulnaPivot=joints[k].p;}
@@ -109,7 +109,7 @@ function v6BandTriangles(data){for(const b of v6Bands){const a=b.A.now,z=b.B.now
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
 // V6 experimental generalized-coordinate feedback; radians, metres, seconds.
-function v6StepScalar(q,w,tau,dt,lo,hi){const nextW=Math.max(-2.4,Math.min(2.4,w+dt*(tau-1.8*w)/0.12));const raw=q+dt*nextW;return {q:Math.max(lo,Math.min(hi,raw)),w:raw<lo||raw>hi?0:nextW};}
+
 function v6ShoulderImpulse(k,activation=.35,duration=.1){if(![0,6].includes(k)||!Number.isFinite(activation)||activation<0||activation>1||!Number.isFinite(duration)||duration<=0||duration>.2)throw Error('Invalid V6 input');const m=joints[k].m[1],rad=Math.PI/180,lo=m.lo*rad,hi=m.hi*rad;const bands=v6Bands.filter(b=>b.k===k);const paths=muscles.filter(b=>b.name.startsWith('Дельтовидная')&&Math.sign(b.a.rest[0])===(k===0?1:-1));const all=[...bands,...paths];const lengths=()=>all.map(b=>Math.hypot(...sub(b.B?b.B.now:b.b.now,b.A?b.A.now:b.a.now))/1000);let q=m.value*rad,w=0;const start=q,dt=duration/Math.ceil(duration/.005),steps=Math.ceil(duration/.005);const oldProbe=ikProbe;let tau=0;try{ikProbe=true;for(let i=0;i<steps;i++){const a=Math.max(lo,q-.001),b=Math.min(hi,q+.001);if(b<=a)break;m.value=a/rad;applyPose();const la=lengths();m.value=b/rad;applyPose();const lb=lengths();m.value=q/rad;applyPose();const L=lengths();tau=0;for(let j=0;j<all.length;j++){const force=j<bands.length?v6BandState(all[j].A.now,all[j].B.now,all[j].slack).tension:activation*100;tau-=force*(lb[j]-la[j])/(b-a);}({q,w}=v6StepScalar(q,w,tau,dt,lo,hi));}m.value=q/rad;}finally{ikProbe=oldProbe;syncJoint(false);applyPose();}return {start:start/rad,end:q/rad,torque:tau,steps,bands:bands.length,musclePaths:paths.length};}
 window.v6ShoulderImpulse=v6ShoulderImpulse;
 window.v6LigamentDiagnostics=()=>v6Bands.map(b=>({name:b.name,side:b.k,...v6BandState(b.A.now,b.B.now,b.slack)}));
