@@ -175,39 +175,6 @@ function musclePhysics(m,restLength,length,activation){
  const velocity=prev&&dt<.5?clamp((ratio-prev.ratio)/dt,-3,3):0,velocityFactor=velocity<0?1/(1-.35*velocity):1+.25*velocity/(1+velocity),effectiveActivation=clamp(activation,0,1);let tension=0;for(const g of sol.groups){g.tension=effectiveActivation*g.activeLength*velocityFactor+g.passive;tension+=g.weight*g.tension;}
  const areaRatio=1/sol.axial,state={time:now,velocity,velocityFactor,length,restLength,pathRatio,ratio,activation:effectiveActivation,activeLength:sol.activeLength,passive:sol.passive,tension,areaRatio,radiusScale:Math.sqrt(areaRatio),groups:sol.groups,tendonStrain,tendonLength:restLength*tp.fraction*(1+tendonStrain),fibreAxialLength:restLength*(1-tp.fraction)*sol.axial,proximalFraction:adaptive.proximal,distalFraction:adaptive.distal,proximalStrain:tendonStrain*adaptive.k/adaptive.kA,distalStrain:tendonStrain*adaptive.k/adaptive.kB,proximalStiffness:adaptive.kA,distalStiffness:adaptive.kB,equilibriumResidual:adaptive.k*tendonStrain-sol.force};m.physics=state;return state;
 }
-function elasticCoordinate(u,phys){const a=.02,b=Math.max(.06,phys.proximalFraction),c=1-Math.max(.06,phys.distalFraction),d=(b-a)*phys.proximalStrain,e=(1-a-c)*phys.distalStrain;const smooth=x=>x*x*(3-2*x);if(u<=a||u>=1-a)return u;if(u<b)return u+d*smooth((u-a)/(b-a));if(u>c)return u-e*smooth((1-a-u)/(1-a-c));return u+d-(d+e)*smooth((u-b)/(c-b));}
-function deltoidBelly(u,p){const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};return smooth((u-.001)/.018)*smooth((.985-u)/Math.max(.04,p.distalFraction));}
-
-// SI units. Reduced-order series equilibrium; illustrative parameters.
-function v6SeriesSolve(L,p,a){
- if(!Number.isFinite(L)||L<=0||!Number.isFinite(a)||a<0||a>1||![p.opt,p.tendon,p.apo,p.kt,p.ka,p.max].every(x=>Number.isFinite(x)&&x>0))throw Error('invalid parameters');
- const c=Math.cos(p.angle||0); if(c<=0)throw Error('invalid angle');
- // F = k*(strain + strain^2*20), invert without cancellation.
- const strain=(F,k)=>2*(F/k)/(1+Math.sqrt(1+80*F/k));
- const at=f=>{const r=f/p.opt;const F=p.max*c*(a*Math.exp(-((r-1)**2)/.16)+4*Math.max(0,r-1)**2);const t=p.tendon*(1+strain(F,p.kt)), ap=p.apo*(1+strain(F,p.ka));return {fiber:f,tendon:t,apo:ap,force:F,areaRatio:1/r,residual:f*c+t+ap-L};};
- // Restrict to ascending active-force branch to guarantee monotonicity.
- let lo=p.opt*.4,hi=p.opt; if(at(lo).residual>0)throw Error('short path outside model');
- if(at(hi).residual<0){ // descending branch can be nonmonotone; scan for first bracket
-  let prev=hi; const end=L/c; let found=false;for(let i=1;i<=256;i++){const x=p.opt+(end-p.opt)*i/256;if(at(x).residual>=0){lo=prev;hi=x;found=true;break;}prev=x;}if(!found)throw Error('no equilibrium');
- }
- for(let i=0;i<64;i++){const m=(lo+hi)/2;if(at(m).residual>0)hi=m;else lo=m;}
- return at((lo+hi)/2);
-}
-
-
-function v6BundleState(rest,arc,activation,angle){
- const c=Math.cos(angle),p={opt:rest*.78/c,tendon:rest*.12,apo:rest*.10,kt:6000,ka:4200,max:100,angle};
- try {const r=v6SeriesSolve(arc,p,activation);return {radius:Math.sqrt(r.areaRatio),residual:r.residual,force:r.force,tendon:r.tendon,apo:r.apo,fallback:false};}
- catch(e){return {radius:Math.sqrt(rest/Math.max(arc,rest*.35)),fallback:true};}
-}
-
-function v6MaterialCoordinate(u,rest,arc,state){
- if(state.fallback||!(arc>0))return u;
- const a=.10,b=.88,A=Math.min(.35,state.apo/arc),B=1-Math.min(.35,state.tendon/arc);
- if(u<=a)return u*A/a;
- if(u>=b)return B+(u-b)*(1-B)/(1-b);
- return A+(u-a)*(B-A)/(b-a);
-}
 function bundleGuideV5(m,A,H,transform){
  const map=(M,p)=>p.map((_,k)=>transform(M,...p,k)), mix=(a,b,t)=>a.map((x,k)=>x+(b[k]-x)*t), dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0), unit=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)}, cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
  const U=unit(sub(m.hi,m.lo)), L=Math.hypot(...sub(m.hi,m.lo))||1, E=unit(cross(U,Math.abs(U[1])<.9?[0,1,0]:[1,0,0])), F=cross(U,E), N=24, B=5;
@@ -245,9 +212,6 @@ function layerTriceps(m,H,P,Q){if(muscleRoles[m.name.match(/FJ\d+/)[0]]!=='trice
  for(let i=0;i<m.adj.length;i++){const ns=m.adj[i],w=m.points[i*4+3],pin=Math.max(0,Math.min(1,Math.min(w,1-w)*12));for(let k=0;k<3;k++){let sum=0;for(const j of ns)sum+=delta[j*3+k];p[i*3+k]+=pin*(.75*delta[i*3+k]+.25*sum/Math.max(1,ns.length));}}
 }
 // Geometric volume correction: signed tetrahedral volume and pinned gradient.
-function meshVolume(p,f,g=null){if(g)g.fill(0);let v=0;for(let i=0;i<f.length;i+=3){const a=f[i]*3,b=f[i+1]*3,c=f[i+2]*3;const ax=p[a],ay=p[a+1],az=p[a+2],bx=p[b],by=p[b+1],bz=p[b+2],cx=p[c],cy=p[c+1],cz=p[c+2];const x=by*cz-bz*cy,y=bz*cx-bx*cz,z=bx*cy-by*cx;v+=ax*x+ay*y+az*z;if(g){g[a]+=x/6;g[a+1]+=y/6;g[a+2]+=z/6;g[b]+=(cy*az-cz*ay)/6;g[b+1]+=(cz*ax-cx*az)/6;g[b+2]+=(cx*ay-cy*ax)/6;g[c]+=(ay*bz-az*by)/6;g[c+1]+=(az*bx-ax*bz)/6;g[c+2]+=(ax*by-ay*bx)/6;}}return v/6;}
-function initVolume(m){const p=m.points,f=m.faces,r=new Float32Array(m.pos.length),edges=new Map();for(let i=0;i<p.length/4;i++)for(let k=0;k<3;k++)r[i*3+k]=p[i*4+k];for(let i=0;i<f.length;i+=3)for(let k=0;k<3;k++){const a=f[i+k],b=f[i+(k+1)%3],key=Math.min(a,b)+':'+Math.max(a,b);const e=edges.get(key)||[0,0];e[0]++;e[1]+=a<b?1:-1;edges.set(key,e);}m.volumeClosed=[...edges.values()].every(e=>e[0]===2&&e[1]===0);m.restVolume=meshVolume(r,f);m.volumeGrad=new Float32Array(r.length);m.volumeWeights=new Float32Array(r.length/3);for(let i=0;i<m.volumeWeights.length;i++){const w=Math.max(0,Math.min(1,p[i*4+3]));m.volumeWeights[i]=Math.sin(Math.PI*w)**2;}}
-function preserveVolume(m){if(!m.volumeGrad)initVolume(m);const p=m.pos,f=m.faces,g=m.volumeGrad,target=m.restVolume;const before=meshVolume(p,f);m.volumeBefore=before;if(!m.volumeClosed||Math.abs(target)<1||before*target<=0)return;for(let pass=0;pass<2;pass++){const v=meshVolume(p,f,g),err=target-v;if(Math.abs(err/target)<.015)break;let den=0;for(let i=0;i<g.length;i++)den+=g[i]*g[i]*m.volumeWeights[Math.floor(i/3)];if(den<1e-8)break;const step=.65*err/den;for(let i=0;i<p.length;i+=3){const w=m.volumeWeights[i/3],x=g[i]*step*w,y=g[i+1]*step*w,z=g[i+2]*step*w,scale=Math.min(1,1.5/(Math.hypot(x,y,z)||1));p[i]+=x*scale;p[i+1]+=y*scale;p[i+2]+=z*scale;}}}
 function bellyWeight(w){const t=Math.max(0,Math.min(1,(Math.min(w,1-w)-.10)/.22));return t*t*(3-2*t);}
 function localSections(m){const N=8,p=m.pos,r=m.points,n=p.length/3;if(!m.sectionCache){const ids=new Uint8Array(n),count=new Uint32Array(N),base=new Float64Array(N*3),rad=new Float64Array(N);for(let i=0;i<n;i++){const b=Math.min(N-1,Math.floor(Math.max(0,Math.min(1,r[i*4+3]))*N));ids[i]=b;count[b]++;for(let k=0;k<3;k++)base[b*3+k]+=r[i*4+k];}for(let b=0;b<N;b++)for(let k=0;k<3;k++)base[b*3+k]/=Math.max(1,count[b]);for(let i=0;i<n;i++){const b=ids[i];for(let k=0;k<3;k++)rad[b]+=(r[i*4+k]-base[b*3+k])**2;}m.sectionCache={ids,count,base,rad,cur:new Float64Array(N*3),rr:new Float64Array(N),gain:new Float64Array(N)};}const {ids,count,base,rad,cur,rr,gain}=m.sectionCache;cur.fill(0);rr.fill(0);gain.fill(0);for(let i=0;i<n;i++)for(let k=0;k<3;k++)cur[ids[i]*3+k]+=p[i*3+k];for(let b=0;b<N;b++)for(let k=0;k<3;k++)cur[b*3+k]/=Math.max(1,count[b]);for(let i=0;i<n;i++){const b=ids[i];for(let k=0;k<3;k++)rr[b]+=(p[i*3+k]-cur[b*3+k])**2;}for(let b=1;b<N-1;b++){if(count[b]<6||count[b-1]<3||count[b+1]<3||rr[b]<1e-6)continue;const a=(b-1)*3,c=(b+1)*3,L=Math.hypot(base[c]-base[a],base[c+1]-base[a+1],base[c+2]-base[a+2]),l=Math.hypot(cur[c]-cur[a],cur[c+1]-cur[a+1],cur[c+2]-cur[a+2]);if(L<1e-5||l<1e-5)continue;gain[b]=Math.max(-.08,Math.min(.08,(Math.sqrt(rad[b]*L/(rr[b]*l))-1)*.35));}for(let i=0;i<n;i++){const b=ids[i],w=Math.max(0,Math.min(1,r[i*4+3])),x=Math.max(0,Math.min(N-1,w*N-.5)),lo=Math.floor(x),hi=Math.min(N-1,lo+1),f=(gain[lo]+(gain[hi]-gain[lo])*(x-lo))*Math.sin(Math.PI*w)**2;const a=Math.max(0,b-1)*3,c=Math.min(N-1,b+1)*3,dx=cur[c]-cur[a],dy=cur[c+1]-cur[a+1],dz=cur[c+2]-cur[a+2],ll=dx*dx+dy*dy+dz*dz;if(ll<1e-6)continue;const q=i*3,rx=p[q]-cur[b*3],ry=p[q+1]-cur[b*3+1],rz=p[q+2]-cur[b*3+2],t=(rx*dx+ry*dy+rz*dz)/ll;const X=rx-t*dx,Y=ry-t*dy,Z=rz-t*dz,response=m.del?0:Math.max(-.18,Math.min(.26,(m.physics.radiusScale-1)*.65))*bellyWeight(w),total=(f+response)*(m.bic?bellyWeight(w):1),g=Math.sign(total)*Math.min(Math.abs(total),3/(Math.hypot(X,Y,Z)||1));p[q]+=X*g;p[q+1]+=Y*g;p[q+2]+=Z*g;}}
 function stabilizeFibres(m){const p=m.pos,r=m.points;if(!m.edgeRest)m.edgeRest=m.adj.map((ns,i)=>Float64Array.from(ns,j=>Math.hypot(r[j*4]-r[i*4],r[j*4+1]-r[i*4+1],r[j*4+2]-r[i*4+2])));for(let i=0;i<m.adj.length;i++){const w=Math.max(0,Math.min(1,r[i*4+3])),pin=bellyWeight(w),ns=m.adj[i];let x=0,y=0,z=0,n=0;for(let h=0;h<ns.length;h++){const j=ns[h],a=i*3,b=j*3,dx=p[b]-p[a],dy=p[b+1]-p[a+1],dz=p[b+2]-p[a+2],len=Math.hypot(dx,dy,dz),rest=m.edgeRest[i][h];if(rest<.01||len<1e-6)continue;const q=Math.max(0,Math.min(.5,1-1.35*rest/len));x+=dx*q;y+=dy*q;z+=dz*q;n++;}const a=i*3,f=.25*pin/Math.max(1,n),scale=Math.min(f,.65/(Math.hypot(x,y,z)||1));m.tmp[a]=p[a]+x*scale;m.tmp[a+1]=p[a+1]+y*scale;m.tmp[a+2]=p[a+2]+z*scale;}p.set(m.tmp);}
