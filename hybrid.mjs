@@ -1,11 +1,28 @@
 import load from './mujoco.js';
-export async function createHybrid(){
- const mj=await load();
- const model=mj.MjModel.from_xml_string(`<mujoco><compiler angle="degree"/><option timestep="0.002" gravity="0 0 0" integrator="implicitfast"/><worldbody><body><joint name="shoulder" type="hinge" axis="0 1 0" damping="2"/><geom type="capsule" fromto="0 0 0 0 0 -.28" size=".025" mass="2"/></body></worldbody><actuator><position joint="shoulder" kp="180" kv="8"/></actuator></mujoco>`);
- const data=new mj.MjData(model), rad=Math.PI/180;
- return {step(old,target,lo,hi){data.qpos[0]=old*rad;data.qvel[0]=0;data.ctrl[0]=target*rad;mj.mj_forward(model,data);for(let i=0;i<16;i++)mj.mj_step(model,data);const x=data.qpos[0]/rad;if(!Number.isFinite(x))throw Error('MuJoCo nonfinite');return Math.max(lo,Math.min(hi,Math.min(Math.max(old,target),Math.max(Math.min(old,target),x))));},dispose(){data.delete();model.delete();}};
+export function passiveForce(L,slack,cartilage=false){if(!Number.isFinite(L)||L<0)return 0;if(cartilage){const strain=Math.min(.3,Math.max(0,(.002-L)/.002));return 5e5*strain*(1+strain)*.0001;}const e=Math.max(0,L-slack);return -Math.min(100,e<.005?1000*e*e/.01:1000*(e-.0025));}
+export async function createHybrid(spec){
+ const mj=await load(), rad=Math.PI/180, slots=new Map(), params=[[2,.28],[1.2,.23],[.35,.10],[7,.44],[3.5,.38],[.9,.14]];
+ let n=0;const actuators=[], tendons=[], loads=[], passive=[];
+ const bands=[ [[-12,-8,17],[8,-10,12]], [[-15,-13,0],[10,-12,-8]], [[-12,-12,-15],[12,-10,-24]], [[-12,12,-15],[12,10,-24]], [[-18,0,24],[9,0,14]] ];
+ // SI units; provisional cartilage point pair, not a distributed surface contact.
+ const pairs=[...bands, [[-2,0,0],[0,0,0]]];
+ const offsetPair=(q,side)=>q.map((v,i)=>v*(i===0?side:1)/1000);
+
+ const body=(j,parent)=>{const s=spec[j],p=s.p||parent,offset=p.map((v,i)=>(v-parent[i])/1000),[mass,len]=j<12?params[j%6]:[j===13?.2:1.5,.12];let xml=`<body pos="${offset.join(' ')}">`;
+ for(let a=0;a<s.m.length;a++){const m=s.m[a],name=`j${j}_${a}`,axis=m.axis||[1,0,0];slots.set(`${j}:${a}`,n++);xml+=`<joint name="${name}" axis="${axis.join(' ')}" range="${m.lo} ${m.hi}" damping="${mass*.8}" armature=".005"/>`;actuators.push(`<position joint="${name}" kp="${Math.max(20,mass*90)}" kv="${Math.max(3,mass*5)}"/>`);}
+ xml+=`<geom type="capsule" fromto="0 0 0 0 0 -${len}" size=".025" mass="${mass}" contype="0" conaffinity="0"/>`;
+ for(const c of children[j]||[])if(spec[c]){if(c===0||c===6){const side=c===0?1:-1;for(let k=0;k<3;k++){const o=spec[c].p.map((v,i)=>(v-p[i])/1000);o[0]-=side*.035;o[1]+=(k-1)*.025;o[2]+=.045;xml+=`<site name="origin${c}_${k}" pos="${o.join(' ')}" size=".003"/>`;}}if(c===0||c===6){const side=c===0?1:-1;for(let k=0;k<pairs.length;k++){const o=offsetPair(pairs[k][0],side).map((v,i)=>v+(spec[c].p[i]-p[i])/1000);xml+=`<site name="passA${c}_${k}" pos="${o.join(' ')}" size=".001"/>`;}}xml+=body(c,p);}if(j===0||j===6){for(let k=0;k<3;k++){const name=`del${j}_${k}`;xml+=`<site name="insert${j}_${k}" pos="${j===0?.012:-.012} ${(k-1)*.008} -.12" size=".003"/>`;tendons.push(`<spatial name="${name}"><site site="origin${j}_${k}"/><site site="insert${j}_${k}"/></spatial>`);loads.push({name,j,k});}}if(j===0||j===6){const side=j===0?1:-1;for(let k=0;k<pairs.length;k++){const name=`pass${j}_${k}`,a=offsetPair(pairs[k][0],side),b=offsetPair(pairs[k][1],side);xml+=`<site name="passB${j}_${k}" pos="${b.join(' ')}" size=".001"/>`;passive.push({name,j,k,slack:Math.hypot(...a.map((v,i)=>v-b[i]))*1.05});}}return xml+'</body>';};
+ const children={18:[14,3,9],14:[17],17:[0,6,12],12:[13],0:[1],1:[2],6:[7],7:[8],3:[4],4:[5],9:[10],10:[11]};
+ // Actual indices of optional digit groups are discovered by name; attach them separately.
+ const root=spec.findIndex(s=>s.name==='Таз');if(root!==18)throw Error('Unexpected pelvis index');
+ const used=new Set();function visit(j){used.add(j);for(const c of children[j]||[])visit(c);}visit(root);
+ // Digit groups have independent coordinates, not rigid-body finger chains yet.
+ const extra=spec.map((_,i)=>i).filter(i=>!used.has(i));
+ // MuJoCo permits at most six DOFs per body; split high-DOF digit groups into independent bodies.
+ let xml=body(root,[0,0,0]);for(const j of extra){for(let a=0;a<spec[j].m.length;a++){const m=spec[j].m[a],name=`j${j}_${a}`;slots.set(`${j}:${a}`,n++);xml+=`<body><joint name="${name}" axis="${(m.axis||[1,0,0]).join(' ')}" range="${m.lo} ${m.hi}" damping=".2"/><geom type="sphere" size=".02" mass=".1" contype="0" conaffinity="0"/></body>`;actuators.push(`<position joint="${name}" kp="20" kv="3"/>`);}}
+ for(const l of loads)actuators.push(`<motor tendon="${l.name}" gear="-1" ctrllimited="true" ctrlrange="0 30"/>`);
+ for(const l of passive){tendons.push(`<spatial name="${l.name}"><site site="passA${l.j}_${l.k}"/><site site="passB${l.j}_${l.k}"/></spatial>`);actuators.push(`<motor tendon="${l.name}" gear="1"/>`);}
+ const model=mj.MjModel.from_xml_string(`<mujoco><compiler angle="degree"/><option timestep=".002" gravity="0 0 0" integrator="implicitfast"/><worldbody>${xml}</worldbody><tendon>${tendons.join('')}</tendon><actuator>${actuators.join('')}</actuator></mujoco>`),data=new mj.MjData(model);
+ return {count:n,tendonCount:loads.length,passiveCount:passive.length,step(old,target,lo,hi,joint=0,axis=0,forces=null,passiveEnabled=true){const idx=slots.get(`${joint}:${axis}`);if(idx===undefined)return target;const current=typeof window!=='undefined'?window.anatomyJointSpec():spec;for(const [key,i] of slots){const [j,a]=key.split(':').map(Number);data.qpos[i]=current[j].m[a].value*rad;data.qvel[i]=0;data.ctrl[i]=data.qpos[i];}for(let i=0;i<loads.length;i++){const l=loads[i],f=forces?.[`${l.j}:${l.k}`];data.ctrl[n+i]=Number.isFinite(f)?Math.max(0,Math.min(30,f)):0;}data.qpos[idx]=old*rad;data.ctrl[idx]=target*rad;mj.mj_forward(model,data);for(let i=0;i<24;i++){mj.mj_forward(model,data);for(let k=0;k<passive.length;k++){const l=passive[k],L=data.ten_length[loads.length+k];data.ctrl[n+loads.length+k]=passiveEnabled?passiveForce(L,l.slack,l.k===5):0;}mj.mj_step(model,data);}const x=data.qpos[idx]/rad;if(!Number.isFinite(x))throw Error('MuJoCo nonfinite');return Math.max(lo,Math.min(hi,Math.max(Math.min(old,target),Math.min(Math.max(old,target),x))));},diagnostics(){return {lengths:Array.from(data.ten_length),forces:Array.from(data.actuator_force).slice(n,n+loads.length),passiveForces:Array.from(data.actuator_force).slice(n+loads.length)};},dispose(){data.delete();model.delete();}};
 }
-if(typeof document!=='undefined'){
- const status=document.getElementById('hybridStatus');
- createHybrid().then(b=>{window.anatomyHybrid=b;status.textContent='MuJoCo 4.0.1 · плечи активны';}).catch(e=>{status.textContent='MuJoCo недоступен · обычное управление';console.error(e);});
-}
+if(typeof document!=='undefined'){const status=document.getElementById('hybridStatus');Promise.resolve().then(()=>createHybrid(window.anatomyJointSpec())).then(b=>{window.anatomyHybrid=b;status.textContent=`MuJoCo 4.0.1 · ${b.count} осей`;}).catch(e=>{status.textContent='MuJoCo недоступен · обычное управление';console.error(e);});}
