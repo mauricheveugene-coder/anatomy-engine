@@ -18,6 +18,7 @@ jobs:
           curl --fail --location --retry 3 'https://huggingface.co/datasets/BoneHub/visible-human-3d-models/resolve/53bd624/visible_human_3d_models/CT/Mesh/01_Male/SPINAL_COLUMN/SACRUM.stl' -o b2-source/SACRUM.stl
           python tools/audit-bonehub-b2.py
           python tools/extract-bonehub-b2.py
+          node tools/export-b2-native.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: bonehub-b2-source
