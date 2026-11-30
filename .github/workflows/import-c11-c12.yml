@@ -1,0 +1,38 @@
+name: Import C11 and C12 validated geometry
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.head_ref == 'cartilage-c11-c12-runtime'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cartilage-c11-c12-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: labrum-data
+          run-id: 46349435353
+          github-token: ${{ github.token }}
+          path: /tmp/c11
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c12-shells
+          run-id: 46347884969
+          github-token: ${{ github.token }}
+          path: /tmp/c12
+      - run: |
+          cp /tmp/c11/labrum-data.json labrum-data.json
+          cp /tmp/c12/articular-data.json articular-c12-data.json
+          node -e "const a=require('./labrum-data.json'),b=require('./articular-c12-data.json'); if(a.meshes.length!==4||b.meshes.length!==28)process.exit(1)"
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add labrum-data.json articular-c12-data.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Import audited C11 and C12 geometry'
+          git pull --rebase origin cartilage-c11-c12-runtime
+          git push origin HEAD:cartilage-c11-c12-runtime
