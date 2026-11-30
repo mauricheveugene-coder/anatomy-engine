@@ -1,0 +1,17 @@
+name: Generate clavicle SDF
+on:
+  pull_request:
+    paths: ['tools/generate-clavicle-sdf.cjs','.github/workflows/clavicle-sdf.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/generate-clavicle-sdf.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clavicle-sdf
+          path: clavicle-sdf

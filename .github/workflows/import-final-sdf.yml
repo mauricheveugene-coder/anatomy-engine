@@ -1,0 +1,37 @@
+name: Import skull and clavicle SDF
+on:
+  pull_request:
+    paths: ['.github/workflows/import-final-sdf.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.event.pull_request.head.ref == 'sdf7-clavicle-audit'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sdf7-clavicle-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: skull-sdf
+          run-id: 46337291535
+          github-token: ${{ github.token }}
+          path: sdf6-regions
+      - uses: actions/download-artifact@v4
+        with:
+          name: clavicle-sdf
+          run-id: 46338541992
+          github-token: ${{ github.token }}
+          path: clavicle-sdf
+      - run: |
+          node -e "const fs=require('fs'),m=require('./sdf-regions/manifest.json');for(const dir of ['sdf6-regions','clavicle-sdf']){const d=JSON.parse(fs.readFileSync(dir+'/manifest.json'));if(m.stepMm!==d.stepMm||m.quantizationMm!==d.quantizationMm)throw Error('grid mismatch');for(const [k,v] of Object.entries(d.regions)){fs.copyFileSync(dir+'/'+v.file,'sdf-regions/'+v.file);m.regions[k]=v;}}m.perFieldResolution=true;const ids=Object.values(m.regions).flatMap(x=>x.ids);if(ids.length!==188||new Set(ids).size!==188)throw Error('inventory');fs.writeFileSync('sdf-regions/manifest.json',JSON.stringify(m,null,2));"
+          node tools/audit-sdf-coverage.cjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sdf-regions
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Import final 31 skull and clavicle SDF fields"
+          git pull --rebase origin sdf7-clavicle-audit
+          git push origin HEAD:sdf7-clavicle-audit

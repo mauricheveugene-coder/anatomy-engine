@@ -1,0 +1,8 @@
+name: Audit SDF coverage
+on: [pull_request, workflow_dispatch]
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-sdf-coverage.cjs

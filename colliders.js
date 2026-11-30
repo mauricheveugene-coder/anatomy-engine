@@ -1,13 +1,13 @@
 // Independent signed-distance-field collision helpers, extracted unchanged.
-function sdfSample(f,x,y,z){let a=(x-f.o[0])/2,b=(y-f.o[1])/2,c=(z-f.o[2])/2;const [nx,ny,nz]=f.n;if(a<0||b<0||c<0||a>=nx-1||b>=ny-1||c>=nz-1)return 100;let i=Math.floor(a),j=Math.floor(b),k=Math.floor(c);a-=i;b-=j;c-=k;let d=0;for(let u=0;u<2;u++)for(let v=0;v<2;v++)for(let w=0;w<2;w++)d+=f.d[((i+u)*ny+j+v)*nz+k+w]*(u?a:1-a)*(v?b:1-b)*(w?c:1-c);return d/8;}
-function sdfPush(f,x,y,z){const o=f.contactOrigin||f.frame[0].now,u=f.contactAxes||f.frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k])),r=[x-o[0],y-o[1],z-o[2]],p=u.map(a=>a[0]*r[0]+a[1]*r[1]+a[2]*r[2]);const [a,b,c]=p,d=sdfSample(f,a,b,c),margin=.5;if(d>=margin)return null;const g=[sdfSample(f,a+.5,b,c)-sdfSample(f,a-.5,b,c),sdfSample(f,a,b+.5,c)-sdfSample(f,a,b-.5,c),sdfSample(f,a,b,c+.5)-sdfSample(f,a,b,c-.5)],l=Math.hypot(...g);if(l<1e-6)return null;return [0,1,2].map(k=>Math.min(3,(margin-d)/Math.max(.5,l))*(u[0][k]*g[0]+u[1][k]*g[1]+u[2][k]*g[2])/l);}
+function sdfSample(f,x,y,z){const step=f.step||2;let a=(x-f.o[0])/step,b=(y-f.o[1])/step,c=(z-f.o[2])/step;const [nx,ny,nz]=f.n;if(a<0||b<0||c<0||a>=nx-1||b>=ny-1||c>=nz-1)return 100;let i=Math.floor(a),j=Math.floor(b),k=Math.floor(c);a-=i;b-=j;c-=k;let d=0;for(let u=0;u<2;u++)for(let v=0;v<2;v++)for(let w=0;w<2;w++)d+=f.d[((i+u)*ny+j+v)*nz+k+w]*(u?a:1-a)*(v?b:1-b)*(w?c:1-c);return d*(f.quant||.125);}
+function sdfPush(f,x,y,z){const o=f.contactOrigin||f.frame[0].now,u=f.contactAxes||f.frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k])),r=[x-o[0],y-o[1],z-o[2]],p=u.map(a=>a[0]*r[0]+a[1]*r[1]+a[2]*r[2]);const [a,b,c]=p,d=sdfSample(f,a,b,c),margin=Math.min(.5,(f.step||2)/4);if(d>=margin)return null;const h=Math.min(.5,(f.step||2)/4),g=[sdfSample(f,a+h,b,c)-sdfSample(f,a-h,b,c),sdfSample(f,a,b+h,c)-sdfSample(f,a,b-h,c),sdfSample(f,a,b,c+h)-sdfSample(f,a,b,c-h)],l=Math.hypot(...g);if(l<1e-6)return null;return [0,1,2].map(k=>Math.min(3,(margin-d)/Math.max(.5,l/(2*h)))*(u[0][k]*g[0]+u[1][k]*g[1]+u[2][k]*g[2])/l);}
 
-function boneSdfPoints(field,pivot){const out=[];for(let i=1;i<field.n[0]-1;i+=2)for(let j=1;j<field.n[1]-1;j+=2)for(let k=1;k<field.n[2]-1;k+=2){const p=[i,j,k].map((x,a)=>field.o[a]+2*x);if(Math.hypot(...p.map((x,a)=>x-pivot[a]))>38)continue;if(Math.abs(sdfSample(field,...p))<=1.2)out.push(p);}return out;}
+function boneSdfPoints(field,pivot){const out=[];for(let i=1;i<field.n[0]-1;i+=2)for(let j=1;j<field.n[1]-1;j+=2)for(let k=1;k<field.n[2]-1;k+=2){const p=[i,j,k].map((x,a)=>field.o[a]+(field.step||2)*x);if(Math.hypot(...p.map((x,a)=>x-pivot[a]))>38)continue;if(Math.abs(sdfSample(field,...p))<=1.2)out.push(p);}return out;}
 
 
 // Conservative world-space bounds of the sampled field, including rotated bones.
 function sdfWorldBounds(f){
- const o=f.contactOrigin,u=f.contactAxes,lo=f.o,hi=lo.map((x,k)=>x+2*(f.n[k]-1));
+ const o=f.contactOrigin,u=f.contactAxes,lo=f.o,hi=lo.map((x,k)=>x+(f.step||2)*(f.n[k]-1));
  return [0,1,2].map(k=>{
   let a=o[k],b=o[k];
   for(let j=0;j<3;j++){const v=u[j][k]*lo[j],w=u[j][k]*hi[j];a+=Math.min(v,w);b+=Math.max(v,w);}
