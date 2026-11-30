@@ -1,0 +1,28 @@
+name: Prepare regional torso SDF
+on:
+  pull_request:
+    paths:
+      - 'tools/generate-upper-cervical-sdf.cjs'
+      - 'tools/split-torso-sdf.cjs'
+      - '.github/workflows/regional-sdf.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: torso-sdf
+          run-id: 46331323156
+          github-token: ${{ github.token }}
+      - run: node tools/generate-upper-cervical-sdf.cjs
+      - run: node tools/split-torso-sdf.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regional-torso-sdf
+          path: sdf-regions
