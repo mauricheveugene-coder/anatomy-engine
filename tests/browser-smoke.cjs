@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
    const initial=await page.evaluate(()=>({joints:window.anatomyJointSpec(),info:document.getElementById('info').textContent,canvas:document.getElementById('c').width}));
    assert(initial.joints.length>=12);assert(initial.canvas>0);assert(!/Ошибка рендера|WebGL недоступен/.test(initial.info),initial.info);
-   assert.match(await page.locator('h2').textContent(),/2\.3\.2 · C11\/C12/);
+   assert.match(await page.locator('h2').textContent(),/2\.3\.2a · C11\/C12/);
    for(const width of [320,390,430]){await page.setViewportSize({width,height:844});const layout=await page.evaluate(()=>{const rect=id=>document.getElementById(id).getBoundingClientRect();const m=rect('layer'),b=rect('skeletal'),j=rect('jointLayer'),c=rect('cartilageLayer'),p=rect('sel'),q=rect('muscleSelect'),stage=document.querySelector('.stage').getBoundingClientRect();return {center:Math.abs((m.left+j.right)/2-(stage.left+stage.right)/2),aligned:Math.abs(m.left-c.left),same:Math.abs(p.width-q.width),round:Math.abs(c.width-c.height),overlap:j.right>p.left,disabled:document.getElementById('cartilageLayer').disabled};});assert(layout.center<1&&layout.aligned<1&&layout.same<1&&layout.round<1&&!layout.overlap&&!layout.disabled,JSON.stringify(layout));}await page.setViewportSize({width:390,height:844});
    await page.evaluate(()=>{
     const gl=document.getElementById('c').getContext('webgl');
