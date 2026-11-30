@@ -37,6 +37,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     });
    }
    const disabled=await trial(false),enabled=await trial(true);
+   await page.evaluate(()=>{window.anatomyC20Samples=[];window.anatomyC20Profile=true;});
+   await trial(true);
+   const profile=await page.evaluate(()=>{window.anatomyC20Profile=false;return window.anatomyC20Samples||[];});
+   assert(profile.length>0,'missing opt-in articular profile');
    const options=await page.locator('#cartilageSelect option').evaluateAll(a=>a.map(o=>o.value));
    for(const filter of options){
     await page.locator('#cartilageSelect').selectOption(filter);
@@ -45,7 +49,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    await page.locator('#cartilageSelect').selectOption('all');
    assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),601);
    assert.deepEqual(errors,[]);
-   results.push({browser:name,snapshot,disabled,enabled,filters:options});
+   results.push({browser:name,snapshot,disabled,enabled,profile,filters:options});
   }finally{await browser.close();}
  }
  fs.mkdirSync('c20-report',{recursive:true});fs.writeFileSync('c20-report/baseline.json',JSON.stringify({scope:'C17 main baseline only; excludes pending C18/C19; headless synthetic input-to-two-rAF timing, not physical iPhone FPS',results},null,2));console.log('C20_BASELINE '+JSON.stringify(results));
