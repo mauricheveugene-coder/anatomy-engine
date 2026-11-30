@@ -1,0 +1,32 @@
+// Original experimental articular shell geometry, derived from BodyParts3D bone meshes.
+// BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {patches}=JSON.parse(fs.readFileSync('articular-candidates/patches.json','utf8'));
+assert.equal(patches.length,24);
+const sub=(a,b)=>a.map((v,k)=>v-b[k]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0),norm=a=>Math.hypot(...a),unit=a=>a.map(v=>v/(norm(a)||1));
+const key=p=>p.map(x=>Math.round(x*1000)).join(',');
+const groups=new Map();
+for(const patch of patches){const k=[patch.side,patch.joint,patch.id].join(':');if(!groups.has(k))groups.set(k,{side:patch.side,joint:patch.joint,bone:patch.id,opponents:new Set(),faces:new Map()});const g=groups.get(k);g.opponents.add(patch.other);for(const f of patch.candidates){const k=f.v.map(key).sort().join('|');const old=g.faces.get(k);if(!old||f.gap<old.gap)g.faces.set(k,f);}}
+const result=[];
+for(const [id,g] of groups){
+ const points=[],lookup=new Map(),faces=[],normal=[],gaps=[];
+ const get=p=>{const k=key(p);if(!lookup.has(k)){lookup.set(k,points.length);points.push(p);normal.push([0,0,0]);gaps.push(Infinity);}return lookup.get(k);};
+ for(const f of g.faces.values()){const a=f.v.map(get);if(new Set(a).size!==3)continue;const n=cross(sub(points[a[1]],points[a[0]]),sub(points[a[2]],points[a[0]]));if(norm(n)<1e-8)continue;faces.push(a);for(const i of a){normal[i]=normal[i].map((x,k)=>x+n[k]);gaps[i]=Math.min(gaps[i],f.gap);}}
+ const edgeMap=new Map();for(const f of faces)for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');if(!edgeMap.has(key))edgeMap.set(key,[]);edgeMap.get(key).push([a,b]);}
+ assert([...edgeMap.values()].every(e=>e.length<=2),'nonmanifold source '+id);
+ assert([...edgeMap.values()].every(e=>e.length!==2||(e[0][0]===e[1][1]&&e[0][1]===e[1][0])),'source winding '+id);
+ const boundary=[...edgeMap.values()].filter(e=>e.length===1).map(e=>e[0]),boundaryVertices=new Set(boundary.flat());
+ const neighbors=points.map(()=>new Set());for(const es of edgeMap.values()){const [a,b]=es[0];neighbors[a].add(b);neighbors[b].add(a);}
+ const distances=points.map((_,i)=>boundaryVertices.has(i)?0:Infinity);let frontier=[...boundaryVertices];for(let layer=1;layer<=3;layer++){const next=[];for(const i of frontier)for(const j of neighbors[i])if(distances[j]===Infinity){distances[j]=layer;next.push(j);}frontier=next;}
+ const nominal={shoulder:2,elbow:1.5,hip:2.5,knee:3}[g.joint];
+ const thickness=points.map((_,i)=>Math.min(nominal,Math.max(.15,gaps[i]*.42))*(.2+.8*Math.min(1,distances[i]/3)));
+ const count=points.length,vertices=points.concat(points.map((p,i)=>{const n=unit(normal[i]);return p.map((x,k)=>x+n[k]*thickness[i]);}));
+ const tri=[];for(const [a,b,c] of faces)tri.push(c,b,a,a+count,b+count,c+count);for(const [a,b] of boundary)tri.push(a,b,b+count,a,b+count,a+count);
+ const check=new Map();let volume=0;const origin=vertices[0];for(let i=0;i<tri.length;i+=3){const f=tri.slice(i,i+3);for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');const e=check.get(key)||[0,0];e[0]++;e[1]+=a<b?1:-1;check.set(key,e);}const [a,b,c]=f.map(j=>sub(vertices[j],origin));volume+=dot(a,cross(b,c))/6;}
+ assert([...check.values()].every(([n,w])=>n===2&&w===0),'shell edge audit '+id);assert(volume>0&&Number.isFinite(volume),'shell volume '+id);assert(vertices.flat().every(Number.isFinite));
+ result.push({id,bone:g.bone,side:g.side,joint:g.joint,opponents:[...g.opponents],v:vertices.flat(),tri,baseVertexCount:count,thickness,restVolume:volume});
+ console.log(JSON.stringify({id,vertices:vertices.length,triangles:tri.length/3,volumeMm3:volume,thicknessMm:[Math.min(...thickness),Math.max(...thickness)]}));
+}
+assert.equal(result.length,20,'deduplicated per bone and joint');
+fs.mkdirSync('articular-shells',{recursive:true});fs.writeFileSync('articular-shells/articular-data.json',JSON.stringify({method:'experimental gap-limited normal extrusion; topology audited, not anatomical segmentation',units:'mm',meshes:result}));
+fs.writeFileSync('articular-shells/ATTRIBUTION.txt','BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. https://creativecommons.org/licenses/by/4.0/\nModified: contact patch extraction, shell extrusion and thickness estimation.\n');
