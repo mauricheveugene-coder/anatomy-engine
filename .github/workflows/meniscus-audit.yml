@@ -1,0 +1,17 @@
+name: Audit meniscus geometry
+on:
+  pull_request:
+    paths: ['tools/generate-meniscus-data.cjs','.github/workflows/meniscus-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/generate-meniscus-data.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meniscus-data
+          path: meniscus-output/
