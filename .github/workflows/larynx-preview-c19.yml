@@ -35,6 +35,27 @@ jobs:
           npx playwright install --with-deps chromium webkit
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
           node tests/larynx-preview-c19.cjs
+      - name: Assemble portable tested preview (no production deployment)
+        run: |
+          mkdir -p /tmp/c19-package
+          git archive --format=zip HEAD -o /tmp/c19-package/Anatomy-Engine-C19-preview.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile,ZIP_DEFLATED
+          p=Path('/tmp/c19-package/Anatomy-Engine-C19-preview.zip')
+          with ZipFile(p,'a',compression=ZIP_DEFLATED) as z:
+              for f in Path('airway-c19-staged').glob('*'):
+                  if f.is_file(): z.write(f,f.as_posix())
+              z.writestr('C19-START.txt','Experimental C19 preview, not production. Extract the entire archive, serve its root using python3 -m http.server 8000, then open http://127.0.0.1:8000/index.html?preview=c19 and select the experimental larynx filter. Use a separate origin from production. Nine rigid hyoid-attached cartilages; no validated swallowing or phonation; no tracheal or bronchial cartilage. Geometry and attribution in airway-c19-staged/.')
+          with ZipFile(p) as z:
+              assert z.testzip() is None
+              assert {'index.html','engine.js','airway-c19-staged/larynx-preview.json','airway-c19-staged/ATTRIBUTION.txt','C19-START.txt'} <= set(z.namelist())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anatomy-Engine-C19-tested-preview
+          path: /tmp/c19-package/Anatomy-Engine-C19-preview.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
