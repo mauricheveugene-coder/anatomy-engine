@@ -1,0 +1,21 @@
+name: C19 tracheal ring prototype
+on:
+  pull_request:
+    paths: ['tools/build-tracheal-rings-c19.py','.github/workflows/tracheal-rings-c19.yml']
+permissions:
+  contents: read
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl --fail --location --retry 4 --retry-all-errors --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+          python3 -m pip install numpy scipy trimesh
+          python3 tools/build-tracheal-rings-c19.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-tracheal-candidates
+          path: c19-tracheal-candidates/
