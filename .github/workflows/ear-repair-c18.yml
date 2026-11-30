@@ -1,0 +1,33 @@
+name: C18 constrained topology correction
+on:
+  pull_request:
+    paths: ['tools/repair-ear-c18.py','.github/workflows/ear-repair-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-optimized
+          run-id: 46407543200
+          github-token: ${{ github.token }}
+          path: ear-optimized
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-external-ear-reference
+          run-id: 46404579233
+          github-token: ${{ github.token }}
+          path: ear-reference
+      - run: |
+          pip install numpy scipy trimesh networkx scikit-image
+          OPENBLAS_NUM_THREADS=1 python tools/repair-ear-c18.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-repaired-diagnostic
+          path: ear-repaired/
