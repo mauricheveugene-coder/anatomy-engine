@@ -1,0 +1,6 @@
+// Experimental recruitment controller; imposed joint motion, not a force-driven solver.
+const AnatomyJawMuscle=Object.freeze({
+ sample(m,angle){const a=Math.max(0,Math.min(30,Number(angle)||0)),i=Math.min(29,Math.floor(a)),t=a-i,p=m.path[i],q=m.path[i+1],mix=(x,y)=>x+(y-x)*t,origin=p.origin.map((x,k)=>mix(x,q.origin[k])),insertion=p.insertion.map((x,k)=>mix(x,q.insertion[k])),lengthMm=Math.hypot(...insertion.map((x,k)=>x-origin[k])),lengthRatio=lengthMm/m.restLengthMm;return {origin,insertion,lengthMm,lengthRatio,areaRatio:1/lengthRatio};},
+ target(action,velocity,effort=.5){const v=Math.max(-1,Math.min(1,velocity/30)),e=Math.max(0,Math.min(1,effort));if(action==='open')return Math.min(1,.06+e*Math.max(0,v)+.08*Math.abs(v));if(action==='close')return Math.min(1,.06+e*Math.max(0,-v)+.08*Math.abs(v));if(action==='stabilize')return Math.min(1,.12+.30*e+.18*Math.abs(v)+.15*Math.max(0,-v));throw Error('Unknown jaw muscle function');},
+ step(m,angle,velocity,dt,previous=.06,effort=.5){const x=this.sample(m,angle),target=this.target(m.action,velocity,effort),tau=target>previous?.045:.09,a=target+(Math.max(0,Math.min(1,previous))-target)*Math.exp(-Math.max(0,Math.min(.25,dt))/tau);return {...x,activation:a,target,relativeVolume:x.lengthRatio*x.areaRatio};}
+});if(typeof module!=='undefined')module.exports=AnatomyJawMuscle;

@@ -1,0 +1,20 @@
+name: C16 jaw muscle recruitment and route audit
+on:
+  pull_request:
+    paths: ['jaw-muscle-engine.js','tools/audit-jaw-routes-c16.cjs','.github/workflows/jaw-routes-c16.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/build-jaw-fibres-c16.cjs
+      - run: node tools/audit-jaw-routes-c16.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c16-jaw-muscle-route-audit
+          path: |
+            jaw-fibre-candidates.json
+            jaw-muscle-route-audit.json
