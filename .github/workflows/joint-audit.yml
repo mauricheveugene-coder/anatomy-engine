@@ -1,0 +1,12 @@
+name: Audit J1 joint constraints
+on:
+  pull_request:
+    paths: ['tests/joint-audit.cjs','.github/workflows/joint-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/joint-audit.cjs
