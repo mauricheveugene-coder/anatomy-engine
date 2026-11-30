@@ -1,0 +1,1331 @@
+{
+  "meshes": [
+    {
+      "id": "FJ1254",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower first secondary molar tooth",
+          "concept": "FMA55704"
+        }
+      ],
+      "vertices": 885,
+      "faces": 1762,
+      "bounds": [
+        [
+          16.4209,
+          28.7551
+        ],
+        [
+          -154.078,
+          -138.972
+        ],
+        [
+          1439.11,
+          1458.81
+        ]
+      ]
+    },
+    {
+      "id": "FJ1255",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower first secondary premolar tooth",
+          "concept": "FMA55693"
+        }
+      ],
+      "vertices": 592,
+      "faces": 1176,
+      "bounds": [
+        [
+          12.5873,
+          20.4983
+        ],
+        [
+          -167.5,
+          -153.377
+        ],
+        [
+          1432.08,
+          1454.57
+        ]
+      ]
+    },
+    {
+      "id": "FJ1256",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower second secondary molar tooth",
+          "concept": "FMA55703"
+        }
+      ],
+      "vertices": 823,
+      "faces": 1616,
+      "bounds": [
+        [
+          20.0593,
+          32.1582
+        ],
+        [
+          -142.841,
+          -126.34
+        ],
+        [
+          1444.47,
+          1463.17
+        ]
+      ]
+    },
+    {
+      "id": "FJ1257",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower second secondary premolar tooth",
+          "concept": "FMA55692"
+        }
+      ],
+      "vertices": 566,
+      "faces": 1122,
+      "bounds": [
+        [
+          15.5793,
+          23.6975
+        ],
+        [
+          -160.656,
+          -147.358
+        ],
+        [
+          1432.46,
+          1455.84
+        ]
+      ]
+    },
+    {
+      "id": "FJ1258",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower central secondary incisor tooth",
+          "concept": "FMA57143"
+        }
+      ],
+      "vertices": 461,
+      "faces": 918,
+      "bounds": [
+        [
+          -0.491445,
+          5.39112
+        ],
+        [
+          -178.49,
+          -160.269
+        ],
+        [
+          1428.08,
+          1453.55
+        ]
+      ]
+    },
+    {
+      "id": "FJ1259",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower lateral secondary incisor tooth",
+          "concept": "FMA57141"
+        }
+      ],
+      "vertices": 483,
+      "faces": 960,
+      "bounds": [
+        [
+          3.5276,
+          11.3867
+        ],
+        [
+          -177.803,
+          -160.976
+        ],
+        [
+          1428.38,
+          1453.52
+        ]
+      ]
+    },
+    {
+      "id": "FJ1260",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left lower secondary canine tooth",
+          "concept": "FMA55687"
+        }
+      ],
+      "vertices": 592,
+      "faces": 1180,
+      "bounds": [
+        [
+          7.68944,
+          16.3045
+        ],
+        [
+          -173.856,
+          -158.26
+        ],
+        [
+          1427.15,
+          1453.98
+        ]
+      ]
+    },
+    {
+      "id": "FJ1261",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper first secondary molar tooth",
+          "concept": "FMA55699"
+        }
+      ],
+      "vertices": 1084,
+      "faces": 2156,
+      "bounds": [
+        [
+          18.3116,
+          29.8863
+        ],
+        [
+          -154.185,
+          -142.646
+        ],
+        [
+          1457.87,
+          1482.44
+        ]
+      ]
+    },
+    {
+      "id": "FJ1262",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper first secondary premolar tooth",
+          "concept": "FMA55690"
+        }
+      ],
+      "vertices": 818,
+      "faces": 1610,
+      "bounds": [
+        [
+          15.1614,
+          24.6329
+        ],
+        [
+          -167.514,
+          -159.49
+        ],
+        [
+          1454.72,
+          1483.17
+        ]
+      ]
+    },
+    {
+      "id": "FJ1263",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper second secondary molar tooth",
+          "concept": "FMA55700"
+        }
+      ],
+      "vertices": 949,
+      "faces": 1848,
+      "bounds": [
+        [
+          17.6709,
+          29.5245
+        ],
+        [
+          -144.67,
+          -134.811
+        ],
+        [
+          1461.47,
+          1484.13
+        ]
+      ]
+    },
+    {
+      "id": "FJ1264",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper second secondary premolar tooth",
+          "concept": "FMA55691"
+        }
+      ],
+      "vertices": 748,
+      "faces": 1466,
+      "bounds": [
+        [
+          18.3284,
+          27.6263
+        ],
+        [
+          -161.168,
+          -153.592
+        ],
+        [
+          1455.85,
+          1481.79
+        ]
+      ]
+    },
+    {
+      "id": "FJ1265",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper central secondary incisor tooth",
+          "concept": "FMA55682"
+        }
+      ],
+      "vertices": 646,
+      "faces": 1288,
+      "bounds": [
+        [
+          -0.484291,
+          8.36691
+        ],
+        [
+          -183.349,
+          -170.47
+        ],
+        [
+          1452.36,
+          1478.79
+        ]
+      ]
+    },
+    {
+      "id": "FJ1266",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper lateral secondary incisor tooth",
+          "concept": "FMA55683"
+        }
+      ],
+      "vertices": 691,
+      "faces": 1378,
+      "bounds": [
+        [
+          5.98812,
+          15.5987
+        ],
+        [
+          -180.611,
+          -168.937
+        ],
+        [
+          1451.67,
+          1480.6
+        ]
+      ]
+    },
+    {
+      "id": "FJ1267",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "left upper secondary canine tooth",
+          "concept": "FMA55799"
+        }
+      ],
+      "vertices": 698,
+      "faces": 1392,
+      "bounds": [
+        [
+          12.2039,
+          21.4504
+        ],
+        [
+          -175.93,
+          -166.625
+        ],
+        [
+          1453.14,
+          1484.52
+        ]
+      ]
+    },
+    {
+      "id": "FJ1268",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower first secondary molar tooth",
+          "concept": "FMA55705"
+        }
+      ],
+      "vertices": 889,
+      "faces": 1762,
+      "bounds": [
+        [
+          -30.0544,
+          -17.7383
+        ],
+        [
+          -154.076,
+          -138.965
+        ],
+        [
+          1439.11,
+          1458.83
+        ]
+      ]
+    },
+    {
+      "id": "FJ1269",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower first secondary premolar tooth",
+          "concept": "FMA55694"
+        }
+      ],
+      "vertices": 592,
+      "faces": 1180,
+      "bounds": [
+        [
+          -21.7807,
+          -13.8348
+        ],
+        [
+          -167.523,
+          -153.376
+        ],
+        [
+          1432.07,
+          1454.59
+        ]
+      ]
+    },
+    {
+      "id": "FJ1270",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower second secondary molar tooth",
+          "concept": "FMA55706"
+        }
+      ],
+      "vertices": 818,
+      "faces": 1620,
+      "bounds": [
+        [
+          -33.4475,
+          -21.3755
+        ],
+        [
+          -142.863,
+          -126.341
+        ],
+        [
+          1444.49,
+          1463.17
+        ]
+      ]
+    },
+    {
+      "id": "FJ1271",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower second secondary premolar tooth",
+          "concept": "FMA55695"
+        }
+      ],
+      "vertices": 567,
+      "faces": 1124,
+      "bounds": [
+        [
+          -25.0053,
+          -16.8912
+        ],
+        [
+          -160.651,
+          -147.326
+        ],
+        [
+          1432.46,
+          1455.82
+        ]
+      ]
+    },
+    {
+      "id": "FJ1272",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower central secondary incisor tooth",
+          "concept": "FMA57142"
+        }
+      ],
+      "vertices": 463,
+      "faces": 920,
+      "bounds": [
+        [
+          -6.702,
+          -0.827842
+        ],
+        [
+          -178.497,
+          -160.261
+        ],
+        [
+          1428.1,
+          1453.56
+        ]
+      ]
+    },
+    {
+      "id": "FJ1273",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower lateral secondary incisor tooth",
+          "concept": "FMA57140"
+        }
+      ],
+      "vertices": 486,
+      "faces": 958,
+      "bounds": [
+        [
+          -12.6934,
+          -4.84447
+        ],
+        [
+          -177.832,
+          -160.97
+        ],
+        [
+          1428.38,
+          1453.52
+        ]
+      ]
+    },
+    {
+      "id": "FJ1274",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right lower secondary canine tooth",
+          "concept": "FMA55686"
+        }
+      ],
+      "vertices": 591,
+      "faces": 1178,
+      "bounds": [
+        [
+          -17.6204,
+          -8.99553
+        ],
+        [
+          -173.857,
+          -158.257
+        ],
+        [
+          1427.15,
+          1453.98
+        ]
+      ]
+    },
+    {
+      "id": "FJ1275",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper second secondary molar tooth",
+          "concept": "FMA55697"
+        }
+      ],
+      "vertices": 961,
+      "faces": 1850,
+      "bounds": [
+        [
+          -30.8611,
+          -18.951
+        ],
+        [
+          -144.638,
+          -134.837
+        ],
+        [
+          1461.47,
+          1484.14
+        ]
+      ]
+    },
+    {
+      "id": "FJ1276",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper first secondary molar tooth",
+          "concept": "FMA55698"
+        }
+      ],
+      "vertices": 1099,
+      "faces": 2156,
+      "bounds": [
+        [
+          -31.1896,
+          -19.6288
+        ],
+        [
+          -154.164,
+          -142.665
+        ],
+        [
+          1457.87,
+          1482.42
+        ]
+      ]
+    },
+    {
+      "id": "FJ1277",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper first secondary premolar tooth",
+          "concept": "FMA55689"
+        }
+      ],
+      "vertices": 816,
+      "faces": 1610,
+      "bounds": [
+        [
+          -25.9511,
+          -16.4381
+        ],
+        [
+          -167.534,
+          -159.497
+        ],
+        [
+          1454.74,
+          1483.18
+        ]
+      ]
+    },
+    {
+      "id": "FJ1278",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper second secondary premolar tooth",
+          "concept": "FMA55688"
+        }
+      ],
+      "vertices": 748,
+      "faces": 1466,
+      "bounds": [
+        [
+          -28.9407,
+          -19.6475
+        ],
+        [
+          -161.163,
+          -153.585
+        ],
+        [
+          1455.84,
+          1481.79
+        ]
+      ]
+    },
+    {
+      "id": "FJ1279",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper central secondary incisor tooth",
+          "concept": "FMA55681"
+        }
+      ],
+      "vertices": 647,
+      "faces": 1288,
+      "bounds": [
+        [
+          -9.67948,
+          -0.808877
+        ],
+        [
+          -183.332,
+          -170.461
+        ],
+        [
+          1452.37,
+          1478.76
+        ]
+      ]
+    },
+    {
+      "id": "FJ1280",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper lateral secondary incisor tooth",
+          "concept": "FMA55680"
+        }
+      ],
+      "vertices": 686,
+      "faces": 1368,
+      "bounds": [
+        [
+          -16.8755,
+          -7.301
+        ],
+        [
+          -180.25,
+          -168.934
+        ],
+        [
+          1451.67,
+          1480.59
+        ]
+      ]
+    },
+    {
+      "id": "FJ1281",
+      "names": [
+        {
+          "group": "teeth",
+          "name": "right upper secondary canine tooth",
+          "concept": "FMA55798"
+        }
+      ],
+      "vertices": 698,
+      "faces": 1392,
+      "bounds": [
+        [
+          -22.7535,
+          -13.4958
+        ],
+        [
+          -175.932,
+          -166.613
+        ],
+        [
+          1453.13,
+          1484.51
+        ]
+      ]
+    },
+    {
+      "id": "FJ1282",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "anterior chamber of left eyeball",
+          "concept": "FMA58082"
+        }
+      ],
+      "vertices": 1535,
+      "faces": 3064,
+      "bounds": [
+        [
+          23.4085,
+          36.1584
+        ],
+        [
+          -165.201,
+          -161.462
+        ],
+        [
+          1511.41,
+          1524.17
+        ]
+      ]
+    },
+    {
+      "id": "FJ1285",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left choroid",
+          "concept": "FMA58300"
+        }
+      ],
+      "vertices": 15355,
+      "faces": 28918,
+      "bounds": [
+        [
+          17.1543,
+          41.144
+        ],
+        [
+          -159.458,
+          -139.995
+        ],
+        [
+          1506.12,
+          1530.03
+        ]
+      ]
+    },
+    {
+      "id": "FJ1286",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left choroid",
+          "concept": "FMA58300"
+        }
+      ],
+      "vertices": 3865,
+      "faces": 6704,
+      "bounds": [
+        [
+          18.2718,
+          40.5739
+        ],
+        [
+          -162.392,
+          -155.441
+        ],
+        [
+          1506.84,
+          1529.11
+        ]
+      ]
+    },
+    {
+      "id": "FJ1287",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left corona ciliaris",
+          "concept": "FMA58484"
+        }
+      ],
+      "vertices": 17414,
+      "faces": 17858,
+      "bounds": [
+        [
+          21.2129,
+          38.1435
+        ],
+        [
+          -161.339,
+          -158.387
+        ],
+        [
+          1509.33,
+          1526.37
+        ]
+      ]
+    },
+    {
+      "id": "FJ1289",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left cornea",
+          "concept": "FMA58240"
+        }
+      ],
+      "vertices": 2824,
+      "faces": 4602,
+      "bounds": [
+        [
+          22.7521,
+          36.8423
+        ],
+        [
+          -166.049,
+          -161.18
+        ],
+        [
+          1510.73,
+          1524.8
+        ]
+      ]
+    },
+    {
+      "id": "FJ1297",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left iris",
+          "concept": "FMA58237"
+        }
+      ],
+      "vertices": 1716,
+      "faces": 3286,
+      "bounds": [
+        [
+          23.3381,
+          36.1918
+        ],
+        [
+          -162.7,
+          -159.621
+        ],
+        [
+          1511.31,
+          1524.16
+        ]
+      ]
+    },
+    {
+      "id": "FJ1305",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left lens",
+          "concept": "FMA58243"
+        }
+      ],
+      "vertices": 805,
+      "faces": 1606,
+      "bounds": [
+        [
+          24.4899,
+          34.7934
+        ],
+        [
+          -161.596,
+          -156.823
+        ],
+        [
+          1512.67,
+          1523.11
+        ]
+      ]
+    },
+    {
+      "id": "FJ1317",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left sclera",
+          "concept": "FMA58272"
+        }
+      ],
+      "vertices": 20372,
+      "faces": 39504,
+      "bounds": [
+        [
+          15.9892,
+          42.3104
+        ],
+        [
+          -163.455,
+          -138.829
+        ],
+        [
+          1504.96,
+          1531.19
+        ]
+      ]
+    },
+    {
+      "id": "FJ1331",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "left vitreous body",
+          "concept": "FMA58829"
+        }
+      ],
+      "vertices": 2764,
+      "faces": 5448,
+      "bounds": [
+        [
+          18.9652,
+          39.3467
+        ],
+        [
+          -159.51,
+          -141.795
+        ],
+        [
+          1507.92,
+          1528.22
+        ]
+      ]
+    },
+    {
+      "id": "FJ1332",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "anterior chamber of right eyeball",
+          "concept": "FMA58081"
+        }
+      ],
+      "vertices": 1509,
+      "faces": 3014,
+      "bounds": [
+        [
+          -37.4648,
+          -24.716
+        ],
+        [
+          -165.202,
+          -161.46
+        ],
+        [
+          1511.41,
+          1524.16
+        ]
+      ]
+    },
+    {
+      "id": "FJ1336",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right choroid",
+          "concept": "FMA58299"
+        }
+      ],
+      "vertices": 3915,
+      "faces": 6714,
+      "bounds": [
+        [
+          -41.8966,
+          -19.5561
+        ],
+        [
+          -162.391,
+          -155.436
+        ],
+        [
+          1506.84,
+          1529.13
+        ]
+      ]
+    },
+    {
+      "id": "FJ1337",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right choroid",
+          "concept": "FMA58299"
+        }
+      ],
+      "vertices": 15685,
+      "faces": 28872,
+      "bounds": [
+        [
+          -42.4549,
+          34.5885
+        ],
+        [
+          -159.487,
+          -139.994
+        ],
+        [
+          1506.12,
+          1530.02
+        ]
+      ]
+    },
+    {
+      "id": "FJ1338",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right corona ciliaris",
+          "concept": "FMA58483"
+        }
+      ],
+      "vertices": 20346,
+      "faces": 22692,
+      "bounds": [
+        [
+          -39.4651,
+          -22.5189
+        ],
+        [
+          -161.318,
+          -158.383
+        ],
+        [
+          1509.32,
+          1526.37
+        ]
+      ]
+    },
+    {
+      "id": "FJ1340",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right cornea",
+          "concept": "FMA58239"
+        }
+      ],
+      "vertices": 3091,
+      "faces": 4606,
+      "bounds": [
+        [
+          -38.1509,
+          30.8543
+        ],
+        [
+          -166.051,
+          -161.155
+        ],
+        [
+          1510.73,
+          1524.8
+        ]
+      ]
+    },
+    {
+      "id": "FJ1348",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right iris",
+          "concept": "FMA58236"
+        }
+      ],
+      "vertices": 1734,
+      "faces": 3248,
+      "bounds": [
+        [
+          -37.5038,
+          -24.6491
+        ],
+        [
+          -162.697,
+          -159.621
+        ],
+        [
+          1511.3,
+          1524.16
+        ]
+      ]
+    },
+    {
+      "id": "FJ1356",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right lens",
+          "concept": "FMA58242"
+        }
+      ],
+      "vertices": 801,
+      "faces": 1598,
+      "bounds": [
+        [
+          -36.099,
+          -25.7958
+        ],
+        [
+          -161.596,
+          -156.827
+        ],
+        [
+          1512.66,
+          1523.1
+        ]
+      ]
+    },
+    {
+      "id": "FJ1368",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right sclera",
+          "concept": "FMA58271"
+        }
+      ],
+      "vertices": 20582,
+      "faces": 39524,
+      "bounds": [
+        [
+          -43.6181,
+          31.2616
+        ],
+        [
+          -163.464,
+          -138.829
+        ],
+        [
+          1504.96,
+          1531.19
+        ]
+      ]
+    },
+    {
+      "id": "FJ1382",
+      "names": [
+        {
+          "group": "eyes",
+          "name": "right vitreous body",
+          "concept": "FMA58828"
+        }
+      ],
+      "vertices": 2775,
+      "faces": 5436,
+      "bounds": [
+        [
+          -40.6511,
+          -20.2728
+        ],
+        [
+          -159.502,
+          -141.799
+        ],
+        [
+          1507.91,
+          1528.2
+        ]
+      ]
+    },
+    {
+      "id": "FJ2738",
+      "names": [
+        {
+          "group": "tongue-muscles",
+          "name": "left genioglossus",
+          "concept": "FMA46702"
+        }
+      ],
+      "vertices": 4685,
+      "faces": 8214,
+      "bounds": [
+        [
+          -1.50631,
+          7.27159
+        ],
+        [
+          -164.546,
+          -117.236
+        ],
+        [
+          1427.97,
+          1456.18
+        ]
+      ]
+    },
+    {
+      "id": "FJ2739",
+      "names": [
+        {
+          "group": "tongue-muscles",
+          "name": "left hyoglossus",
+          "concept": "FMA46704"
+        }
+      ],
+      "vertices": 1709,
+      "faces": 2888,
+      "bounds": [
+        [
+          3.78822,
+          11.6981
+        ],
+        [
+          -151.413,
+          -121.839
+        ],
+        [
+          1425.35,
+          1449.09
+        ]
+      ]
+    },
+    {
+      "id": "FJ2750",
+      "names": [
+        {
+          "group": "tongue-muscles",
+          "name": "right genioglossus",
+          "concept": "FMA46698"
+        }
+      ],
+      "vertices": 4261,
+      "faces": 7594,
+      "bounds": [
+        [
+          -8.58361,
+          -0.650703
+        ],
+        [
+          -164.541,
+          -117.241
+        ],
+        [
+          1427.95,
+          1456.18
+        ]
+      ]
+    },
+    {
+      "id": "FJ2751",
+      "names": [
+        {
+          "group": "tongue-muscles",
+          "name": "right hyoglossus",
+          "concept": "FMA46703"
+        }
+      ],
+      "vertices": 1653,
+      "faces": 2874,
+      "bounds": [
+        [
+          -12.9692,
+          -5.09714
+        ],
+        [
+          -151.419,
+          -121.832
+        ],
+        [
+          1425.36,
+          1449.08
+        ]
+      ]
+    },
+    {
+      "id": "FJ2761",
+      "names": [
+        {
+          "group": "tongue",
+          "name": "tongue",
+          "concept": "FMA54640"
+        }
+      ],
+      "vertices": 276,
+      "faces": 524,
+      "bounds": [
+        [
+          -19.9706,
+          18.8003
+        ],
+        [
+          -169.904,
+          -110.473
+        ],
+        [
+          1430.96,
+          1467.32
+        ]
+      ]
+    }
+  ],
+  "missing": []
+}

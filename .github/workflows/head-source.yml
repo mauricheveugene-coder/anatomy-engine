@@ -1,0 +1,23 @@
+name: Acquire head anatomy source
+on:
+  pull_request:
+    paths:
+      - 'tools/extract-head-anatomy.py'
+      - '.github/workflows/head-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl --fail --location --retry 2 --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+          curl --fail --location --retry 2 --max-time 120 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_element_parts.txt' -o isa_element_parts.txt
+          python3 tools/extract-head-anatomy.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: head-anatomy-source
+          path: head-source/
