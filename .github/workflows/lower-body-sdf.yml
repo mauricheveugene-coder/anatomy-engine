@@ -1,0 +1,23 @@
+name: Generate lower body SDF
+on:
+  pull_request:
+    paths:
+      - 'tools/generate-lower-body-sdf.cjs'
+      - '.github/workflows/lower-body-sdf.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/generate-lower-body-sdf.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lower-body-sdf
+          path: lower-body-field-data.js
