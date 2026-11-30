@@ -55,6 +55,30 @@ for(const m of meshes.filter(m=>m.joint==='temporomandibular')){
    if(!improved)break;
   }
  }
+ // Resolve remaining competing contacts using coupled rigid and elastic updates.
+ if(stats.max>.24){
+  const qpts=Array.from({length:N},(_,i)=>[i]).concat(tri);
+  function objective(p,t){let sum=0;for(const ids of qpts){const point=ids.length===1?p[ids[0]]:centroid(p,ids);for(const id of [102,m.other])sum+=Math.max(0,-sample(q,point,id)-.20)**2;}return 200*Math.max(0,t.max-.23)**2+sum+1000*Math.max(0,Math.abs(t.ratio-1)-.012)**2+100*t.flips;}
+  let cost=objective(best,stats);
+  for(let iter=0;iter<100;iter++){
+   if(stats.max<=.24)break;
+   let improved=false;
+   const accept=candidate=>{const t=audit(q,candidate,rigid);if(t.flips||Math.abs(t.ratio-1)>.019)return false;const v=objective(candidate,t);if(v>=cost-1e-10)return false;best=candidate;stats=t;cost=v;improved=true;return true;};
+   // A tiny coherent translation can release opposed contact constraints without changing volume.
+   for(const h of [.08,.04,.02]){for(const k of [0,1,2])for(const d of [-h,h])accept(best.map(p=>p.map((x,j)=>x+(j===k?d:0))));}
+   const contacts=[];
+   for(const ids of qpts){const point=ids.length===1?best[ids[0]]:centroid(best,ids);for(const id of [102,m.other]){const depth=-sample(q,point,id);if(depth>.21)contacts.push({ids,point,id,depth});}}
+   contacts.sort((a,b)=>b.depth-a.depth);
+   for(const c of contacts.slice(0,10)){
+    const h=.08,g=[0,1,2].map(k=>{const x=c.point.slice(),y=c.point.slice();x[k]+=h;y[k]-=h;return (sample(q,x,c.id)-sample(q,y,c.id))/(2*h);}),n=dot(g,g);if(n<1e-8)continue;
+    const d=g.map(x=>x*Math.min(.10,(c.depth-.19)/Math.sqrt(n))/Math.sqrt(n));
+    const weights=new Map(c.ids.map(i=>[i,1]));
+    for(let ring=0;ring<2;ring++){for(const [i,w] of [...weights])for(const j of adj[i])if(!weights.has(j))weights.set(j,w*.45);}
+    for(const scale of [1,.5,.25])if(accept(best.map((p,i)=>p.map((x,k)=>x+scale*(weights.get(i)||0)*d[k]))))break;
+   }
+   if(!improved)break;
+  }
+ }
  path.push({angle:a.angle,positions:best.flat().map(x=>Math.round(x*10000)/10000),...stats});
  }
  const mid=[];for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],angle=(a.angle+b.angle)/2,q=Jaw.pose(angle),p=verts.map((_,j)=>[0,1,2].map(k=>(a.positions[3*j+k]+b.positions[3*j+k])/2)),fa=fit.path[i-1],fb=fit.path[i],rigid=verts.map(v=>add(rot(v,fit.center,(fa.pitch+fb.pitch)*Math.PI/360),fa.shift.map((x,k)=>(x+fb.shift[k])/2)));mid.push({angle,...audit(q,p,rigid)});}
