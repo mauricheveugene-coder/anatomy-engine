@@ -1,0 +1,17 @@
+name: Audit C13 small joint surfaces
+on:
+  pull_request:
+    paths: ['tools/audit-articular-c13.cjs','.github/workflows/articular-c13.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c13.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: articular-c13-candidates
+          path: articular-c13-candidates/
