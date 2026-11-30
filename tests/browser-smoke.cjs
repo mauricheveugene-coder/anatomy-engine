@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
    const initial=await page.evaluate(()=>({joints:window.anatomyJointSpec(),info:document.getElementById('info').textContent,canvas:document.getElementById('c').width}));
    assert(initial.joints.length>=12);assert(initial.canvas>0);assert(!/Ошибка рендера|WebGL недоступен/.test(initial.info),initial.info);
-   assert.match(await page.locator('h2').textContent(),/2\.1 · MGE2/);
+   assert.match(await page.locator('h2').textContent(),/2\.1\.1 · SDF1/);
    await page.evaluate(()=>{
     const gl=document.getElementById('c').getContext('webgl');
     const original=gl.drawArrays.bind(gl);

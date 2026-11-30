@@ -24,4 +24,7 @@ check('meshVolume([0,0,0,1,0,0,0,1,0,0,0,1],[0,2,1,0,1,3,0,3,2,1,2,3])',1/6);
 check('sdfSample({o:[0,0,0],n:[2,2,2],d:Array(8).fill(16)},1,1,1)',2);
 check('typeof AnatomyRenderer.createProgram','function');
 check('JSON.stringify(AnatomyMuscleGroups.describe(AnatomyMuscleGroups.create([{name:"a",k:0,del:true},{name:"b",k:0,del:true},{name:"c",k:6,del:true}])).map(g=>g.segments.length))','[2,1]');
+check('JSON.stringify(sdfWorldBounds({o:[0,0,0],n:[2,3,4],contactOrigin:[10,20,30],contactAxes:[[0,1,0],[-1,0,0],[0,0,1]]}))','[[5.99,10.01],[19.99,22.01],[29.99,36.01]]');
+check('sdfContainsWorld({worldBounds:[[0,2],[0,2],[0,2]]},1,1,1)',true);
+check('sdfContainsWorld({worldBounds:[[0,2],[0,2],[0,2]]},3,1,1)',false);
 console.log('Modular smoke tests passed');

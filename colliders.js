@@ -4,3 +4,16 @@ function sdfPush(f,x,y,z){const o=f.contactOrigin||f.frame[0].now,u=f.contactAxe
 
 function boneSdfPoints(field,pivot){const out=[];for(let i=1;i<field.n[0]-1;i+=2)for(let j=1;j<field.n[1]-1;j+=2)for(let k=1;k<field.n[2]-1;k+=2){const p=[i,j,k].map((x,a)=>field.o[a]+2*x);if(Math.hypot(...p.map((x,a)=>x-pivot[a]))>38)continue;if(Math.abs(sdfSample(field,...p))<=1.2)out.push(p);}return out;}
 
+
+// Conservative world-space bounds of the sampled field, including rotated bones.
+function sdfWorldBounds(f){
+ const o=f.contactOrigin,u=f.contactAxes,lo=f.o,hi=lo.map((x,k)=>x+2*(f.n[k]-1));
+ return [0,1,2].map(k=>{
+  let a=o[k],b=o[k];
+  for(let j=0;j<3;j++){const v=u[j][k]*lo[j],w=u[j][k]*hi[j];a+=Math.min(v,w);b+=Math.max(v,w);}
+  return [a-0.01,b+0.01];
+ });
+}
+function sdfContainsWorld(f,x,y,z){
+ const p=[x,y,z];return !f.worldBounds||f.worldBounds.every(([a,b],k)=>p[k]>=a&&p[k]<=b);
+}
