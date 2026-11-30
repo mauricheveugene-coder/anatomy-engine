@@ -1,7 +1,7 @@
 name: C19 airway cartilage source inventory
 on:
   pull_request:
-    paths: ['tools/extract-airways-c19.py','tools/audit-airways-c19.py','tools/audit-airway-sdf-c19.cjs','tools/audit-airway-pairs-c19.py','tools/diagnose-airway-contact-c19.py','tools/stage-larynx-c19.py','.github/workflows/airway-c19.yml']
+    paths: ['engine.js','tests/larynx-preview-c19.cjs','tools/extract-airways-c19.py','tools/audit-airways-c19.py','tools/audit-airway-sdf-c19.cjs','tools/audit-airway-pairs-c19.py','tools/diagnose-airway-contact-c19.py','tools/stage-larynx-c19.py','.github/workflows/airway-c19.yml']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,22 @@ jobs:
           python3 tools/stage-larynx-c19.py
           node tools/audit-airway-sdf-c19.cjs airway-c19-staged
           python3 tools/audit-airway-pairs-c19.py airway-c19-staged
+      - run: |
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('airway-c19-staged')
+          sdf=json.loads((p/'rest-sdf-audit.json').read_text())
+          assert len(sdf['meshes'])==9 and all(not m['diagnosticPenetration'] for m in sdf['meshes'])
+          pairs=json.loads((p/'mutual-contact-audit.json').read_text())
+          assert len(pairs['pairs'])==36 and not pairs['skipped']
+          assert all(x['overlapMm3']<=0.01 for x in pairs['pairs']), 'Provisional residual overlap gate failed'
+          PY
+          node --check engine.js
+          node --check tests/larynx-preview-c19.cjs
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/larynx-preview-c19.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
