@@ -58,11 +58,21 @@ for side,id in [('left',94),('right',188)]:
         c=as_mesh(q)
         if c.is_empty:continue
         # Keep all components for inspection; do not silently discard surface fragments.
-        n=len(c.split(only_watertight=False))
+        parts=sorted(c.split(only_watertight=False),key=lambda p:p.volume,reverse=True)
+        n=len(parts)
+        fragments=[{'volumeMm3':float(p.volume),'volumeRatio':float(p.volume/original.volume),'boundsMm':p.bounds.tolist(),'extentMm':p.extents.tolist(),'faces':len(p.faces)} for p in parts]
+        for i,p in enumerate(parts):
+            p.export(out/f'{side}-{margin}-part{i}.obj')
+        # Remove only clearly tiny disconnected remnants of the invalid original base.
+        # These are provisional geometric thresholds, not anatomical segmentation criteria.
+        tiny=n>1 and sum(p.volume for p in parts[1:])/original.volume<=.002 and all(max(p.extents)<=2 for p in parts[1:])
+        if tiny:
+            c=parts[0]
+        retained=len(c.split(only_watertight=False))
         d=sample(f,points(c))
-        rec={'side':side,'marginMm':margin,'beforeMinMm':float(before.min()),'afterMinMm':float(d.min()),'beforeBelowThreshold':int((before<-.3).sum()),'afterBelowThreshold':int((d<-.3).sum()),'volumeRatio':float(c.volume/original.volume),'beforeFaces':len(original.faces),'afterFaces':len(c.faces),'components':n,'closed':bool(c.is_watertight),'winding':bool(c.is_winding_consistent),'euler':int(c.euler_number)}
+        rec={'side':side,'marginMm':margin,'beforeMinMm':float(before.min()),'afterMinMm':float(d.min()),'beforeBelowThreshold':int((before<-.3).sum()),'afterBelowThreshold':int((d<-.3).sum()),'volumeRatio':float(c.volume/original.volume),'beforeFaces':len(original.faces),'afterFaces':len(c.faces),'components':n,'retainedComponents':retained,'fragments':fragments,'removedTinyFragments':bool(tiny),'closed':bool(c.is_watertight),'winding':bool(c.is_winding_consistent),'euler':int(c.euler_number)}
         print('C18_CUT_TRIAL '+json.dumps(rec));trials.append(rec)
-        if c.is_watertight and c.is_winding_consistent and d.min()>=-.3 and n==1 and .85<=rec['volumeRatio']<=1.00001:
+        if c.is_watertight and c.is_winding_consistent and d.min()>=-.3 and retained==1 and .85<=rec['volumeRatio']<=1.00001:
             accepted.append((c,cutter,rec))
             break
     if not accepted:
