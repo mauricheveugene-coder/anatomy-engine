@@ -1,0 +1,25 @@
+name: C15 pubic fibrocartilage disc and comparison
+on:
+  pull_request:
+    paths: ['tools/build-pubic-disc.cjs','tools/preview-articular-c15.py','.github/workflows/pubic-disc-c15.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c15.cjs
+      - run: node tools/build-articular-c15.cjs
+      - run: node tools/build-pubic-disc.cjs
+      - run: |
+          python -m pip install numpy matplotlib
+          mkdir -p articular-c15-preview
+          python tools/preview-articular-c15.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: articular-c15-disc
+          path: |
+            articular-c15-shells/
+            articular-c15-preview/
