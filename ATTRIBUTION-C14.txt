@@ -1,0 +1,2 @@
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. https://creativecommons.org/licenses/by/4.0/
+Modified: contact patch extraction, shell extrusion and thickness estimation.

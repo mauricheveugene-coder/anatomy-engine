@@ -1,0 +1,19 @@
+name: C14 spine and rib cartilage shell build
+on:
+  pull_request:
+    paths: ['tools/build-articular-c14.cjs','.github/workflows/build-articular-c14.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c14.cjs
+      - run: node tools/build-articular-c14.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: articular-c14-shells
+          path: articular-c14-shells/

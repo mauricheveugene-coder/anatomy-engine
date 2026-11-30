@@ -1,0 +1,25 @@
+name: C14 targeted recovery and real mesh preview
+on:
+  pull_request:
+    paths: ['tools/refine-articular-c14.cjs','tools/preview-articular-c14.py','.github/workflows/refine-articular-c14.yml']
+permissions:
+  contents: read
+jobs:
+  refine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/refine-articular-c14.cjs
+      - run: node tools/build-articular-c14.cjs
+      - run: |
+          python -m pip install numpy matplotlib
+          mkdir -p articular-c14-preview
+          python tools/preview-articular-c14.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: articular-c14-refined
+          path: |
+            articular-c14-shells/
+            articular-c14-candidates/
+            articular-c14-preview/

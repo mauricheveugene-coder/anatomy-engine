@@ -1,0 +1,41 @@
+name: C14 integration and browser movement validation
+on:
+  pull_request:
+    paths: ['tools/integrate-c14.cjs','.github/workflows/release-c14.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'cartilage-c14-spine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c14-t12
+          run-id: 46372845772
+          github-token: ${{ github.token }}
+          path: c14-build
+      - run: |
+          cp c14-build/articular-c14-shells/articular-data.json articular-c14-data.json
+          cp c14-build/articular-c14-shells/ATTRIBUTION.txt ATTRIBUTION-C14.txt
+          node tools/integrate-c14.cjs
+          node --check engine.js
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - name: Save tested release to branch
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add articular-c14-data.json ATTRIBUTION-C14.txt engine.js index.html sw.js tests/browser-smoke.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m '2.3.7 C14: integrate 216 spinal and rib cartilage meshes'
+          git push origin HEAD:cartilage-c14-spine
