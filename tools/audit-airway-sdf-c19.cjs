@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {sdfSample}=vm.runInNewContext(fs.readFileSync('colliders.js','utf8')+'\n;({sdfSample})');
 const manifest=JSON.parse(fs.readFileSync('sdf-regions/manifest.json','utf8'));
-const root='airway-source',audit=JSON.parse(fs.readFileSync(root+'/geometry-audit.json','utf8'));
+const root=process.argv[2]||'airway-source',audit=JSON.parse(fs.readFileSync(root+'/geometry-audit.json','utf8'));
 const fields=[];
 for(const region of ['hyoid','cervical','mandible','cranial','sternum','clavicles']){
  const r=manifest.regions[region];assert(r,region);
