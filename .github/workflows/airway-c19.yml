@@ -17,7 +17,7 @@ jobs:
           python3 tools/audit-airways-c19.py
           node --check tools/audit-airway-sdf-c19.cjs
           node tools/audit-airway-sdf-c19.cjs
-          python3 -m pip install numpy trimesh manifold3d
+          python3 -m pip install numpy trimesh manifold3d networkx
           python3 tools/audit-airway-pairs-c19.py
           python3 tools/diagnose-airway-contact-c19.py
           python3 tools/stage-larynx-c19.py
