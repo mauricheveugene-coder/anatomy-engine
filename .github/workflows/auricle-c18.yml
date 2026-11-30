@@ -1,0 +1,48 @@
+name: C18 auricular cartilage source integration and comparison
+on:
+  pull_request:
+    paths: ['tools/extract-auricle-c18.py','tools/pack-auricle-c18.cjs','tools/preview-auricle-c18.py','.github/workflows/auricle-c18.yml','engine.js','tests/browser-smoke.cjs']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.head_ref == 'cartilage-c18-auricle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          curl --fail --location --retry 2 --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+          curl --fail --location --retry 2 --max-time 120 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_element_parts.txt' -o isa_element_parts.txt
+          python3 tools/extract-auricle-c18.py
+          node tools/pack-auricle-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-source-audit
+          path: |
+            auricle-source/
+            auricle-audit.json
+      - run: |
+          node --check engine.js
+          pip install numpy matplotlib
+          python tools/preview-auricle-c18.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c18-before-after
+          path: auricle-comparison/
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add auricle-data.json ATTRIBUTION-C18.txt
+          git diff --cached --quiet && exit 0
+          git commit -m 'C18: import audited bilateral auricular cartilage surfaces'
+          git push origin HEAD:cartilage-c18-auricle

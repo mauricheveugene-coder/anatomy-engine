@@ -1,0 +1,27 @@
+name: C18 topology-preserving mobile mesh optimization
+on:
+  pull_request:
+    paths: ['tools/optimize-ear-c18.py','.github/workflows/ear-optimize-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  optimize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-multiaxis-diagnostic
+          run-id: 46406752202
+          github-token: ${{ github.token }}
+          path: ear-v3
+      - run: |
+          pip install numpy scipy trimesh networkx vtk
+          OPENBLAS_NUM_THREADS=1 python tools/optimize-ear-c18.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-optimized
+          path: ear-optimized/

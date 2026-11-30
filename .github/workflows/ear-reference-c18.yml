@@ -1,0 +1,21 @@
+name: C18 verify external ear reference anatomy
+on:
+  pull_request:
+    paths: ['tools/audit-external-ear-c18.py','.github/workflows/ear-reference-c18.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl --fail --location --retry 2 --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+          pip install numpy trimesh matplotlib scipy
+          python tools/audit-external-ear-c18.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-external-ear-reference
+          path: ear-reference/

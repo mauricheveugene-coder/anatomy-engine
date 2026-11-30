@@ -1,0 +1,33 @@
+name: C18 local topology repair with bidirectional shape gate
+on:
+  pull_request:
+    paths: ['tools/local-repair-ear-c18.py','.github/workflows/ear-local-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-repaired-diagnostic
+          run-id: 46409714145
+          github-token: ${{ github.token }}
+          path: ear-repaired
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-external-ear-reference
+          run-id: 46404579233
+          github-token: ${{ github.token }}
+          path: ear-reference
+      - run: |
+          pip install numpy scipy trimesh networkx scikit-image vtk
+          OPENBLAS_NUM_THREADS=1 python tools/local-repair-ear-c18.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-local-diagnostic
+          path: ear-local/
