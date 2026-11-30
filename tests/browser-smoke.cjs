@@ -63,17 +63,26 @@ const assert=require('node:assert/strict');
    assert(scMotion.every(x=>x.discs.every(s=>s.residualMm<=.3&&Math.abs(s.ratio-1)<=.02)),'sternoclavicular disc surface/volume audit');
    await page.locator('#cartilageSelect').selectOption('nasal');await page.waitForFunction(()=>window.anatomyNasal().meshes===5&&window.anatomyNasal().vertices>0);
    await page.evaluate(()=>{window.__nasalHybrid=window.anatomyHybrid;window.anatomyHybrid=null;});
-   await page.locator('#joint').selectOption('13');await page.locator('#motion').selectOption('0');
-   await page.locator('#bend').fill('0');await page.waitForFunction(()=>window.anatomyNasal().pose?.[1]===0);
-   const nasalRest=await page.evaluate(()=>window.anatomyNasal().centers);
-   await page.locator('#bend').fill('30');await page.waitForFunction(()=>window.anatomyNasal().pose?.[1]===30);
-   const nasalJaw=await page.evaluate(()=>window.anatomyNasal().centers);assert(nasalJaw.every((p,i)=>Math.hypot(...p.map((x,k)=>x-nasalRest[i][k]))<.01),'nasal cartilage must not follow jaw');
-   await page.locator('#bend').fill('0');await page.waitForFunction(()=>window.anatomyNasal().pose?.[1]===0);
-   await page.locator('#joint').selectOption('12');await page.locator('#motion').selectOption('0');await page.locator('#bend').fill('20');await page.waitForFunction(()=>window.anatomyNasal().pose?.[0]===20);
-   const nasalHead=await page.evaluate(()=>window.anatomyNasal().centers);assert(nasalHead.every((p,i)=>Math.hypot(...p.map((x,k)=>x-nasalRest[i][k]))>1),'nasal cartilage must follow skull');
-   await page.locator('#bend').fill('0');await page.waitForFunction(()=>window.anatomyNasal().pose?.[0]===0);const nasalReturn=await page.evaluate(()=>window.anatomyNasal().centers);assert(nasalReturn.every((p,i)=>Math.hypot(...p.map((x,k)=>x-nasalRest[i][k]))<.01));
+   // Establish a deterministic neutral pose after the previous pelvis and shoulder tests.
+   const beforeRevision=await page.evaluate(()=>window.anatomyNasal().revision);
+   await page.evaluate(()=>resetTPose());
+   await page.waitForFunction(r=>window.anatomyNasal().revision>r,beforeRevision);
+   async function nasalPoseAt(j,a){
+    await page.locator('#joint').selectOption(String(j));await page.locator('#motion').selectOption('0');
+    await page.locator('#bend').fill(String(a));
+    await page.waitForFunction(([j,a])=>{const s=window.anatomyNasal(),live=window.anatomyJointSpec();return live[j].m[0].value===a&&s.pose?.every((row,k)=>row.every((v,n)=>v===live[k].m[n].value));},[j,a]);
+    return page.evaluate(()=>window.anatomyNasal());
+   }
+   const d=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(...p.map((x,k)=>x-b[i][k]))));
+   const rest=await nasalPoseAt(13,0),jaw=await nasalPoseAt(13,30);
+   console.log('C17_JAW '+JSON.stringify({rest,jaw,frameDelta:d(rest.frame,jaw.frame),centerDelta:d(rest.centers,jaw.centers)}));
+   assert(d(rest.frame,jaw.frame)<.0001,'nasal skull frame must not follow jaw');assert(d(rest.centers,jaw.centers)<.01,'nasal cartilage must not follow jaw');
+   await nasalPoseAt(13,0);const head=await nasalPoseAt(12,20);
+   console.log('C17_HEAD '+JSON.stringify({frameDelta:d(rest.frame,head.frame),centerDelta:d(rest.centers,head.centers)}));
+   assert(head.centers.every((p,i)=>Math.hypot(...p.map((x,k)=>x-rest.centers[i][k]))>1),'nasal cartilage must follow skull');
+   const returned=await nasalPoseAt(12,0);assert(d(rest.centers,returned.centers)<.01,'nasal return');
    await page.evaluate(()=>{window.anatomyHybrid=window.__nasalHybrid;delete window.__nasalHybrid;});
-   console.log('C17_NASAL_BROWSER '+JSON.stringify({meshes:5,vertices:await page.evaluate(()=>window.anatomyNasal().vertices),jawFixed:true,headMoves:true,return:true}));
+   console.log('C17_NASAL_BROWSER '+JSON.stringify({meshes:5,vertices:returned.vertices,jawFixed:true,headMoves:true,return:true}));
    await page.locator('#cartilageSelect').selectOption('knee');assert.equal(await page.evaluate(()=>window.anatomyCartilage().filter),'knee');await page.locator('#cartilageSelect').selectOption('all');await page.waitForFunction(()=>window.anatomyCartilage().contacts.length===546&&window.anatomyCartilage().contacts.every(x=>x.complete&&Number.isFinite(x.residualMm)),{},{timeout:30000});await page.locator('#cartilageLayer').click();assert.equal(await page.evaluate(()=>window.anatomyCartilage().visible),false);
    await page.locator('#layer').click();
    await page.waitForFunction(()=>typeof window.anatomyMuscleDiagnostics==='function',{}, {timeout:30000});

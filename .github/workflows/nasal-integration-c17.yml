@@ -1,7 +1,7 @@
 name: C17 nasal geometry integration and comparison
 on:
   pull_request:
-    paths: ['tools/pack-nasal-c17.cjs','.github/workflows/nasal-integration-c17.yml','nasal-engine.js']
+    paths: ['tools/pack-nasal-c17.cjs','.github/workflows/nasal-integration-c17.yml','nasal-engine.js','engine.js','tests/browser-smoke.cjs']
 permissions:
   contents: write
   actions: read
