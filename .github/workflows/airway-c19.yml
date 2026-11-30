@@ -1,7 +1,7 @@
 name: C19 airway cartilage source inventory
 on:
   pull_request:
-    paths: ['tools/extract-airways-c19.py','tools/audit-airways-c19.py','tools/audit-airway-sdf-c19.cjs','tools/audit-airway-pairs-c19.py','tools/diagnose-airway-contact-c19.py','.github/workflows/airway-c19.yml']
+    paths: ['tools/extract-airways-c19.py','tools/audit-airways-c19.py','tools/audit-airway-sdf-c19.cjs','tools/audit-airway-pairs-c19.py','tools/diagnose-airway-contact-c19.py','tools/stage-larynx-c19.py','.github/workflows/airway-c19.yml']
 permissions:
   contents: read
 jobs:
@@ -20,8 +20,13 @@ jobs:
           python3 -m pip install numpy trimesh manifold3d
           python3 tools/audit-airway-pairs-c19.py
           python3 tools/diagnose-airway-contact-c19.py
+          python3 tools/stage-larynx-c19.py
+          node tools/audit-airway-sdf-c19.cjs airway-c19-staged
+          python3 tools/audit-airway-pairs-c19.py airway-c19-staged
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: c19-airway-source
-          path: airway-source/
+          path: |
+            airway-source/
+            airway-c19-staged/
