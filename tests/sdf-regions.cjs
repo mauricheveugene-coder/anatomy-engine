@@ -1,0 +1,5 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {AnatomySdfRegions}=vm.runInNewContext(fs.readFileSync('sdf-regions.js','utf8')+'\n;({AnatomySdfRegions})',{atob:s=>Buffer.from(s,'base64').toString('binary')});
+(async()=>{let calls=[];const spec={regions:{a:{file:'a.json',ids:[1]},b:{file:'b.json',ids:[2]}}};const payload=id=>[[id,[0,0,0],[2,2,2],Buffer.alloc(16).toString('base64')]];
+const loader=AnatomySdfRegions.create({maxBytes:16,fetcher:async path=>{calls.push(path);return {ok:true,json:async()=>path.endsWith('manifest.json')?spec:payload(path.endsWith('a.json')?1:2)};}});
+assert.equal(calls.length,0);await Promise.all([loader.load('a'),loader.load('a')]);assert.equal(calls.length,2);assert.equal(loader.bytes(),16);await loader.load('b');assert.equal(loader.loaded().join(','),'b');assert.equal(loader.fields()[0].id,2);loader.clear();assert.equal(loader.bytes(),0);console.log('Regional SDF lazy loading and memory budget passed');})().catch(e=>{console.error(e);process.exitCode=1;});
