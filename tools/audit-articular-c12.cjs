@@ -18,8 +18,8 @@ function hits(y,z,node,out){const [[,],[yl,yh],[zl,zh]]=node.box;if(y<yl||y>yh||
 const pairs=[],issues=[];
 for(const [side,s] of [['left',1],['right',-1]]){
  const find=term=>{const ids=bones.map((b,id)=>({name:b[0],id})).filter(x=>x.name.toLowerCase()===side+' '+term);assert.equal(ids.length,1,side+' '+term);return ids[0].id;};
- const radius=find('radius'),ulna=find('ulna'),tibia=find('tibia'),fibula=find('fibula'),talus=find('talus'),scaphoid=find('scaphoid'),lunate=find('lunate'),scapula=find('scapula'),clavicle=find('clavicle');
- for(const [joint,a,b,p,radius] of [['radioulnar-proximal',radius,ulna,[s*222,-77,1040],45],['radioulnar-distal',radius,ulna,[s*250,-106,810],35],['wrist',radius,scaphoid,[s*250,-106,810],45],['wrist',radius,lunate,[s*250,-106,810],45],['ankle',tibia,talus,[s*70,-79,-3],55],['ankle',fibula,talus,[s*70,-79,-3],55],['tibiofibular-proximal',tibia,fibula,[s*82,-82,373],55],['acromioclavicular',clavicle,scapula,[s*139,-65,1332],35]])pairs.push({side,joint,a,b,p,radius});
+ const radiusBone=find('radius'),ulna=find('ulna'),tibia=find('tibia'),fibula=find('fibula'),talus=find('talus'),scaphoid=find('scaphoid'),lunate=find('lunate'),scapula=find('scapula'),clavicle=find('clavicle');
+ for(const [joint,a,b,p,radius] of [['radioulnar-proximal',radiusBone,ulna,[s*222,-77,1040],45],['radioulnar-distal',radiusBone,ulna,[s*250,-106,810],35],['wrist',radiusBone,scaphoid,[s*250,-106,810],45],['wrist',radiusBone,lunate,[s*250,-106,810],45],['ankle',tibia,talus,[s*70,-79,-3],55],['ankle',fibula,talus,[s*70,-79,-3],55],['tibiofibular-proximal',tibia,fibula,[s*82,-82,373],55],['acromioclavicular',clavicle,scapula,[s*139,-65,1332],35]])pairs.push({side,joint,a,b,p,radius});
 }
 const meshes=new Map();
 function mesh(id){if(meshes.has(id))return meshes.get(id);const b=bones[id],ts=[];for(let i=b[4];i<b[4]+b[5];i+=3){const v=[0,1,2].map(k=>point(b[6]+index.readUInt16LE((i+k)*2)));ts.push({v,lo:[0,1,2].map(k=>Math.min(...v.map(p=>p[k]))),hi:[0,1,2].map(k=>Math.max(...v.map(p=>p[k])))});}const m={ts,tree:build(ts)};meshes.set(id,m);return m;}
