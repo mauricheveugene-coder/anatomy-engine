@@ -14,11 +14,13 @@ for ident,pattern in expected.items():
     names=catalog.get(ident,[])
     assert any(re.search(pattern,n,re.I) for n in names),(ident,names)
 print('C19_REFERENCE_IDENTITIES '+json.dumps({i:catalog[i] for i in expected}))
-with zipfile.ZipFile('bodyparts.zip') as archive:
-    for ident in ['FJ2541','FJ2450','FJ2539']:
-        matches=[n for n in archive.namelist() if pathlib.PurePosixPath(n).name.lower()==ident.lower()+'.obj']
-        assert len(matches)==1, (ident,matches)
-        (refs/(ident+'.obj')).write_bytes(archive.read(matches[0]))
+ids=['FJ2541','FJ2450','FJ2539']
+if not all((refs/(ident+'.obj')).is_file() for ident in ids):
+    with zipfile.ZipFile('bodyparts.zip') as archive:
+        for ident in ids:
+            matches=[n for n in archive.namelist() if pathlib.PurePosixPath(n).name.lower()==ident.lower()+'.obj']
+            assert len(matches)==1, (ident,matches)
+            (refs/(ident+'.obj')).write_bytes(archive.read(matches[0]))
 trachea=trimesh.load(refs/'FJ2541.obj',force='mesh',process=True)
 assert np.isfinite(trachea.vertices).all()
 lo,hi=trachea.bounds
