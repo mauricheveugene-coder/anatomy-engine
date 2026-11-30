@@ -1,0 +1,23 @@
+name: Generate torso SDF
+on:
+  pull_request:
+    paths:
+      - 'tools/generate-torso-sdf.cjs'
+      - '.github/workflows/torso-sdf.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/generate-torso-sdf.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: torso-sdf
+          path: torso-field-data.js
