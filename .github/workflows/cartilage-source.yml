@@ -1,0 +1,21 @@
+name: Acquire costal cartilage source
+on:
+  pull_request:
+    paths:
+      - 'tools/extract-costal-cartilage.py'
+      - '.github/workflows/cartilage-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl --fail --location --retry 2 --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+      - run: python3 tools/extract-costal-cartilage.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: costal-cartilage-source
+          path: cartilage-source/
