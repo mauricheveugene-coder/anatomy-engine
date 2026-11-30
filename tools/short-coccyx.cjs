@@ -23,6 +23,9 @@ const rings=[[0,0,3.8,2.1],[2,1.0,4.0,2.4],[5,2.6,3.4,2.2],[9,5.1,2.8,1.8],[13,8
 const N=12,F=[],base=[];
 for(const [d,front,rx,ry] of rings)for(let k=0;k<N;k++){const a=2*Math.PI*k/N;base.push([center[0]+rx*Math.cos(a),center[1]-front+ry*Math.sin(a),center[2]-d]);}
 base.push([center[0],center[1],center[2]+.3],[center[0],center[1]-14.0,center[2]-19]);
+// Shorten the longitudinal centerline by 28%, keeping the proximal anchor and widths.
+for(const p of base){p[1]=center[1]+(p[1]-center[1])*.72;p[2]=center[2]+(p[2]-center[2])*.72;}
+
 for(let k=0;k<N;k++){const n=(k+1)%N;F.push([rings.length*N,k,n]);for(let j=0;j<rings.length-1;j++){const a=j*N+k,bb=j*N+n,c=a+N,d=bb+N;F.push([a,c,bb],[bb,c,d]);}F.push([rings.length*N+1,(rings.length-1)*N+n,(rings.length-1)*N+k]);}
 const volume=(V)=>F.reduce((s,[a,b,c])=>{const u=sub(V[a],V[0]),v=sub(V[b],V[0]),w=sub(V[c],V[0]);return s+dot(u,[v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0]])/6},0);
 if(volume(base)<0)F.forEach(f=>[f[1],f[2]]=[f[2],f[1]]);
