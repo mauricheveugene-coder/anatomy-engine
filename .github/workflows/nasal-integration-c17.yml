@@ -1,0 +1,44 @@
+name: C17 nasal geometry integration and comparison
+on:
+  pull_request:
+    paths: ['tools/pack-nasal-c17.cjs','.github/workflows/nasal-integration-c17.yml','nasal-engine.js']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  integration:
+    if: github.head_ref == 'cartilage-c17-nose'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: c17-nasal-source
+          run-id: 46400094742
+          github-token: ${{ github.token }}
+          path: nasal-source
+      - run: |
+          node tools/pack-nasal-c17.cjs
+          node tests/nasal-engine-smoke.cjs
+          node --check engine.js
+          pip install numpy matplotlib
+          python tools/preview-nasal-c17.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c17-before-after
+          path: nasal-comparison/
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add nasal-data.json ATTRIBUTION-C17.txt
+          git diff --cached --quiet && exit 0
+          git commit -m 'C17: import five audited nasal cartilage surfaces'
+          git push origin HEAD:cartilage-c17-nose
