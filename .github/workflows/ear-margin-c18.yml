@@ -1,0 +1,37 @@
+name: C18 inferior margin shape trial
+on:
+  pull_request:
+    paths: ['tools/ear-margin-trial-c18.py','.github/workflows/ear-margin-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-primary-diagnostic
+          run-id: 46419075541
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: |
+          python3 -m pip install numpy scipy trimesh
+          python3 tools/ear-margin-trial-c18.py candidate/ear-main c18-margin-trial
+          mkdir -p ear-strict
+          cp c18-margin-trial/*.obj ear-strict/
+          node tools/audit-ear-sdf-c18.cjs
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('c18-margin-trial')
+          d=json.loads(pathlib.Path('ear-contact-audit.json').read_text())
+          (p/'sdf-audit.json').write_text(json.dumps(d,indent=2))
+          assert all(c['minMm']>=0 for m in d['meshes'] for c in m['contacts']+m['jawContacts'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-margin-trial
+          path: c18-margin-trial/
