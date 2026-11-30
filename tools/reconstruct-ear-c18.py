@@ -12,7 +12,9 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 src=pathlib.Path('ear-reference/FJ2811.obj')
 out=pathlib.Path('ear-candidates');out.mkdir(exist_ok=True)
-mesh=trimesh.load(src,force='mesh',process=True)
+mesh=trimesh.load(src,force='mesh',process=False)
+mesh.merge_vertices(digits_vertex=5,merge_tex=True,merge_norm=True)
+mesh.update_faces(mesh.nondegenerate_faces());mesh.update_faces(mesh.unique_faces());mesh.remove_unreferenced_vertices()
 components=mesh.split(only_watertight=False)
 records=[]
 for side,sign,parent in [('left',1,94),('right',-1,188)]:
@@ -23,27 +25,23 @@ for side,sign,parent in [('left',1,94),('right',-1,188)]:
  lo,hi=ear.bounds;dy,dz=(hi-lo)[1:];assert 15<dy<65 and 30<dz<90,(side,ear.bounds.tolist())
  # Initial adjustable landmarks: exclude inferior lobule (not a measured boundary).
  # The fraction is a provisional geometric estimate, not a population measurement.
- zcut=lo[2]+.16*dz;step=.8
+ zcut=lo[2]+.16*dz;step=.6
  ys=np.arange(lo[1]+step/2,hi[1],step);zs=np.arange(zcut,hi[2],step)
- grid=np.array([(y,z) for z in zs for y in ys])
- origins=np.c_[np.full(len(grid),hi[0]+5 if sign>0 else lo[0]-5),grid]
- directions=np.tile([-sign,0.,0.],(len(grid),1))
- loc,ray,_=ear.ray.intersects_location(origins,directions,multiple_hits=True)
- hits={}
- for p,i in zip(loc,ray):hits.setdefault(int(i),[]).append(float(p[0]))
  points=np.full((len(zs),len(ys),3),np.nan);thickness=np.zeros(points.shape[:2]);multi=0
- for i,x in hits.items():
-  x=sorted(set(round(t,6) for t in x),reverse=sign>0)
-  if len(x)<2 or len(x)%2:continue
-  if len(x)>2:multi+=1
-  # The most lateral closed interval is the initial cartilage candidate.
-  a,b=x[:2];width=abs(a-b)
-  if width<1.6:continue
-  y,z=grid[i];r,c=divmod(i,len(ys));points[r,c]=[(a+b)/2,y,z]
-  # Region-dependent thickness proposal: concha and tragal region thicker than rim.
-  u=(y-lo[1])/dy;w=(z-lo[2])/dz
-  concha=math.exp(-((u-.38)/.25)**2-((w-.47)/.22)**2)
-  thickness[r,c]=min(width*.65,0.9+.45*concha)
+ a,b,c=np.transpose(ear.triangles,(1,0,2));u=b-a;v=c-a;det=u[:,1]*v[:,2]-u[:,2]*v[:,1];good=abs(det)>1e-8
+ for r,z in enumerate(zs):
+  for k,y in enumerate(ys):
+   with np.errstate(divide='ignore',invalid='ignore'):
+    s=((y-a[:,1])*v[:,2]-(z-a[:,2])*v[:,1])/det;t=(u[:,1]*(z-a[:,2])-u[:,2]*(y-a[:,1]))/det
+    hit=good&(s>=-1e-8)&(t>=-1e-8)&(s+t<=1+1e-8)
+   x=sorted(set(np.round(a[hit,0]+s[hit]*u[hit,0]+t[hit]*v[hit,0],5)),reverse=sign>0)
+   if len(x)<2 or len(x)%2:continue
+   if len(x)>2:multi+=1
+   l,h=x[:2];width=abs(l-h)
+   if width<1.6:continue
+   points[r,k]=[(l+h)/2,y,z]
+   concha=math.exp(-(((y-lo[1])/dy-.38)/.25)**2-(((z-lo[2])/dz-.47)/.22)**2)
+   thickness[r,k]=min(width*.65,.9+.45*concha)
  mask=np.isfinite(points[:,:,0]);labels,n=label(mask)
  if n==0:raise ValueError('No valid paired surface rays '+side)
  counts=np.bincount(labels.ravel());counts[0]=0;mask=labels==counts.argmax()
@@ -62,6 +60,11 @@ for side,sign,parent in [('left',1,94),('right',-1,188)]:
  patches=surface.split(only_watertight=False);surface=max(patches,key=lambda p:p.area)
  # Recover local measured ray width by nearest sampled grid point.
  from scipy.spatial import cKDTree
+ # Remove pinched boundary vertices before thickening.
+ for _ in range(10):
+  edge_counts=np.bincount(surface.edges_unique_inverse);boundary=surface.edges_unique[edge_counts==1];degrees=np.bincount(boundary.ravel(),minlength=len(surface.vertices));bad=np.flatnonzero((degrees!=0)&(degrees!=2))
+  if not len(bad):break
+  surface.update_faces(~np.isin(surface.faces,bad).any(axis=1));surface.remove_unreferenced_vertices();surface=max(surface.split(only_watertight=False),key=lambda p:p.area)
  v=surface.vertices;th=th[cKDTree(mid).query(v)[1]];f=surface.faces.copy()
  # Extrude along the sampled lateral axis; this is a geometric thickness approximation.
  # A local-normal thickness refinement and explicit anatomical boundary are still required.
