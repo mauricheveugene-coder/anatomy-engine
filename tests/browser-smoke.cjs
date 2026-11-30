@@ -41,7 +41,8 @@ const assert=require('node:assert/strict');
     await page.locator('#motion').selectOption(String(mode));
     const spec=await page.evaluate(([j,m])=>window.anatomyJointSpec()[j].m[m],[joint,mode]);
     assert(angle>=spec.lo&&angle<=spec.hi,JSON.stringify({joint,mode,angle,spec}));
-    if(spec.value!==angle){const before=await page.evaluate(()=>window.anatomyC16Discs().revision);await page.locator('#bend').fill(String(angle));await page.waitForFunction(([j,m,a,r])=>window.anatomyJointSpec()[j].m[m].value===a&&window.anatomyC16Discs().revision>r,[joint,mode,angle,before]);}
+    if(spec.value!==angle)await page.locator('#bend').fill(String(angle));
+    await page.waitForFunction(([j,m,a])=>{const state=window.anatomyC16Discs(),live=window.anatomyJointSpec();return live[j].m[m].value===a&&state.renderedPose?.every((row,k)=>row.every((v,n)=>v===live[k].m[n].value))&&state.meshes.filter(s=>s.joint==='sternoclavicular').every(s=>s.complete);},[joint,mode,angle]);
     return page.evaluate(()=>window.anatomyC16Discs().meshes.filter(s=>s.joint==='sternoclavicular'));
    }
    for(const joint of [0,6]){await scPose(joint,0,0);await scPose(joint,1,0);}
@@ -58,7 +59,7 @@ const assert=require('node:assert/strict');
    }
    for(const joint of [0,6])await scPose(joint,1,77);
    await page.evaluate(()=>{window.anatomyHybrid=window.__scAuditHybrid;delete window.__scAuditHybrid;});
-   assert(scMotion.every(x=>x.angle===0?x.deltaMm<.05:x.deltaMm>=0),'clavicle disc must move and return');
+   assert(scMotion.every(x=>x.angle===0?x.deltaMm<.05:x.deltaMm>=0),'clavicle disc must return');for(const side of ['left','right'])assert(scMotion.some(x=>x.side===side&&x.angle>=120&&x.deltaMm>.1),'clavicle disc must move '+side);
    assert(scMotion.every(x=>x.discs.every(s=>s.residualMm<=.3&&Math.abs(s.ratio-1)<=.02)),'sternoclavicular disc surface/volume audit');
    await page.locator('#cartilageSelect').selectOption('knee');assert.equal(await page.evaluate(()=>window.anatomyCartilage().filter),'knee');await page.locator('#cartilageSelect').selectOption('all');await page.waitForFunction(()=>window.anatomyCartilage().contacts.length===546&&window.anatomyCartilage().contacts.every(x=>x.complete&&Number.isFinite(x.residualMm)),{},{timeout:30000});await page.locator('#cartilageLayer').click();assert.equal(await page.evaluate(()=>window.anatomyCartilage().visible),false);
    await page.locator('#layer').click();
