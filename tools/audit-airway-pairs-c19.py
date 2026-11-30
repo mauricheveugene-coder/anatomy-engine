@@ -1,9 +1,9 @@
 """Pairwise rest-pose cartilage overlap diagnostic, offline only."""
-import pathlib,json,itertools
+import pathlib,json,itertools,sys
 import numpy as np
 import trimesh
 import manifold3d as md
-root=pathlib.Path('airway-source')
+root=pathlib.Path(sys.argv[1] if len(sys.argv)>1 else 'airway-source')
 audit=json.loads((root/'geometry-audit.json').read_text())
 models={};seen=set();skipped=[]
 for r in audit['meshes']:
