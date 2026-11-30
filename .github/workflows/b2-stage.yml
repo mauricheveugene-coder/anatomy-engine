@@ -1,0 +1,26 @@
+name: B2 staged mesh and collider
+on:
+  pull_request:
+    paths: ['tools/stage-b2-coccyx.cjs','.github/workflows/b2-stage.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: b2-rigid-joint-diagnostic
+          run-id: 46365305205
+          github-token: ${{ github.token }}
+          path: b2-fit
+      - run: |
+          node --check tools/stage-b2-coccyx.cjs
+          node tools/stage-b2-coccyx.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b2-stage-mesh-sdf
+          path: b2-stage/
