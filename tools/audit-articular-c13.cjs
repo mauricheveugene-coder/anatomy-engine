@@ -26,7 +26,7 @@ for(const [region,ids] of Object.entries(groups)){
  const met=ids.filter(i=>name(i).includes(hand?'metacarpal':'metatarsal')),phal=ids.filter(i=>name(i).includes('phalanx')),carp=ids.filter(i=>!met.includes(i)&&!phal.includes(i));
  console.log(JSON.stringify({region,names:ids.map(i=>[i,name(i)])}));
  for(let i=0;i<5;i++){
- const m=pick(met,new RegExp(ord[i])),term=hand?digits[i]:'(?:'+ord[i]+'|'+(i+1)+'(?:st|nd|rd|th)|'+(i===0?'great':i===4?'little':digits[i])+')';
+ const m=pick(met,new RegExp(ord[i])),term=hand?digits[i]:'(?:'+ord[i]+'|'+(i+1)+'(?:st|nd|rd|th)|'+(i===0?'(?:big|great)':i===4?'little':digits[i])+')';
  const ph=part=>pick(phal,new RegExp('^'+part+' phalanx.*'+term));
  const p=ph('proximal'),q=ph('middle'),d=ph('distal');
  register(side,region,hand?'mcp':'mtp',m,p);register(side,region,'ip',p,i===0?d:q);if(i!==0)register(side,region,'ip',q,d);
