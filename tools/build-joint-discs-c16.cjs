@@ -26,19 +26,34 @@ for(const k of ['cranial','mandible','sternum','clavicles'])for(const [id,o,n,b6
 const result=[],omitted=[];
 for(const joint of ['temporomandibular','sternoclavicular'])for(const side of ['left','right']){try{
  const lower=joint==='temporomandibular'?102:198,upper=joint==='temporomandibular'?(side==='left'?94:188):(side==='left'?60:167);
- const ids=[lower,upper],axis=joint==='temporomandibular'?2:0,sign=axis===2||side==='left'?1:-1,order=axis===2?[2,0,1]:[0,1,2],local=p=>order.map((k,i)=>p[k]*(i===0?sign:1)),world=p=>{const out=[];order.forEach((k,i)=>out[k]=p[i]*(i===0?sign:1));return out;};
+ const ids=[lower,upper],sign=side==='left'?1:-1;
+ const norm=p=>p.map(x=>x/Math.hypot(...p)),cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const N=40,R=4,L=4;
+ const normals=joint==='temporomandibular'?[[0,0,1]]:[];
+ if(joint==='sternoclavicular')for(const y of [0,-.25,.25,-.5,.5,-1,1])for(const z of [0,-.25,.25,-.5,.5,-1,1])normals.push(norm([sign,y,z]));
+ let chosen=null;
+ for(const n of normals){
+ const u=joint==='temporomandibular'?[1,0,0]:norm(cross3([0,0,1],n)),w=cross3(n,u),basis=[n,u,w];
+ const local=p=>basis.map(a=>dot(a,p)),world=p=>[0,1,2].map(k=>basis.reduce((sum,a,i)=>sum+a[k]*p[i],0));
  function outer(id){const m=shells.find(m=>m.bone===id&&m.joint===joint&&m.side===side);assert(m,'missing shell '+id);const ts=[];for(let i=0;i<m.tri.length;i+=3){const ii=m.tri.slice(i,i+3);if(ii.some(k=>k<m.baseVertexCount))continue;const v=ii.map(k=>local(m.v.slice(k*3,k*3+3)));ts.push({v,lo:[0,1,2].map(k=>Math.min(...v.map(p=>p[k]))),hi:[0,1,2].map(k=>Math.max(...v.map(p=>p[k])))});}return build(ts);}
  const a=outer(lower),b=outer(upper);
  const clear=p=>Math.min(...ids.map(id=>sdfSample(fields.get(id),...world(p))));
  function gap(y,z){const aa=[],bb=[];hits(y,z,a,aa);hits(y,z,b,bb);let best=null;
- for(const x of aa)for(const h of bb){const lo=x+.06,hi=h-.06,d=hi-lo;if(d<.35||d>8)continue;let ok=true;for(let w=0;w<=4;w++)if(clear([lo+(hi-lo)*w/4,y,z])<-.20){ok=false;break;}if(ok&&(!best||d<best[1]-best[0]))best=[lo,hi];}return best;}
+ for(const x of aa)for(const h of bb){const lo=x+.06,hi=h-.06,d=hi-lo;if(d<.35||d>8)continue;let ok=true;for(let q=0;q<=4;q++)if(clear([lo+(hi-lo)*q/4,y,z])<-.20){ok=false;break;}if(ok&&(!best||d<best[1]-best[0]))best=[lo,hi];}return best;}
  const min=[1,2].map(k=>Math.max(a.box[k][0],b.box[k][0])),max=[1,2].map(k=>Math.min(a.box[k][1],b.box[k][1])),valid=[];
  for(let y=min[0]+.1;y<max[0];y+=.35)for(let z=min[1]+.1;z<max[1];z+=.35)if(gap(y,z))valid.push([y,z]);
- assert(valid.length>=10,'insufficient opposing footprint '+valid.length);
- const mean=[0,1].map(k=>valid.reduce((s,p)=>s+p[k],0)/valid.length),centers=valid.slice().sort((a,b)=>sq(sub(a,mean))-sq(sub(b,mean))),N=40,R=4,L=4;
- let best=null;for(const [y,z] of centers.slice(0,100)){const ring=[];for(let j=0;j<N;j++){const t=2*Math.PI*j/N,dy=Math.cos(t),dz=Math.sin(t);let r=0;for(let h=.2;h<20;h+=.2){if(!gap(y+h*dy,z+h*dz))break;r=h;}ring.push(r*.9);}
- const area=ring.reduce((s,r)=>s+r*r,0);if(Math.min(...ring)>=.6&&(!best||area>best.area))best={y,z,ring,area};}
- assert(best,'no contiguous footprint');
+ if(valid.length<10)continue;
+ const mean=[0,1].map(k=>valid.reduce((s,p)=>s+p[k],0)/valid.length),centers=valid.slice().sort((a,b)=>sq(sub(a,mean))-sq(sub(b,mean)));
+ for(const [y,z] of centers.slice(0,100)){
+ const ring=[];for(let j=0;j<N;j++){const t=2*Math.PI*j/N,dy=Math.cos(t),dz=Math.sin(t);let r=0;for(let h=.2;h<20;h+=.2){if(!gap(y+h*dy,z+h*dz))break;r=h;}ring.push(r*.9);}
+ const area=ring.reduce((s,r)=>s+r*r,0);if(Math.min(...ring)<.6||chosen&&area<=chosen.best.area)continue;
+ let interior=true;for(let r=1;r<=R&&interior;r++)for(let j=0;j<N;j++){const t=2*Math.PI*j/N,h=ring[j]*r/R;if(!gap(y+h*Math.cos(t),z+h*Math.sin(t))){interior=false;break;}}
+ if(interior)chosen={best:{y,z,ring,area},gap,world,valid,normal:n};
+ }
+ }
+ assert(chosen,'no contiguous footprint in tested joint planes');
+ const {best,gap,world,valid,normal}=chosen;
+ console.log('C16_DISC_PLANE '+JSON.stringify({joint,side,normal,areaEstimate:best.area*Math.PI/N}));
  const v=[],weights=[],tri=[],stride=N*R+1;
  function vertex(y,z,w){const g=gap(y,z);assert(g,'interior footprint gap');v.push(...world([g[0]+w*(g[1]-g[0]),y,z]));weights.push(w);}
  for(let l=0;l<=L;l++){for(let r=1;r<=R;r++)for(let j=0;j<N;j++){const t=2*Math.PI*j/N,h=best.ring[j]*r/R;vertex(best.y+h*Math.cos(t),best.z+h*Math.sin(t),l/L);}vertex(best.y,best.z,l/L);}
