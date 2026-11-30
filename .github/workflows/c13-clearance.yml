@@ -1,0 +1,23 @@
+name: Audit C13 clearance and base conflicts
+on:
+  pull_request:
+    paths: ['tests/articular-c13-clearance.cjs','.github/workflows/c13-clearance.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c13-shells
+          run-id: 46351051310
+          github-token: ${{ github.token }}
+          path: articular-c13-shells
+      - run: node tests/articular-c13-clearance.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c13-contact-audit
+          path: c13-contact-audit/
