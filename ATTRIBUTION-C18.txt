@@ -1,0 +1,4 @@
+BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International.
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+https://creativecommons.org/licenses/by/4.0/
+Source FJ2811 External ear; modified through reconstruction, mesh simplification, SDF exclusion and component selection. Experimental approximation, not a segmented cartilage or clinically validated geometry.

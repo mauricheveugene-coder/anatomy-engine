@@ -1,0 +1,41 @@
+name: C18 round two local search
+on:
+  pull_request:
+    paths: ['tools/ear-round2-c18.cjs','.github/workflows/ear-round2-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  locate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-local-repair-candidates
+          run-id: 46445470917
+          github-token: ${{ github.token }}
+          path: round1
+      - run: |
+          python3 -m pip install numpy trimesh
+          python3 - <<'PY'
+          import json,pathlib,trimesh
+          p=pathlib.Path('round1')
+          d=json.loads((p/'report.json').read_text())
+          assert d['selected']['right']['gate']
+          sdf=json.loads((p/'sdf-audit.json').read_text())
+          assert all(c['minMm']>=0 for m in sdf['meshes'] for c in m['contacts']+m['jawContacts'])
+          meshes=[]
+          for side,euler in [('left',-12),('right',-12)]:
+              m=trimesh.load(p/(side+'.obj'),process=False)
+              assert m.euler_number==euler and m.is_watertight
+              meshes.append({'side':side,'v':m.vertices.flatten().tolist(),'tri':m.faces.flatten().tolist()})
+          pathlib.Path('round1.json').write_text(json.dumps({'meshes':meshes},separators=(',',':')))
+          PY
+          node tools/ear-round2-c18.cjs round1.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c18-round2-local-patches
+          path: round2-patches.json
+          if-no-files-found: error

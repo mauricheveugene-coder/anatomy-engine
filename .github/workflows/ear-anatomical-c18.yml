@@ -1,0 +1,19 @@
+name: C18 anatomical baseline
+on:
+  pull_request:
+    paths: ['tools/audit-ear-anatomical-c18.py','.github/workflows/ear-anatomical-c18.yml','C18-ANATOMICAL-REDESIGN.md']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install numpy scipy trimesh rtree
+          python3 tools/audit-ear-anatomical-c18.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c18-anatomical-baseline
+          path: c18-anatomical-baseline.json
