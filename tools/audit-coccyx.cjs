@@ -21,3 +21,8 @@ for(const t of b.ts)for(const p of t.v){const d=nearest(p,a.tree);if(d<best){bes
 const profiles=[];const [lo,hi]=b.tree.box[2];for(let z=lo;z<=hi;z+=2){const ps=b.ts.flatMap(t=>t.v).filter(p=>Math.abs(p[2]-z)<=1);if(ps.length)profiles.push({z,meanX:ps.reduce((s,p)=>s+p[0],0)/ps.length,meanY:ps.reduce((s,p)=>s+p[1],0)/ps.length,width:Math.max(...ps.map(p=>p[0]))-Math.min(...ps.map(p=>p[0]))});}
 console.log(JSON.stringify({minimumVertexToSacrumMm:Math.sqrt(best),closestCoccyxPoint:closest,profiles}));
 assert(Number.isFinite(best)&&b.ts.length>0);
+
+const vertices=new Map(),edges=new Map(),adj=new Map();const key=p=>p.join(',');
+for(const t of b.ts){const ks=t.v.map(key);for(let i=0;i<3;i++){const k=ks[i],l=ks[(i+1)%3];vertices.set(k,t.v[i]);if(!adj.has(k))adj.set(k,new Set());if(!adj.has(l))adj.set(l,new Set());adj.get(k).add(l);adj.get(l).add(k);const e=[k,l].sort().join('|');edges.set(e,(edges.get(e)||0)+1);}}
+const seen=new Set(),components=[];for(const seed of adj.keys()){if(seen.has(seed))continue;const q=[seed];seen.add(seed);for(let i=0;i<q.length;i++)for(const k of adj.get(q[i]))if(!seen.has(k)){seen.add(k);q.push(k);}const pts=q.map(k=>vertices.get(k));components.push({vertices:pts.length,bounds:[0,1,2].map(k=>[Math.min(...pts.map(p=>p[k])),Math.max(...pts.map(p=>p[k]))]),center:[0,1,2].map(k=>pts.reduce((a,p)=>a+p[k],0)/pts.length)});}
+console.log(JSON.stringify({components,uniqueVertices:vertices.size,openEdges:[...edges.values()].filter(n=>n===1).length,nonManifoldEdges:[...edges.values()].filter(n=>n>2).length}));
