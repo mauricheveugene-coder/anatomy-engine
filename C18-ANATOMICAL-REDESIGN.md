@@ -1,0 +1,13 @@
+# C18 anatomical redesign (supersedes automatic handle elimination)
+The existing FJ2811 exterior-derived auricle remains an experimental snapshot. Do not equate every topological handle with a defect: adult histology describes ring-like cartilage configurations (PMID 33620139). Stop promoting successive Boolean patches until anatomical landmarks are identified.
+## Reference evidence
+- Nimeskern et al., PLOS ONE 2014, DOI 10.1371/journal.pone.0104975: MRI cartilage segmentation compared with dissected contrast-enhanced micro-CT; 14 volunteers, mean thickness 1.15 +/- 0.10 mm, mean volume 2295 +/- 415 mm3 and reported surface 5102 +/- 667 mm2. These are sample means, not universal targets. MRI resolution 0.45 mm; limited individual mean-thickness discrimination. Figure 5 compares true segmented cartilage. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0104975
+- External ear anatomy: lobule contains no cartilage; retain helix, antihelix and its crura, scapha, triangular fossa, concha, tragus, antitragus, intertragal notch and meatal opening. https://www.ncbi.nlm.nih.gov/books/NBK470359/
+- Adult cartilage configuration: https://pubmed.ncbi.nlm.nih.gov/33620139/
+## Source policy
+The 2014 paper provides reference figures and aggregate measurements, not an openly downloadable segmented mesh. Visible Ear publication explicitly includes auricular cartilage (PMID 17124433), but freeware does not establish commercial reuse/modification/redistribution rights; prepared simulator printing files have CC BY-NC 4.0 restrictions. Do not import without exact dataset permission. Z-Anatomy ear explorer explicitly says cartilage is not modeled; not a substitute. No third-party mesh introduced.
+## Redesign gates
+1. Inspect true cartilage reference and both current meshes from matched anterior, posterior and lateral views; explicitly delineate lobule boundary, cartilage folds and meatal opening before editing.
+2. Build an anatomical mid-surface with paired front/back surfaces, local thickness driven by evidence and independently adjustable regions. Avoid filling natural apertures. Annotate all assumed boundaries; do not claim a segmented patient-specific mesh.
+3. Compare regional chord thickness distributions and volume/area with the original and evidence; chord thickness is not equivalent to volumetric local thickness. Require visual review of landmarks before accepting any topology change.
+4. Re-run closed/winding/connected geometry tests, SDF all sampled skull/jaw contacts and 61 jaw positions, browser motion and inventory isolation. Render actual before/after with identical camera, scale and light. Keep experimental branch and main unchanged until review.
