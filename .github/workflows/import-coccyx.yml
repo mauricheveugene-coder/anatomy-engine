@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   import:
-    if: false # disabled obsolete artifact import until corrected geometry is validated
+    if: github.head_ref == 'bone-b1-coccyx'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: coccyx-b1
-          run-id: 46353189776
+          run-id: 46354734030
           github-token: ${{ github.token }}
           path: /tmp/b1
       - run: |
