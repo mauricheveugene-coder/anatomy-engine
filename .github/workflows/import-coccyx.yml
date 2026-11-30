@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   import:
-    if: github.head_ref == 'bone-b1-coccyx'
+    if: false # disabled obsolete artifact import until corrected geometry is validated
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
