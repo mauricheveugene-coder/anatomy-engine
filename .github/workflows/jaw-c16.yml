@@ -1,0 +1,19 @@
+name: C16 bilateral jaw motion calibration
+on:
+  pull_request:
+    paths: ['tools/calibrate-jaw-c16.cjs','.github/workflows/jaw-c16.yml']
+permissions:
+  contents: read
+jobs:
+  calibrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c16.cjs
+      - run: node tools/calibrate-jaw-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jaw-c16-calibration
+          path: jaw-path.json

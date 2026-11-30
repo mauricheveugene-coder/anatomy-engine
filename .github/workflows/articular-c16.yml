@@ -1,0 +1,20 @@
+name: C16 jaw and sternoclavicular surface audit
+on:
+  pull_request:
+    paths: ['tools/audit-articular-c16.cjs','tools/build-articular-c16.cjs','.github/workflows/articular-c16.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c16.cjs
+      - run: node tools/build-articular-c16.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: articular-c16-shells
+          path: |
+            articular-c16-candidates/
+            articular-c16-shells/

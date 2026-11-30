@@ -1,0 +1,20 @@
+name: C16 joint fibrocartilage disc generation
+on:
+  pull_request:
+    paths: ['tools/build-joint-discs-c16.cjs','.github/workflows/discs-c16.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c16.cjs
+      - run: node tools/build-articular-c16.cjs
+      - run: node tools/build-joint-discs-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c16-joint-discs
+          path: articular-c16-shells/
