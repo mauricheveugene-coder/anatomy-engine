@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const modules=['joint-math.js','muscle-math.js','colliders.js','ik.js','geometry.js','renderer.js'];
+const modules=['joint-math.js','muscle-math.js','colliders.js','ik.js','geometry.js','renderer.js','muscle-groups.js'];
 const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
 const ctx=vm.createContext({});
 for(const file of [...modules,'engine.js','update.js','sw.js','hybrid.mjs','v6.js','tendon-worker.js']){
@@ -23,4 +23,5 @@ check('elasticCoordinate(1,{})',1);
 check('meshVolume([0,0,0,1,0,0,0,1,0,0,0,1],[0,2,1,0,1,3,0,3,2,1,2,3])',1/6);
 check('sdfSample({o:[0,0,0],n:[2,2,2],d:Array(8).fill(16)},1,1,1)',2);
 check('typeof AnatomyRenderer.createProgram','function');
+check('JSON.stringify(AnatomyMuscleGroups.describe(AnatomyMuscleGroups.create([{name:"a",k:0,del:true},{name:"b",k:0,del:true},{name:"c",k:6,del:true}])).map(g=>g.segments.length))','[2,1]');
 console.log('Modular smoke tests passed');
