@@ -1,0 +1,31 @@
+name: Import validated C13 cartilage
+on:
+  pull_request:
+    paths: ['.github/workflows/import-c13.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.head_ref == 'release-c13-233'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-c13-233
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c13-shells
+          run-id: 46356036368
+          github-token: ${{ github.token }}
+          path: c13-import
+      - run: |
+          node -e "const d=require('./c13-import/articular-data.json');if(d.meshes.length!==268||d.omitted.length)process.exit(1)"
+          cp c13-import/articular-data.json articular-c13-data.json
+          cp c13-import/ATTRIBUTION.txt ATTRIBUTION-C13.txt
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add articular-c13-data.json ATTRIBUTION-C13.txt
+          git diff --cached --quiet || git commit -m 'Import validated 268 C13 cartilage shells'
+          git pull --rebase origin release-c13-233
+          git push origin HEAD:release-c13-233
