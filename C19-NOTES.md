@@ -1,1 +1,6 @@
 C19: source inventory for larynx, trachea and bronchi. Source candidates only. Separate cartilage geometry required; whole-organ meshes are not cartilage substitutes. Verify license, individual anatomy, registration and topology before SDF contacts and moving laryngeal joints. C18 optional preview remains isolated in draft PR #44; C19 starts from verified main, no production changes or fabricated model count.
+
+## Verified diagnostics
+- Source identity: 9 unique cartilage roles; FJ2440/FJ2769 are duplicate cricoid geometry. All pass source edge-incidence topology gate (run 46423619940).
+- Rest bone SDF (run 46423969669): no measured penetration below diagnostic threshold; minimum measured clearance 1.712861965 mm, cricoid. Outside-grid values excluded; not continuous collision coverage.
+- Pairwise solid overlap (run 46424307580): 36 pairs, five positive overlaps. Cricoid/left arytenoid 1.094416859 mm3 (1.568% of smaller); cricoid/right arytenoid 1.117849984 mm3 (1.586%). Cricoid/thyroid 0.000019430 mm3; left arytenoid/corniculate 0.001636733 mm3; right arytenoid/corniculate 0.004256469 mm3. Investigate joint contact surfaces and numerical precision before choosing correction. Do not apply arbitrary translation or subtract joint surfaces automatically. Motion and deformation are not validated; trachea/bronchi source remains unresolved.
