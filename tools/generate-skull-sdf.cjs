@@ -21,15 +21,15 @@ console.log('Head targets: '+JSON.stringify(targets));
 for(const {id} of targets){
  const b=bones[id];assert(b&&b[5]>0);const ts=[];
  for(let i=b[4];i<b[4]+b[5];i+=3){const v=[0,1,2].map(k=>point(b[6]+index.readUInt16LE((i+k)*2)));ts.push({v,lo:[0,1,2].map(k=>Math.min(...v.map(p=>p[k]))),hi:[0,1,2].map(k=>Math.max(...v.map(p=>p[k])))});}
- const tree=build(ts),o=tree.box.map(([a])=>Math.floor(a/2)*2-4),n=tree.box.map(([,b],k)=>Math.ceil((b-o[k])/2)+3),count=n.reduce((a,b)=>a*b,1);assert(count<4000000,'grid size');
+ const step=id>=200?.25:2;const tree=build(ts),o=tree.box.map(([a])=>Math.floor(a/step)*step-2*step),n=tree.box.map(([,b],k)=>Math.ceil((b-o[k])/step)+3),count=n.reduce((a,b)=>a*b,1);assert(count<4000000,'grid size');
  const data=Buffer.alloc(count*2);let negative=0,ambiguous=0;
  for(let j=0;j<n[1];j++)for(let k=0;k<n[2];k++){
-  const y=o[1]+2*j,z=o[2]+2*k,ray=[];hits(y+0.000137,z+0.000271,tree,ray);ray.sort((a,b)=>a-b);const unique=ray.filter((x,i)=>!i||x-ray[i-1]>1e-6);if(unique.length%2)ambiguous++;
-  for(let i=0;i<n[0];i++){const x=o[0]+2*i,p=[x,y,z];const inside=unique.length%2===0&&unique.filter(a=>a>x).length%2===1;const d=Math.sqrt(nearest(p,tree))*(inside?-1:1);if(d<0)negative++;data.writeInt16LE(Math.max(-32768,Math.min(32767,Math.round(d*8))),((i*n[1]+j)*n[2]+k)*2);}
+  const y=o[1]+step*j,z=o[2]+step*k,ray=[];hits(y+0.000137,z+0.000271,tree,ray);ray.sort((a,b)=>a-b);const unique=ray.filter((x,i)=>!i||x-ray[i-1]>1e-6);if(unique.length%2)ambiguous++;
+  for(let i=0;i<n[0];i++){const x=o[0]+step*i,p=[x,y,z];const inside=unique.length%2===0&&unique.filter(a=>a>x).length%2===1;const d=Math.sqrt(nearest(p,tree))*(inside?-1:1);if(d<0)negative++;data.writeInt16LE(Math.max(-32768,Math.min(32767,Math.round(d*(id>=200?64:8)))),((i*n[1]+j)*n[2]+k)*2);}
  }
  assert(negative>0,'empty interior '+id);assert(ambiguous<n[1]*n[2]*.03,'too many ambiguous scanlines '+id);
- console.log(JSON.stringify({id,name:b[0],grid:n,samples:count,negative,ambiguous}));result.push([id,o,n,data.toString('base64')]);
+ console.log(JSON.stringify({id,name:b[0],grid:n,samples:count,negative,ambiguous}));result.push([id,o,n,data.toString('base64'),step,id>=200?1/64:1/8]);
 }
-fs.mkdirSync('sdf6-regions',{recursive:true});const manifest={stepMm:2,quantizationMm:.125,regions:{}};
+fs.mkdirSync('sdf6-regions',{recursive:true});const manifest={stepMm:2,quantizationMm:.125,perFieldResolution:true,regions:{}};
 for(const [key,ids] of Object.entries(groups)){const fields=result.filter(f=>ids.includes(f[0]));assert.equal(fields.length,ids.length);const file=key+'.json';fs.writeFileSync('sdf6-regions/'+file,JSON.stringify(fields));manifest.regions[key]={file,ids:fields.map(f=>f[0]),decodedBytes:fields.reduce((n,f)=>n+Buffer.from(f[3],'base64').length,0)};}
 fs.writeFileSync('sdf6-regions/manifest.json',JSON.stringify(manifest,null,2));console.log(JSON.stringify(manifest));
