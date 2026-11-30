@@ -1,0 +1,50 @@
+name: C16 cartilage integration and browser audit
+on:
+  pull_request:
+    paths: ['tools/integrate-c16.cjs','c16-disc-engine.js','.github/workflows/integrate-c16.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  integration:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'cartilage-c16-jaw-clavicle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-joint-discs
+          run-id: 46379109820
+          github-token: ${{ github.token }}
+          path: c16-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-elastic-disc
+          run-id: 46381960653
+          github-token: ${{ github.token }}
+          path: .
+      - run: |
+          cp c16-build/articular-data.json articular-c16-data.json
+          cp c16-build/joint-discs.json c16-joint-discs.json
+          cp c16-build/ATTRIBUTION.txt ATTRIBUTION-C16.txt
+          printf '\nDerived experimental fibrocartilage discs, elastic sliding shapes and calibrated jaw motion.\n' >> ATTRIBUTION-C16.txt
+          node tools/integrate-c16.cjs
+          node --check engine.js
+          node --check c16-disc-engine.js
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - name: Save tested C16 cartilage development build
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add articular-c16-data.json c16-joint-discs.json tmj-disc-elastic.json ATTRIBUTION-C16.txt c16-disc-engine.js engine.js index.html sw.js tests/browser-smoke.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m 'Integrate C16 audited cartilage and elastic TMJ motion in development build'
+          git push origin HEAD:cartilage-c16-jaw-clavicle
