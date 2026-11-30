@@ -224,6 +224,68 @@
         187
       ],
       "decodedBytes": 507736
+    },
+    "cranial": {
+      "file": "cranial.json",
+      "ids": [
+        45,
+        46,
+        78,
+        80,
+        83,
+        85,
+        86,
+        87,
+        94,
+        100,
+        121,
+        173,
+        175,
+        178,
+        180,
+        181,
+        182,
+        188,
+        194,
+        196,
+        197
+      ],
+      "decodedBytes": 2739974
+    },
+    "mandible": {
+      "file": "mandible.json",
+      "ids": [
+        102
+      ],
+      "decodedBytes": 277536
+    },
+    "ossicles": {
+      "file": "ossicles.json",
+      "ids": [
+        200,
+        201,
+        202,
+        203,
+        204,
+        205
+      ],
+      "decodedBytes": 165340
+    },
+    "hyoid": {
+      "file": "hyoid.json",
+      "ids": [
+        47
+      ],
+      "decodedBytes": 17250
+    },
+    "clavicles": {
+      "file": "clavicles.json",
+      "ids": [
+        60,
+        167
+      ],
+      "decodedBytes": 443352
     }
-  }
+  },
+  "perFieldResolution": true
 }
