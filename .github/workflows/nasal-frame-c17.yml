@@ -1,0 +1,12 @@
+name: C17 skull-frame attachment unit test
+on:
+  pull_request:
+    paths: ['nasal-engine.js','tests/nasal-engine-smoke.cjs','.github/workflows/nasal-frame-c17.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/nasal-engine-smoke.cjs
