@@ -1,0 +1,20 @@
+name: Audit cartilage registration
+on:
+  pull_request:
+    paths:
+      - 'tools/audit-cartilage-registration.cjs'
+      - '.github/workflows/cartilage-registration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-cartilage-registration.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartilage-registration
+          path: cartilage-registration-report.json
