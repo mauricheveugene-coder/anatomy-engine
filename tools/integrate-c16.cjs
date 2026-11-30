@@ -1,6 +1,11 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 function edit(path,changes){let s=fs.readFileSync(path,'utf8');for(const [a,b] of changes){assert(s.includes(a),'Missing '+path+': '+a);s=s.replace(a,b);}fs.writeFileSync(path,s);}
 const a=require('../articular-c16-data.json'),b=require('../c16-joint-discs.json'),c=require('../tmj-disc-elastic.json');assert.equal(a.meshes.length,8);assert.equal(b.meshes.length,4);assert.equal(c.meshes.length,2);assert(c.meshes.every(m=>!m.summary.failed.length));
+// A subsequent PR commit may already contain the tested integration.
+if(fs.readFileSync('engine.js','utf8').includes('window.anatomyC16Discs=')&&fs.readFileSync('index.html','utf8').includes('2.3.9 · C16')){
+ for(const file of ['articular-c16-data.json','c16-joint-discs.json','tmj-disc-elastic.json','c16-disc-engine.js'])assert(fs.existsSync(file),file);
+ console.log('C16 integration already applied; verify existing build');process.exit(0);
+}
 edit('engine.js',[
  ['function applyPose(){pubicDirty=true;','function applyPose(){c16Dirty=true;pubicDirty=true;'],
  ['const articularMeshes=[];','const articularMeshes=[];let c16Discs=[],c16Dirty=true,c16Count=0;const c16Buffer=gl.createBuffer();window.anatomyC16Discs=()=>({vertices:c16Count,meshes:c16Discs.map(s=>({id:s.mesh.id,joint:s.mesh.joint,ratio:s.ratio,residualMm:s.residualMm,complete:s.complete}))});'],

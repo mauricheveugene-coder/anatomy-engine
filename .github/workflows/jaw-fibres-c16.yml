@@ -1,0 +1,16 @@
+name: C16 jaw muscle fibre geometry audit
+on:
+  pull_request:
+    paths: ['tools/build-jaw-fibres-c16.cjs','.github/workflows/jaw-fibres-c16.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/build-jaw-fibres-c16.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c16-jaw-fibre-candidates
+          path: jaw-fibre-candidates.json
