@@ -1,0 +1,33 @@
+name: Import B1 rebuilt coccyx
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.head_ref == 'bone-b1-coccyx'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bone-b1-coccyx
+      - uses: actions/download-artifact@v4
+        with:
+          name: coccyx-b1
+          run-id: 46353189776
+          github-token: ${{ github.token }}
+          path: /tmp/b1
+      - run: |
+          cp /tmp/b1/skeleton-data.js skeleton-data.js
+          cp /tmp/b1/sdf-regions/sacral.json sdf-regions/sacral.json
+          cp /tmp/b1/sdf-regions/manifest.json sdf-regions/manifest.json
+          node tools/audit-coccyx.cjs
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add skeleton-data.js sdf-regions/sacral.json sdf-regions/manifest.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Import rebuilt coccyx and matching 0.5 mm SDF'
+          git pull --rebase origin bone-b1-coccyx
+          git push origin HEAD:bone-b1-coccyx
