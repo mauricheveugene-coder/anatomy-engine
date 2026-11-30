@@ -1,0 +1,45 @@
+name: C18 interior-domain path reconstruction
+on:
+  pull_request:
+    paths: ['tools/route-ear-fragments-c18.py','.github/workflows/ear-route-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  join:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-strict-diagnostic
+          run-id: 46411552115
+          github-token: ${{ github.token }}
+          path: ear-strict
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-corrected-contact
+          run-id: 46415123174
+          github-token: ${{ github.token }}
+          path: ear-fragments
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-external-ear-reference
+          run-id: 46404579233
+          github-token: ${{ github.token }}
+          path: ear-reference
+      - run: |
+          if [ -d ear-fragments/ear-corrected ]; then mv ear-fragments/ear-corrected/*.obj ear-fragments/; fi
+          pip install numpy scipy trimesh networkx scikit-image manifold3d matplotlib
+          OPENBLAS_NUM_THREADS=1 python tools/route-ear-fragments-c18.py
+      - run: |
+          cp ear-routed/*.obj ear-strict/
+          node tools/audit-ear-sdf-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-routed-diagnostic
+          path: |
+            ear-routed/
+            ear-contact-audit.json
