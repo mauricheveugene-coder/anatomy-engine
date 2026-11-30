@@ -13,7 +13,7 @@ jobs:
           node tools/short-coccyx.cjs
           node tools/audit-coccyx.cjs
           node tests/modular-smoke.cjs
-          pip install numpy matplotlib trimesh python-fcl
+          pip install numpy scipy matplotlib trimesh python-fcl
           python tools/short-coccyx-preview.py
       - uses: actions/upload-artifact@v4
         with:
