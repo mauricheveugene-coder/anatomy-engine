@@ -1,0 +1,42 @@
+name: C19 verified artifact browser preview
+on:
+  pull_request:
+    paths: ['engine.js','tests/larynx-preview-c19.cjs','.github/workflows/larynx-preview-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify exact previously audited artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/15384410468/zip > /tmp/c19-verified.zip
+          echo '3fd7ee407d369589047603f8032fa2b7fee3ab36485611ad2ea385d53764c3bc  /tmp/c19-verified.zip' | sha256sum -c -
+          unzip -q /tmp/c19-verified.zip -d .
+          test -s airway-c19-staged/larynx-preview.json
+      - run: |
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('airway-c19-staged')
+          sdf=json.loads((p/'rest-sdf-audit.json').read_text())
+          assert len(sdf['meshes'])==9 and all(not m['diagnosticPenetration'] for m in sdf['meshes'])
+          pairs=json.loads((p/'mutual-contact-audit.json').read_text())
+          assert len(pairs['pairs'])==36 and not pairs['skipped']
+          assert all(x['overlapMm3']<=0.01 for x in pairs['pairs']), 'Provisional residual overlap gate failed'
+          PY
+          node --check engine.js
+          node --check tests/larynx-preview-c19.cjs
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/larynx-preview-c19.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-verified-preview-data
+          path: airway-c19-staged/
