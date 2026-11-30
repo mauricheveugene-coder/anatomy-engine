@@ -1,4 +1,4 @@
-const CACHE='anatomy-2.0.9-mf2';
+const CACHE='anatomy-2.0.9-mf2-update-dock1';
 const ASSETS=['./index.html','./ui.css','./update.js','./skeleton-data.js','./muscle-data.js','./shoulder-field-data.js','./joint-math.js','./muscle-math.js','./colliders.js','./ik.js','./geometry.js','./renderer.js','./engine.js','./hybrid.mjs','./mujoco.js','./mujoco.wasm','./LICENSE-MuJoCo.txt','./mujoco-package.json','./v6.js','./tendon-worker.js','./anatomical_field_grid.json','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS.map(a=>new Request(new URL(a,self.registration.scope),{cache:'reload'})));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{await self.clients.claim();for(const k of await caches.keys())if(k.startsWith('anatomy-')&&k!==CACHE)await caches.delete(k);const clients=await self.clients.matchAll({type:'window'});for(const c of clients)c.postMessage({type:'ANATOMY_UPDATED'});})()));
