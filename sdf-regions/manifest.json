@@ -1,0 +1,99 @@
+{
+  "stepMm": 2,
+  "quantizationMm": 0.125,
+  "regions": {
+    "cervical": {
+      "file": "cervical.json",
+      "ids": [
+        8,
+        11,
+        14,
+        17,
+        19,
+        23,
+        24
+      ],
+      "decodedBytes": 325520
+    },
+    "thoracic": {
+      "file": "thoracic.json",
+      "ids": [
+        1,
+        2,
+        3,
+        5,
+        7,
+        10,
+        13,
+        16,
+        18,
+        20,
+        21,
+        22
+      ],
+      "decodedBytes": 1203870
+    },
+    "lumbar": {
+      "file": "lumbar.json",
+      "ids": [
+        4,
+        6,
+        9,
+        12,
+        15
+      ],
+      "decodedBytes": 661428
+    },
+    "ribsLeft": {
+      "file": "ribsLeft.json",
+      "ids": [
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59
+      ],
+      "decodedBytes": 6389734
+    },
+    "ribsRight": {
+      "file": "ribsRight.json",
+      "ids": [
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153
+      ],
+      "decodedBytes": 6423978
+    },
+    "sternum": {
+      "file": "sternum.json",
+      "ids": [
+        198
+      ],
+      "decodedBytes": 266772
+    },
+    "sacral": {
+      "file": "sacral.json",
+      "ids": [
+        195,
+        199
+      ],
+      "decodedBytes": 520728
+    }
+  }
+}
