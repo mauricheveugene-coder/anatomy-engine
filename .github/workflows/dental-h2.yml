@@ -1,0 +1,20 @@
+name: H2 dental attachment and SDF audit
+on:
+  pull_request:
+    paths: ['tools/build-dental.cjs','.github/workflows/dental-h2.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git fetch origin head-h1 --depth=1
+          git checkout FETCH_HEAD -- head-source
+          node tools/build-dental.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dental-h2-build
+          path: dental-build/

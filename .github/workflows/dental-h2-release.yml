@@ -1,0 +1,50 @@
+name: H2 dental integration and comparison
+on:
+  pull_request:
+    paths: ['.github/workflows/dental-h2-release.yml','tools/integrate-dental.cjs','dental-engine.js','tests/dental-preview.cjs']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'head-h2-teeth'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dental-h2-build
+          run-id: 46370508871
+          github-token: ${{ github.token }}
+          path: dental-build
+      - run: |
+          git fetch origin main --depth=1
+          git worktree add --detach /tmp/dental-before FETCH_HEAD
+          cp dental-build/dental-data.js dental-build/ATTRIBUTION-dental.txt .
+          node tools/integrate-dental.cjs
+          node --check dental-engine.js
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          python3 -m http.server 8001 --directory /tmp/dental-before >/tmp/anatomy-before.log 2>&1 &
+          mkdir -p dental-comparison
+          node tests/dental-preview.cjs
+          node tests/browser-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dental-h2-comparison
+          path: dental-comparison/
+      - name: Save tested release to branch
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add dental-data.js dental-engine.js ATTRIBUTION-dental.txt engine.js index.html sw.js tests/browser-smoke.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m '2.3.6 H2: attach 28 teeth and their individual SDF fields to skeletal jaw frames'
+          git push origin HEAD:head-h2-teeth
