@@ -1,0 +1,57 @@
+name: B2 full release candidate
+on:
+  pull_request:
+    paths: ['tools/integrate-b2.cjs','.github/workflows/b2-release-candidate.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'bone-b2-male'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: b2-joint-thickness-fit
+          run-id: 46366020743
+          github-token: ${{ github.token }}
+          path: b2-stage
+      - run: |
+          node tools/integrate-b2.cjs
+          node --check coccyx-joint.js
+          node tools/audit-coccyx.cjs
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b2-release-verified
+          path: |
+            index.html
+            engine.js
+            coccyx-joint.js
+            skeleton-data.js
+            sdf-regions/sacral.json
+            sdf-regions/manifest.json
+            ATTRIBUTION-B2.txt
+            sw.js
+            tests/browser-smoke.cjs
+            tools/audit-coccyx.cjs
+      - name: Save verified candidate to test branch only
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add index.html engine.js coccyx-joint.js skeleton-data.js sdf-regions/sacral.json sdf-regions/manifest.json ATTRIBUTION-B2.txt sw.js tests/browser-smoke.cjs tools/audit-coccyx.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m 'B2: integrate verified coccyx and joint with browser regression checks'
+          git push origin HEAD:bone-b2-male
