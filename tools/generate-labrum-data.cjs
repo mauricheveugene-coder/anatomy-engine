@@ -36,6 +36,11 @@ for(const [id,bone,opponent,p,side,hip] of [['left:shoulder',92,77,[158,-76,1312
   
   if(candidates.length){const q=candidates.reduce((a,b)=>Math.abs(a.r-r)+20*delta(a)<Math.abs(b.r-r)+20*delta(b)?a:b);choices[j]={r:q.r,q:q.q,d:45-q.depth};}
  }
+ // Last isolated missing sector: project the interpolated rim position onto a real local triangle.
+ for(let j=0;j<N;j++){if(choices[j])continue;const a=choices[(j+N-1)%N],b=choices[(j+1)%N];if(!a||!b)continue;const target=mul(add(a.q,b.q),.5);let best=null;
+ for(const tri of near){const [A,B,C]=tri;for(let i=0;i<=12;i++)for(let k=0;k<=12-i;k++){const pt=add(A,add(mul(sub(B,A),i/12),mul(sub(C,A),k/12))),dist=Math.hypot(...sub(pt,target));if(!best||dist<best.dist)best={pt,dist};}}
+ if(best&&best.dist<=8){const d=sub(best.pt,p);choices[j]={q:best.pt,r:Math.hypot(dot(d,u),dot(d,v)),d:45-dot(d,axis)};console.log(JSON.stringify({id,projectedSector:j,projectionDistanceMm:best.dist}));}
+ }
  console.log(JSON.stringify({id,observedRays:known.length,recovered:choices.filter(Boolean).length-known.length}));
  }if(choices.some(q=>!q)){issues.push({id,reason:'incomplete rim ray coverage',valid:choices.filter(Boolean).length});continue;}
  const median=choices.map(q=>q.r).sort((a,b)=>a-b)[N/2],verts=[],tri=[],radii=[];let bad=0;
