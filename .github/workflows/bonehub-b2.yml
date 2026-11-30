@@ -12,12 +12,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install numpy scipy trimesh matplotlib networkx shapely
+      - run: pip install numpy scipy trimesh matplotlib networkx shapely mapbox-earcut
       - run: |
           mkdir -p b2-source
           curl --fail --location --retry 3 'https://huggingface.co/datasets/BoneHub/visible-human-3d-models/resolve/53bd624/visible_human_3d_models/CT/Mesh/01_Male/SPINAL_COLUMN/SACRUM.stl' -o b2-source/SACRUM.stl
           python tools/audit-bonehub-b2.py
+          python tools/extract-bonehub-b2.py
       - uses: actions/upload-artifact@v4
         with:
           name: bonehub-b2-source
-          path: b2-source/
+          path: |
+            b2-source/
+            b2-candidates/
