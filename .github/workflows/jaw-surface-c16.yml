@@ -2,11 +2,20 @@ name: C16 jaw muscle surface correction
 on:
   pull_request:
     paths: ['jaw-muscle-surface.js','tools/correct-jaw-surfaces-c16.cjs','.github/workflows/jaw-surface-c16.yml']
+concurrency:
+  group: c16-muscle-surface-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
 jobs:
   audit:
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        side: [left,right]
+        role: [masseter,temporalis,medial-pterygoid,lateral-pterygoid-inferior,lateral-pterygoid-superior,digastric-anterior]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -18,9 +27,9 @@ jobs:
           run-id: 46386334025
           github-token: ${{ github.token }}
           path: .
-      - run: node tools/correct-jaw-surfaces-c16.cjs
+      - run: node tools/correct-jaw-surfaces-c16.cjs "${{ matrix.side }}:${{ matrix.role }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: c16-jaw-surface-audit
+          name: c16-jaw-surface-${{ matrix.side }}-${{ matrix.role }}
           path: jaw-surface-audit.json
