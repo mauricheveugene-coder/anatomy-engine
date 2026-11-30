@@ -1,0 +1,30 @@
+name: Import intervertebral disc geometry
+on:
+  pull_request:
+    paths: ['.github/workflows/import-discs.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.event.pull_request.head.ref == 'cartilage-c9-runtime'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cartilage-c9-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: disc-data
+          run-id: 46343633246
+          github-token: ${{ github.token }}
+          path: disc-output
+      - run: |
+          node -e "const fs=require('fs'),d=require('./disc-output/disc-data.json');if(d.meshes.length!==23||d.issues.length)throw Error('inventory');fs.copyFileSync('disc-output/disc-data.json','disc-data.json');fs.copyFileSync('disc-output/ATTRIBUTION.txt','ATTRIBUTION-discs.txt');"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add disc-data.json ATTRIBUTION-discs.txt
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Import validated 23 experimental disc models"
+          git pull --rebase origin cartilage-c9-runtime
+          git push origin HEAD:cartilage-c9-runtime
