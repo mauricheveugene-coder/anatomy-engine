@@ -30,7 +30,10 @@ for(const [id,bone,opponent,p,side,hip] of [['left:shoulder',92,77,[158,-76,1312
   if(local.length){choices[j]=local.reduce((a,b)=>Math.abs(a.r-r)<Math.abs(b.r-r)?a:b);continue;}
   // Use measured scapular surface vertices, not invented ray intersections.
   const t=2*Math.PI*j/N,delta=q=>Math.abs(Math.atan2(Math.sin(q.theta-t),Math.cos(q.theta-t)));
-  const candidates=surface.filter(q=>delta(q)<.25);
+  const candidates=surface.filter(q=>delta(q)<.55);
+  // Search actual triangles in the local angular sector, including edge interiors.
+  for(const tri of near){for(let e=0;e<3;e++){const a=tri[e],b=tri[(e+1)%3];for(const w of [.25,.5,.75]){const pt=add(a,mul(sub(b,a),w)),d=sub(pt,p),q={q:pt,r:Math.hypot(dot(d,u),dot(d,v)),theta:Math.atan2(dot(d,v),dot(d,u)),depth:dot(d,axis)};if(delta(q)<.35&&Math.abs(q.r-r)<12&&Math.abs(q.depth)<40)candidates.push(q);}}}
+  
   if(candidates.length){const q=candidates.reduce((a,b)=>Math.abs(a.r-r)+20*delta(a)<Math.abs(b.r-r)+20*delta(b)?a:b);choices[j]={r:q.r,q:q.q,d:45-q.depth};}
  }
  console.log(JSON.stringify({id,observedRays:known.length,recovered:choices.filter(Boolean).length-known.length}));
