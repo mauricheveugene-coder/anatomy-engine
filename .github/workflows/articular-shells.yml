@@ -1,0 +1,24 @@
+name: Build articular cartilage shells
+on:
+  pull_request:
+    paths: ['tools/build-articular-shells.cjs','.github/workflows/articular-shells.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-candidates
+          run-id: 46339663767
+          github-token: ${{ github.token }}
+          path: articular-candidates
+      - run: node tools/build-articular-shells.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: articular-shells
+          path: articular-shells

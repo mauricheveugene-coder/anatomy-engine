@@ -1,0 +1,13 @@
+name: Test articular SDF contact
+on:
+  pull_request:
+    paths: ['articular-contact.js','tests/articular-contact.cjs','.github/workflows/articular-contact.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contact:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/articular-contact.cjs

@@ -1,0 +1,30 @@
+name: Import articular cartilage data
+on:
+  pull_request:
+    paths: ['.github/workflows/import-articular.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.event.pull_request.head.ref == 'cartilage-c4-joints'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cartilage-c4-joints
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-shells
+          run-id: 46340466140
+          github-token: ${{ github.token }}
+          path: articular-shells
+      - run: |
+          node -e "const fs=require('fs'),d=require('./articular-shells/articular-data.json');if(d.meshes.length!==20)throw Error('inventory');fs.copyFileSync('articular-shells/articular-data.json','articular-data.json');fs.copyFileSync('articular-shells/ATTRIBUTION.txt','ATTRIBUTION-articular.txt');"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add articular-data.json ATTRIBUTION-articular.txt
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Import 20 validated experimental articular shells"
+          git pull --rebase origin cartilage-c4-joints
+          git push origin HEAD:cartilage-c4-joints
