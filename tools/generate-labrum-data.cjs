@@ -10,9 +10,33 @@ function ray(m,x,y){const z=[];for(const [a,b,c] of m.ts){const ux=b[0]-a[0],uy=
 // C11: experimental socket-rim candidates, not segmented clinical labra.
 const add=(a,b)=>a.map((x,k)=>x+b[k]),sub=(a,b)=>a.map((x,k)=>x-b[k]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function hit(ts,o,d){let best=Infinity;for(const [a,b,c] of ts){const e=sub(b,a),f=sub(c,a),h=cross(d,f),det=dot(e,h);if(Math.abs(det)<1e-8)continue;const q=sub(o,a),u=dot(q,h)/det;if(u<0||u>1)continue;const g=cross(q,e),v=dot(d,g)/det;if(v<0||u+v>1)continue;const t=dot(f,g)/det;if(t>0&&t<best)best=t;}return best;}
+// Shoulder labrum: use the outer closed boundary of the existing scapular
+// articular candidate patch, rather than inventing a missing radial sample.
+function shoulderBoundary(bone,p,axis,opponent){
+ const data=JSON.parse(fs.readFileSync('articular-data.json','utf8')),m=data.meshes.find(x=>x.bone===bone&&x.joint==='shoulder');assert(m,'missing scapular patch');
+ const n=m.baseVertexCount,point=i=>m.v.slice(i*3,i*3+3),edges=new Map();
+ for(let i=0;i<m.tri.length;i+=3){const t=m.tri.slice(i,i+3);if(t.some(x=>x>=n))continue;for(let j=0;j<3;j++){const a=t[j],b=t[(j+1)%3],k=Math.min(a,b)+':'+Math.max(a,b);if(!edges.has(k))edges.set(k,[]);edges.get(k).push([a,b]);}}
+ const graph=new Map();for(const e of edges.values())if(e.length===1){const [a,b]=e[0];for(const [x,y] of [[a,b],[b,a]]){if(!graph.has(x))graph.set(x,[]);graph.get(x).push(y);}}
+ assert([...graph.values()].every(x=>x.length===2),'non-manifold patch boundary');
+ const seen=new Set(),loops=[];const u=unit(cross([0,0,1],axis)),v=cross(axis,u);
+ for(const seed of graph.keys()){if(seen.has(seed))continue;const arr=[];let cur=seed,prev=-1;do{assert(!seen.has(cur),'invalid loop');seen.add(cur);arr.push(point(cur));const next=graph.get(cur).find(x=>x!==prev);prev=cur;cur=next;}while(cur!==seed);const area=Math.abs(arr.reduce((s,a,i)=>{const b=arr[(i+1)%arr.length];return s+dot(sub(a,p),u)*dot(sub(b,p),v)-dot(sub(a,p),v)*dot(sub(b,p),u);},0))/2;loops.push({arr,area});}
+ const loop=loops.sort((a,b)=>b.area-a.area)[0];assert(loop&&loop.area>150,'no substantial glenoid boundary');
+ const roots=loop.arr,N=roots.length,center=mul(roots.reduce(add,[0,0,0]),1/N),verts=[],tri=[],radii=[];let bad=0;
+ for(let j=0;j<N;j++){const root=roots[j],rad=unit(sub(sub(root,center),mul(axis,dot(sub(root,center),axis))));radii.push(Math.hypot(...sub(root,center)));
+ // Narrow cross section near the source patch edge. A short ray toward the
+ // humeral head bounds the protrusion; report restricted clearances.
+ const clear=hit(opponent,add(root,mul(axis,.12)),axis),h=Math.min(2.5,Number.isFinite(clear)?clear-.2:2.5);if(h<.35)bad++;const height=Math.max(.15,h);
+ for(const [dr,da] of [[-.5,.06],[.5,.06],[.30,height],[-.35,height*.55]])verts.push(...add(add(root,mul(rad,dr)),mul(axis,da)));
+ }
+ for(let j=0;j<N;j++)for(let k=0;k<4;k++){const a=j*4,b=((j+1)%N)*4,l=(k+1)%4;tri.push(a+k,b+k,b+l,a+k,b+l,a+l);}
+ return {verts,tri,radii,bad,N,area:loop.area};
+}
 const out=[],issues=[];
 for(const [id,bone,opponent,p,side,hip] of [['left:shoulder',92,77,[158,-76,1312],1,false],['right:shoulder',186,172,[-158,-76,1312],-1,false],['left:hip',101,74,[87.8,-78.9,811.2],1,true],['right:hip',0,169,[-87.4,-79,811.4],-1,true]]){
  const A=mesh(bone),B=mesh(opponent),axis=unit([side,hip?-.18:-.1,hip?-.25:0]),u=unit(cross([0,0,1],axis)),v=cross(axis,u),limit=hip?43:39,near=A.ts.filter(t=>t.some(q=>Math.hypot(...sub(q,p))<limit+12)),opp=B.ts.filter(t=>t.some(q=>Math.hypot(...sub(q,p))<limit+12)),N=64;
+ let verts=[],tri=[],radii=[],bad=0,sections=N;
+ if(!hip){const shell=shoulderBoundary(bone,p,axis,opp);({verts,tri,radii,bad}=shell);sections=shell.N;console.log(JSON.stringify({id,source:'closed scapular patch boundary',sections,projectedAreaMm2:shell.area,lowClearanceSamples:bad}));if(bad>sections*.15){issues.push({id,reason:'insufficient sampled head clearance',bad,sections});continue;}}
+ else {
  // Scan socket depth on rays parallel to its outward axis. Rim candidates lie
  // near the transition between recessed socket and surrounding shallower bone.
  const samples=[];for(let j=0;j<N;j++){const t=2*Math.PI*j/N,rad=add(mul(u,Math.cos(t)),mul(v,Math.sin(t))),row=[];for(let r=hip?9:2;r<=limit;r+=.5){const o=add(add(p,mul(rad,r)),mul(axis,45)),d=hit(near,o,mul(axis,-1));if(Number.isFinite(d)&&d<85)row.push({r,d,q:add(o,mul(axis,-d))});}samples.push({rad,row});}
@@ -43,10 +67,11 @@ for(const [id,bone,opponent,p,side,hip] of [['left:shoulder',92,77,[158,-76,1312
  }
  console.log(JSON.stringify({id,observedRays:known.length,recovered:choices.filter(Boolean).length-known.length}));
  }if(choices.some(q=>!q)){issues.push({id,reason:'incomplete rim ray coverage',valid:choices.filter(Boolean).length});continue;}
- const median=choices.map(q=>q.r).sort((a,b)=>a-b)[N/2],verts=[],tri=[],radii=[];let bad=0;
+ const median=choices.map(q=>q.r).sort((a,b)=>a-b)[N/2];
  for(let j=0;j<N;j++){const {rad,row}=samples[j],r=Math.max(median-5,Math.min(median+5,choices[j].r)),q=hip?row.reduce((a,b)=>Math.abs(a.r-r)<Math.abs(b.r-r)?a:b):choices[j];radii.push(q.r);const root=q.q,clear=hit(opp,add(root,mul(axis,.15)),axis),h=Math.min(hip?4:3,Number.isFinite(clear)?clear-.3:hip?4:3);if(h<.35){bad++;}const height=Math.max(.15,h);for(const [dr,da] of [[-.85,.08],[.85,.08],[.45,height],[-.65,height*.55]])verts.push(...add(add(root,mul(rad,dr)),mul(axis,da)));}
  if(bad>N*.15){issues.push({id,reason:'insufficient sampled head clearance',bad});continue;}
  for(let j=0;j<N;j++){const a=j*4,b=((j+1)%N)*4;for(let k=0;k<4;k++){const l=(k+1)%4;tri.push(a+k,b+k,b+l,a+k,b+l,a+l);}}
+ }
  let volume=0;const o=verts.slice(0,3);for(let i=0;i<tri.length;i+=3){const a=sub(verts.slice(tri[i]*3,tri[i]*3+3),o),b=sub(verts.slice(tri[i+1]*3,tri[i+1]*3+3),o),c=sub(verts.slice(tri[i+2]*3,tri[i+2]*3+3),o);volume+=dot(a,cross(b,c))/6;}if(volume<0){for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];volume=-volume;}assert(volume>0&&verts.every(Number.isFinite));const edges=new Map();for(let i=0;i<tri.length;i+=3)for(let k=0;k<3;k++){const a=tri[i+k],b=tri[i+(k+1)%3],key=Math.min(a,b)+':'+Math.max(a,b),q=edges.get(key)||[0,0];q[0]++;q[1]+=a<b?1:-1;edges.set(key,q);}assert([...edges.values()].every(([n,w])=>n===2&&w===0));out.push({id,bone,opponent,v:verts,tri,restVolume:volume});console.log(JSON.stringify({id,volume,radius:[Math.min(...radii),Math.max(...radii)],lowClearanceSamples:bad}));
 }
 fs.mkdirSync('labrum-output',{recursive:true});fs.writeFileSync('labrum-output/labrum-data.json',JSON.stringify({units:'mm',method:'experimental socket-depth transition rim; requires anatomical review',meshes:out,issues}));fs.writeFileSync('labrum-output/ATTRIBUTION.txt','BodyParts3D, © The Database Center for Life Science, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/; derived experimental geometry.\n');console.log(JSON.stringify({accepted:out.length,issues}));assert.equal(out.length,4,JSON.stringify(issues));
