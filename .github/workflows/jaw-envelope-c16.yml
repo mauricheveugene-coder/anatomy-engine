@@ -1,0 +1,26 @@
+name: C16 jaw muscle volume geometry audit
+on:
+  pull_request:
+    paths: ['jaw-muscle-envelope.js','tools/audit-jaw-envelopes-c16.cjs','.github/workflows/jaw-envelope-c16.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/build-jaw-fibres-c16.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-wrapped-jaw-fibres
+          run-id: 46386334025
+          github-token: ${{ github.token }}
+          path: .
+      - run: node tools/audit-jaw-envelopes-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c16-jaw-envelope-audit
+          path: jaw-envelope-audit.json
