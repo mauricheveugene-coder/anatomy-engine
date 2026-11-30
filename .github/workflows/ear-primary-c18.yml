@@ -1,0 +1,38 @@
+name: C18 primary-domain candidate and independent SDF audit
+on:
+  pull_request:
+    paths: ['tools/select-ear-primary-c18.py','.github/workflows/ear-primary-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-strict-diagnostic
+          run-id: 46411552115
+          github-token: ${{ github.token }}
+          path: ear-strict
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-corrected-contact
+          run-id: 46415123174
+          github-token: ${{ github.token }}
+          path: ear-fragments
+      - run: |
+          if [ -d ear-fragments/ear-corrected ]; then mv ear-fragments/ear-corrected/*.obj ear-fragments/; fi
+          pip install numpy scipy trimesh networkx
+          python tools/select-ear-primary-c18.py
+          cp ear-main/left.obj ear-main/right.obj ear-strict/
+          node tools/audit-ear-sdf-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-primary-diagnostic
+          path: |
+            ear-main/
+            ear-contact-audit.json
