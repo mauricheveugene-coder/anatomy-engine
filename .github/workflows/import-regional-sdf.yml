@@ -1,0 +1,26 @@
+name: Preserve regional SDF data
+on:
+  push:
+    branches: [sdf4-regional]
+    paths: ['.github/workflows/import-regional-sdf.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: regional-torso-sdf
+          run-id: 46335133876
+          github-token: ${{ github.token }}
+          path: sdf-regions
+      - run: |
+          node -e "const fs=require('fs'),m=require('./sdf-regions/manifest.json');const r=Object.values(m.regions);if(r.length!==7||r.flatMap(x=>x.ids).length!==51||r.some(x=>!fs.existsSync('sdf-regions/'+x.file)))process.exit(1)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sdf-regions
+          git commit -m "Preserve 51 torso SDF fields in seven regional modules"
+          git push origin HEAD:sdf4-regional
