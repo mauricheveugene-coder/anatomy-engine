@@ -1,0 +1,19 @@
+name: C16 jaw muscle fibre wrapping
+on:
+  pull_request:
+    paths: ['tools/wrap-jaw-fibres-c16.cjs','.github/workflows/jaw-wrap-c16.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/build-jaw-fibres-c16.cjs
+      - run: node tools/wrap-jaw-fibres-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c16-wrapped-jaw-fibres
+          path: jaw-wrapped-fibres.json
