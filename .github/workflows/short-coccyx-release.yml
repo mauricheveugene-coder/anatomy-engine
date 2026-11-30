@@ -1,0 +1,38 @@
+name: Publish-ready short coccyx
+on:
+  pull_request:
+    paths: ['.github/workflows/short-coccyx-release.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'short-coccyx-sketch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: short-coccyx-build
+          run-id: 46369020833
+          github-token: ${{ github.token }}
+          path: .
+      - run: |
+          node tools/audit-coccyx.cjs
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - name: Save tested release files
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add skeleton-data.js sdf-regions/sacral.json sdf-regions/manifest.json index.html sw.js tools/audit-coccyx.cjs tests/browser-smoke.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m '2.3.5: integrate short coccyx reduced by 28 percent'
+          git push origin HEAD:short-coccyx-sketch
