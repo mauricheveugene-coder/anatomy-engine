@@ -1,0 +1,17 @@
+name: Audit C12 articular surfaces
+on:
+  pull_request:
+    paths: ['tools/audit-articular-c12.cjs','.github/workflows/articular-c12.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-articular-c12.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: articular-c12-candidates
+          path: articular-c12-candidates/
