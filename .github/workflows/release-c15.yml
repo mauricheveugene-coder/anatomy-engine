@@ -1,0 +1,44 @@
+name: C15 integration and movement validation
+on:
+  pull_request:
+    paths: ['tools/integrate-c15.cjs','pubic-disc-engine.js','tests/pubic-disc-smoke.cjs','.github/workflows/release-c15.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'cartilage-c15-pelvis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c15-disc
+          run-id: 46374777096
+          github-token: ${{ github.token }}
+          path: c15-build
+      - run: |
+          cp c15-build/articular-c15-shells/articular-data.json articular-c15-data.json
+          cp c15-build/articular-c15-shells/pubic-disc.json .
+          cp c15-build/articular-c15-shells/ATTRIBUTION.txt ATTRIBUTION-C15.txt
+          printf '\nDerived experimental pubic fibrocartilage disc geometry.\n' >> ATTRIBUTION-C15.txt
+          node tools/integrate-c15.cjs
+          node --check engine.js
+          node tests/pubic-disc-smoke.cjs
+          node tests/modular-smoke.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - name: Save tested release to branch
+        run: |
+          git config user.name anatomy-ci
+          git config user.email anatomy-ci@users.noreply.github.com
+          git add articular-c15-data.json pubic-disc.json ATTRIBUTION-C15.txt pubic-disc-engine.js engine.js index.html sw.js tests/browser-smoke.cjs
+          git diff --cached --quiet && exit 0
+          git commit -m '2.3.8 C15: integrate pelvic cartilage and two-anchor pubic fibrocartilage'
+          git push origin HEAD:cartilage-c15-pelvis
