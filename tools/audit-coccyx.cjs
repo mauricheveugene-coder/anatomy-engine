@@ -26,3 +26,14 @@ const vertices=new Map(),edges=new Map(),adj=new Map();const key=p=>p.join(',');
 for(const t of b.ts){const ks=t.v.map(key);for(let i=0;i<3;i++){const k=ks[i],l=ks[(i+1)%3];vertices.set(k,t.v[i]);if(!adj.has(k))adj.set(k,new Set());if(!adj.has(l))adj.set(l,new Set());adj.get(k).add(l);adj.get(l).add(k);const e=[k,l].sort().join('|');edges.set(e,(edges.get(e)||0)+1);}}
 const seen=new Set(),components=[];for(const seed of adj.keys()){if(seen.has(seed))continue;const q=[seed];seen.add(seed);for(let i=0;i<q.length;i++)for(const k of adj.get(q[i]))if(!seen.has(k)){seen.add(k);q.push(k);}const pts=q.map(k=>vertices.get(k));components.push({vertices:pts.length,bounds:[0,1,2].map(k=>[Math.min(...pts.map(p=>p[k])),Math.max(...pts.map(p=>p[k]))]),center:[0,1,2].map(k=>pts.reduce((a,p)=>a+p[k],0)/pts.length)});}
 console.log(JSON.stringify({components,uniqueVertices:vertices.size,openEdges:[...edges.values()].filter(n=>n===1).length,nonManifoldEdges:[...edges.values()].filter(n=>n>2).length}));
+
+const {sdfSample}=vm.runInNewContext(fs.readFileSync('colliders.js','utf8')+'\n;({sdfSample})');
+const rows=JSON.parse(fs.readFileSync('sdf-regions/sacral.json','utf8'));
+const decode=id=>{const [i,o,n,b64,step=2,quant=.125]=rows.find(r=>r[0]===id);const bytes=Buffer.from(b64,'base64'),d=new Int16Array(bytes.length/2);for(let k=0;k<d.length;k++)d[k]=bytes.readInt16LE(k*2);return {id:i,o,n,d,step,quant};};
+const sac=decode(195),coc=decode(199);
+function sample(f,p){if(p.some((v,i)=>v<f.o[i]||v>f.o[i]+(f.n[i]-1)*f.step))return 100;return sdfSample(f,...p);}
+let minSac=Infinity,minCoc=Infinity,deepSac=0,deepCoc=0;
+for(const p of vertices.values()){const d=sample(sac,p);minSac=Math.min(minSac,d);if(d<-.5)deepSac++;}
+for(const t of a.ts)for(const p of t.v){const d=sample(coc,p);minCoc=Math.min(minCoc,d);if(d<-.5)deepCoc++;}
+console.log(JSON.stringify({contactAudit:{minSacMm:minSac,minCocMm:minCoc,deepSacVertices:deepSac,deepCocSamples:deepCoc,coccyxStep:coc.step}}));
+assert.equal(coc.step,.5);assert.equal(b.ts.length,1856);assert(minSac>=-.5&&minCoc>=-.5,'sacrococcygeal penetration exceeds .5 mm');
