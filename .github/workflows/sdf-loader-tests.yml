@@ -1,0 +1,10 @@
+name: Regional SDF loader tests
+on:
+  pull_request:
+    paths: ['sdf-regions.js','tests/sdf-regions.cjs','.github/workflows/sdf-loader-tests.yml']
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/sdf-regions.cjs
