@@ -18,12 +18,26 @@ function vertex(q){const k=q.join(',');if(!keys.has(k)){keys.set(k,p.length);p.p
 for(let i=b[4];i<endI;i+=3)faces.push([0,1,2].map(k=>vertex(point(b[6]+index.readUInt16LE((i+k)*2)))));
 const orig=b.slice(2,4).map(q=>q.slice());
 let V=p,F=faces;
-for(let level=0;level<2;level++){const edges=new Map(),adj=V.map(()=>new Set());for(const [a,b,c] of F)for(const [x,y,z] of [[a,b,c],[b,c,a],[c,a,b]]){adj[x].add(y);adj[y].add(x);const k=Math.min(x,y)+':'+Math.max(x,y);if(!edges.has(k))edges.set(k,{x,y,op:[]});edges.get(k).op.push(z);}
+for(let level=0;level<(faces.length===116?2:0);level++){const edges=new Map(),adj=V.map(()=>new Set());for(const [a,b,c] of F)for(const [x,y,z] of [[a,b,c],[b,c,a],[c,a,b]]){adj[x].add(y);adj[y].add(x);const k=Math.min(x,y)+':'+Math.max(x,y);if(!edges.has(k))edges.set(k,{x,y,op:[]});edges.get(k).op.push(z);}
 const next=V.map((q,i)=>{const a=[...adj[i]],beta=a.length===3?3/16:3/(8*a.length);return q.map((x,k)=>x*(1-beta*a.length)+beta*a.reduce((s,j)=>s+V[j][k],0));});for(const e of edges.values()){assert.equal(e.op.length,2);e.i=next.length;next.push(V[e.x].map((x,k)=>.375*(x+V[e.y][k])+.125*(V[e.op[0]][k]+V[e.op[1]][k])));}
 const mid=(a,b)=>edges.get(Math.min(a,b)+':'+Math.max(a,b)).i;const nf=[];for(const [a,b,c] of F){const x=mid(a,b),y=mid(b,c),z=mid(c,a);nf.push([a,x,z],[x,b,y],[z,y,c],[x,y,z]);}V=next;F=nf;}
 // Restore source bounding dimensions after smoothing; preserve native alignment.
 const lim=[0,1,2].map(k=>[Math.min(...V.map(q=>q[k])),Math.max(...V.map(q=>q[k]))]);
 V=V.map(q=>q.map((x,k)=>Math.round(10*(orig[0][k]+(x-lim[k][0])/(lim[k][1]-lim[k][0])*(orig[1][k]-orig[0][k])))/10));
+// Preserve the distal tip; shorten only the proximal region until the
+// reconstructed surface clears the sacrum, using reciprocal sampled checks.
+const {sdfSample}=vm.runInNewContext(fs.readFileSync('colliders.js','utf8')+'\n;({sdfSample})');
+const sacRow=JSON.parse(fs.readFileSync('sdf-regions/sacral.json','utf8')).find(r=>r[0]===195);
+const [,so,sn,s64,ss=2,sqnt=.125]=sacRow,sbytes=Buffer.from(s64,'base64'),sd=new Int16Array(sbytes.length/2);for(let i=0;i<sd.length;i++)sd[i]=sbytes.readInt16LE(i*2);
+const sac={o:so,n:sn,d:sd,step:ss,quant:sqnt};
+const sacBone=bones[195],sacPts=[];for(let i=sacBone[4];i<sacBone[4]+sacBone[5];i++)sacPts.push(point(sacBone[6]+index.readUInt16LE(i*2)));
+const makeTriangles=vs=>F.map(f=>{const v=f.map(i=>vs[i]);return {v,lo:[0,1,2].map(k=>Math.min(...v.map(q=>q[k]))),hi:[0,1,2].map(k=>Math.max(...v.map(q=>q[k])))};});
+const signed=(p,t)=>{const ray=[];hits(p[1]+.000137,p[2]+.000271,t,ray);ray.sort((a,b)=>a-b);const u=ray.filter((x,i)=>!i||x-ray[i-1]>1e-6);return Math.sqrt(nearest(p,t))*(u.length%2===0&&u.filter(x=>x>p[0]).length%2===1?-1:1);};
+const original=V;let chosen=null;
+for(let shift=0;shift<=9;shift+=.5){const candidate=original.map(q=>{const t=Math.max(0,Math.min(1,(q[2]-763)/20));return [q[0],q[1],Math.round((q[2]-shift*t*t*(3-2*t))*10)/10];});const tree=build(makeTriangles(candidate));let a=Infinity,b=Infinity;for(const p of candidate){if(p.some((v,i)=>v<so[i]||v>so[i]+(sn[i]-1)*ss))continue;a=Math.min(a,sdfSample(sac,...p));}for(const p of sacPts){if(p.some((v,i)=>v<tree.box[i][0]-2||v>tree.box[i][1]+2))continue;b=Math.min(b,signed(p,tree));}
+console.log(JSON.stringify({proximalShiftMm:shift,minSacMm:a,minCocMm:b}));if(a>=.35&&b>=.35){chosen=candidate;break;}}
+assert(chosen,'no acceptable proximal correction');V=chosen;
+b[2]=[0,1,2].map(k=>Math.min(...V.map(q=>q[k])));b[3]=[0,1,2].map(k=>Math.max(...V.map(q=>q[k])));
 const vbuf=Buffer.alloc(V.length*6),ibuf=Buffer.alloc(F.length*6);V.forEach((q,i)=>q.forEach((x,k)=>vbuf.writeInt16LE(Math.round(x*10),(i*3+k)*2)));F.flat().forEach((x,i)=>ibuf.writeUInt16LE(x,i*2));
 const nr=Buffer.concat([packed.subarray(0,b[6]*6),vbuf,packed.subarray(endV*6)]).toString('base64'),ni=Buffer.concat([index.subarray(0,b[4]*2),ibuf,index.subarray(endI*2)]).toString('base64');
 b[5]=F.length*3;for(let i=id+1;i<bones.length;i++){bones[i][4]+=b[5]-oldI;bones[i][6]+=V.length-oldV;}
