@@ -12,10 +12,19 @@ for(const [id,g] of groups){
  const points=[],lookup=new Map(),faces=[],normal=[],gaps=[];
  const get=p=>{const k=key(p);if(!lookup.has(k)){lookup.set(k,points.length);points.push(p);normal.push([0,0,0]);gaps.push(Infinity);}return lookup.get(k);};
  for(const f of g.faces.values()){const a=f.v.map(get);if(new Set(a).size!==3)continue;const n=cross(sub(points[a[1]],points[a[0]]),sub(points[a[2]],points[a[0]]));if(norm(n)<1e-8)continue;faces.push(a);for(const i of a){normal[i]=normal[i].map((x,k)=>x+n[k]);gaps[i]=Math.min(gaps[i],f.gap);}}
- const edgeMap=new Map();for(const f of faces)for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');if(!edgeMap.has(key))edgeMap.set(key,[]);edgeMap.get(key).push([a,b]);}
- assert([...edgeMap.values()].every(e=>e.length<=2),'nonmanifold source '+id);
+ // Remove ambiguous edge fans and inconsistent winding locally, then separate
+ // disconnected vertex fans. Never silently accept a nonmanifold shell.
+ let removed=0;
+ function edges(fs){const out=new Map();for(let i=0;i<fs.length;i++){const f=fs[i];for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');if(!out.has(key))out.set(key,[]);out.get(key).push([a,b,i]);}}return out;}
+ for(;;){const es=edges(faces),bad=new Set();for(const e of es.values()){if(e.length>2){const pair=e.flatMap((x,i)=>e.slice(i+1).filter(y=>x[0]===y[1]&&x[1]===y[0]).map(y=>[x,y]))[0];for(const x of e)if(!pair||!pair.includes(x))bad.add(x[2]);}else if(e.length===2&&e[0][0]===e[1][0])bad.add(e[1][2]);}if(!bad.size)break;removed+=bad.size;const kept=faces.filter((_,i)=>!bad.has(i));faces.splice(0,faces.length,...kept);}
+ assert(faces.length>0&&removed<=g.faces.size*.15,'excessive repair '+id+' '+removed);
+ const incident=points.map(()=>[]);faces.forEach((f,i)=>f.forEach(v=>incident[v].push(i)));
+ for(let v=0;v<incident.length;v++){const pending=new Set(incident[v]);let first=true;while(pending.size){const seed=pending.values().next().value,fan=[seed];pending.delete(seed);for(let i=0;i<fan.length;i++){const a=faces[fan[i]];for(const j of [...pending])if(faces[j].some(x=>x!==v&&a.includes(x))){pending.delete(j);fan.push(j);}}if(first){first=false;continue;}const clone=points.length;points.push(points[v].slice());normal.push([0,0,0]);gaps.push(gaps[v]);for(const j of fan)faces[j]=faces[j].map(x=>x===v?clone:x);}}
+ for(let i=0;i<normal.length;i++)normal[i]=[0,0,0];for(const [a,b,c] of faces){const n=cross(sub(points[b],points[a]),sub(points[c],points[a]));for(const i of [a,b,c])normal[i]=normal[i].map((x,k)=>x+n[k]);}
+ const edgeMap=edges(faces);assert([...edgeMap.values()].every(e=>e.length<=2),'nonmanifold source '+id);
  assert([...edgeMap.values()].every(e=>e.length!==2||(e[0][0]===e[1][1]&&e[0][1]===e[1][0])),'source winding '+id);
- const boundary=[...edgeMap.values()].filter(e=>e.length===1).map(e=>e[0]),boundaryVertices=new Set(boundary.flat());
+ console.log(JSON.stringify({id,removedFaces:removed,sourceFaces:g.faces.size}));
+ const boundary=[...edgeMap.values()].filter(e=>e.length===1).map(e=>e[0].slice(0,2)),boundaryVertices=new Set(boundary.flat());
  const neighbors=points.map(()=>new Set());for(const es of edgeMap.values()){const [a,b]=es[0];neighbors[a].add(b);neighbors[b].add(a);}
  const distances=points.map((_,i)=>boundaryVertices.has(i)?0:Infinity);let frontier=[...boundaryVertices];for(let layer=1;layer<=3;layer++){const next=[];for(const i of frontier)for(const j of neighbors[i])if(distances[j]===Infinity){distances[j]=layer;next.push(j);}frontier=next;}
  const nominal={shoulder:2,elbow:1.5,hip:2.5,knee:3}[g.joint];
