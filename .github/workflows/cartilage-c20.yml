@@ -1,0 +1,23 @@
+name: C20 cartilage baseline
+on:
+  pull_request:
+    paths: ['tests/cartilage-baseline-c20.cjs','.github/workflows/cartilage-c20.yml']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          node --check tests/cartilage-baseline-c20.cjs
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/cartilage-baseline-c20.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c20-baseline
+          path: c20-report/
