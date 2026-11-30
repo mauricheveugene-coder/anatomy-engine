@@ -1,0 +1,26 @@
+name: C18 opposed surface diagnostic
+on:
+  pull_request:
+    paths: ['tools/ear-opposed-surfaces-c18.py','.github/workflows/ear-opposed-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-margin-trial
+          run-id: 46450977973
+          github-token: ${{ github.token }}
+          path: margin
+      - run: |
+          python3 -m pip install numpy scipy trimesh rtree
+          python3 tools/ear-opposed-surfaces-c18.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c18-opposed-surfaces
+          path: c18-opposed-surfaces/
