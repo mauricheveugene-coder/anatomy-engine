@@ -1,0 +1,206 @@
+{
+  "status": "diagnostic only; cubical Euler characteristic, not validated mesh repair; no SDF recheck or anatomical approval; padding and resolution can change topology",
+  "sourceBlob": "190b82d72414c1561bfb59882a17cd0be2b26db4",
+  "records": [
+    {
+      "side": "left",
+      "h": 0.3,
+      "grid": [
+        89,
+        126,
+        167
+      ],
+      "oddRays": 0,
+      "meshVolumeMm3": 1800.0053353884764,
+      "base": {
+        "voxels": 66670,
+        "euler": -5,
+        "volumeMm3": 1800.0899999999997
+      },
+      "trials": [
+        {
+          "radiusMm": 0.3,
+          "voxels": 66710,
+          "euler": -5,
+          "volumeMm3": 1801.1699999999998,
+          "addedPct": 0.059997000150002755,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.426,
+          "voxels": 66817,
+          "euler": -6,
+          "volumeMm3": 1804.0589999999997,
+          "addedPct": 0.22048897555122515,
+          "deltaEuler": -1
+        },
+        {
+          "radiusMm": 0.522,
+          "voxels": 66855,
+          "euler": -5,
+          "volumeMm3": 1805.0849999999998,
+          "addedPct": 0.27748612569371556,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.6,
+          "voxels": 66912,
+          "euler": -6,
+          "volumeMm3": 1806.6239999999998,
+          "addedPct": 0.36298185090746227,
+          "deltaEuler": -1
+        }
+      ]
+    },
+    {
+      "side": "left",
+      "h": 0.4,
+      "grid": [
+        69,
+        96,
+        127
+      ],
+      "oddRays": 0,
+      "meshVolumeMm3": 1800.0053353884764,
+      "base": {
+        "voxels": 28072,
+        "euler": -5,
+        "volumeMm3": 1796.6080000000004
+      },
+      "trials": [
+        {
+          "radiusMm": 0.4,
+          "voxels": 28121,
+          "euler": -5,
+          "volumeMm3": 1799.7440000000004,
+          "addedPct": 0.17455115417497336,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.568,
+          "voxels": 28186,
+          "euler": -5,
+          "volumeMm3": 1803.9040000000005,
+          "addedPct": 0.40609860359077654,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.6960000000000001,
+          "voxels": 28291,
+          "euler": -4,
+          "volumeMm3": 1810.6240000000005,
+          "addedPct": 0.7801367911085766,
+          "deltaEuler": 1
+        },
+        {
+          "radiusMm": 0.8,
+          "voxels": 28317,
+          "euler": -7,
+          "volumeMm3": 1812.2880000000005,
+          "addedPct": 0.872755770874889,
+          "deltaEuler": -2
+        }
+      ]
+    },
+    {
+      "side": "right",
+      "h": 0.3,
+      "grid": [
+        90,
+        126,
+        167
+      ],
+      "oddRays": 0,
+      "meshVolumeMm3": 1788.3542090410772,
+      "base": {
+        "voxels": 65995,
+        "euler": -4,
+        "volumeMm3": 1781.8649999999998
+      },
+      "trials": [
+        {
+          "radiusMm": 0.3,
+          "voxels": 66054,
+          "euler": -3,
+          "volumeMm3": 1783.4579999999999,
+          "addedPct": 0.08940071217515833,
+          "deltaEuler": 1
+        },
+        {
+          "radiusMm": 0.426,
+          "voxels": 66121,
+          "euler": -5,
+          "volumeMm3": 1785.2669999999998,
+          "addedPct": 0.1909235548147592,
+          "deltaEuler": -1
+        },
+        {
+          "radiusMm": 0.522,
+          "voxels": 66187,
+          "euler": -4,
+          "volumeMm3": 1787.0489999999998,
+          "addedPct": 0.2909311311462881,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.6,
+          "voxels": 66243,
+          "euler": -4,
+          "volumeMm3": 1788.5609999999997,
+          "addedPct": 0.3757860443972971,
+          "deltaEuler": 0
+        }
+      ]
+    },
+    {
+      "side": "right",
+      "h": 0.4,
+      "grid": [
+        69,
+        96,
+        127
+      ],
+      "oddRays": 0,
+      "meshVolumeMm3": 1788.3542090410772,
+      "base": {
+        "voxels": 27682,
+        "euler": -3,
+        "volumeMm3": 1771.6480000000004
+      },
+      "trials": [
+        {
+          "radiusMm": 0.4,
+          "voxels": 27718,
+          "euler": -3,
+          "volumeMm3": 1773.9520000000005,
+          "addedPct": 0.13004840690702402,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.568,
+          "voxels": 27786,
+          "euler": -3,
+          "volumeMm3": 1778.3040000000003,
+          "addedPct": 0.3756953977313682,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.6960000000000001,
+          "voxels": 27891,
+          "euler": -3,
+          "volumeMm3": 1785.0240000000003,
+          "addedPct": 0.7550032512101623,
+          "deltaEuler": 0
+        },
+        {
+          "radiusMm": 0.8,
+          "voxels": 27982,
+          "euler": -3,
+          "volumeMm3": 1790.8480000000004,
+          "addedPct": 1.0837367242251261,
+          "deltaEuler": 0
+        }
+      ]
+    }
+  ]
+}
