@@ -1,0 +1,24 @@
+name: C16 TMJ disc sliding motion audit
+on:
+  pull_request:
+    paths: ['tools/calibrate-tmj-disc-c16.cjs','.github/workflows/tmj-disc-motion-c16.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-joint-discs
+          run-id: 46379109820
+          github-token: ${{ github.token }}
+          path: articular-c16-shells
+      - run: node tools/calibrate-tmj-disc-c16.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c16-tmj-disc-motion
+          path: tmj-disc-motion.json
