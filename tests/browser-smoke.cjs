@@ -65,7 +65,7 @@ const assert=require('node:assert/strict');
    await page.evaluate(()=>{window.__nasalHybrid=window.anatomyHybrid;window.anatomyHybrid=null;});
    // Establish a deterministic neutral pose after the previous pelvis and shoulder tests.
    const beforeRevision=await page.evaluate(()=>window.anatomyNasal().revision);
-   await page.evaluate(()=>resetTPose());
+   await page.locator('#resetView').click();
    await page.waitForFunction(r=>window.anatomyNasal().revision>r,beforeRevision);
    async function nasalPoseAt(j,a){
     await page.locator('#joint').selectOption(String(j));await page.locator('#motion').selectOption('0');
