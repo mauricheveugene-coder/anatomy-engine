@@ -1,0 +1,19 @@
+name: Rebuild B1 coccyx mesh and SDF
+on:
+  pull_request:
+    paths: ['tools/rebuild-coccyx.cjs','.github/workflows/rebuild-coccyx.yml']
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/rebuild-coccyx.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coccyx-b1
+          path: |
+            skeleton-data.js
+            sdf-regions/sacral.json
+            sdf-regions/manifest.json
