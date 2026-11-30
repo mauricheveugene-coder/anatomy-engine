@@ -1,0 +1,26 @@
+name: C16 jaw muscle surface correction
+on:
+  pull_request:
+    paths: ['jaw-muscle-surface.js','tools/correct-jaw-surfaces-c16.cjs','.github/workflows/jaw-surface-c16.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/build-jaw-fibres-c16.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-wrapped-jaw-fibres
+          run-id: 46386334025
+          github-token: ${{ github.token }}
+          path: .
+      - run: node tools/correct-jaw-surfaces-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c16-jaw-surface-audit
+          path: jaw-surface-audit.json
