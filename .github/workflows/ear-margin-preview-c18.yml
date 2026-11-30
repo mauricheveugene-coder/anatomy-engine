@@ -1,0 +1,57 @@
+name: C18 corrected margin preview
+on:
+  pull_request:
+    paths: ['tools/pack-ear-margin-c18.py','.github/workflows/ear-margin-preview-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-margin-trial
+          run-id: 46450977973
+          github-token: ${{ github.token }}
+          path: margin
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-opposed-surfaces
+          run-id: 46451462341
+          github-token: ${{ github.token }}
+          path: opposed
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx
+          python3 tools/pack-ear-margin-c18.py
+          node --check engine.js
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/browser-smoke.cjs
+      - run: |
+          mkdir -p /tmp/c18-package
+          git archive --format=zip HEAD -o /tmp/c18-package/Anatomy-Engine-C18-margin-preview.zip
+          python3 - <<'PY'
+          from zipfile import ZipFile,ZIP_DEFLATED
+          p='/tmp/c18-package/Anatomy-Engine-C18-margin-preview.zip'
+          # Rewrite archive instead of adding duplicate original data entries.
+          import pathlib,os
+          q=p+'.tmp'
+          with ZipFile(p) as old, ZipFile(q,'w',compression=ZIP_DEFLATED) as new:
+              for item in old.infolist():
+                  if item.filename not in ('auricle-data.json','ATTRIBUTION-C18.txt'):
+                      new.writestr(item,old.read(item.filename))
+              for name in ('auricle-data.json','ATTRIBUTION-C18.txt'):
+                  new.write(name,name)
+              new.writestr('C18-START.txt','Experimental corrected margin preview. Extract archive, serve root with python3 -m http.server 8000, open http://127.0.0.1:8000/index.html, select experimental auricle filter. Not anatomically validated.')
+          os.replace(q,p)
+          with ZipFile(p) as z: assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anatomy-Engine-C18-margin-preview
+          path: /tmp/c18-package/Anatomy-Engine-C18-margin-preview.zip
+          if-no-files-found: error
