@@ -1,0 +1,17 @@
+name: Audit labrum geometry
+on:
+  pull_request:
+    paths: ['tools/generate-labrum-data.cjs','.github/workflows/labrum-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/generate-labrum-data.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labrum-data
+          path: labrum-output/
