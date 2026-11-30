@@ -29,6 +29,32 @@ for(const m of meshes.filter(m=>m.joint==='temporomandibular')){
   const shift=p.map((v,i)=>sub(v,rigid[i])),c=[0,1,2].map(k=>p.reduce((s,v)=>s+v[k],0)/N),scale=Math.max(-.025,Math.min(.025,Math.cbrt(1/Math.max(.01,t.ratio))-1));
   for(let i=0;i<N;i++){const near=[...adj[i]],smooth=[0,1,2].map(k=>near.reduce((s,j)=>s+shift[j][k],0)/near.length-shift[i][k]);p[i]=p[i].map((x,k)=>x+.75*force[i][k]/counts[i]+.12*smooth[k]-.015*shift[i][k]+.65*scale*(x-c[k]));}
  }
+ // Target only the residual contact points after the global elastic pass.
+ if(stats.max>.25){
+  const qpts=Array.from({length:N},(_,i)=>[i]).concat(tri);
+  const penalty=t=>2000*Math.max(0,t.max-.245)**2+3000*Math.max(0,Math.abs(t.ratio-1)-.012)**2+100*t.flips+.001*t.displacement*t.displacement;
+  let objective=penalty(stats);
+  for(let iter=0;iter<240;iter++){
+   const worst=[];
+   for(const ids of qpts){const point=ids.length===1?best[ids[0]]:centroid(best,ids);for(const id of [102,m.other]){const depth=-sample(q,point,id);if(depth>.23)worst.push({ids,point,id,depth});}}
+   worst.sort((a,b)=>b.depth-a.depth);
+   if(!worst.length||stats.max<=.255)break;
+   let improved=false;
+   for(const w of worst.slice(0,12)){
+    const h=.08,g=[0,1,2].map(k=>{const x=w.point.slice(),y=w.point.slice();x[k]+=h;y[k]-=h;return (sample(q,x,w.id)-sample(q,y,w.id))/(2*h);}),n=dot(g,g);
+    if(n<1e-8)continue;
+    const d=g.map(x=>x*Math.min(.12,(w.depth-.20)/Math.sqrt(n))/Math.sqrt(n));
+    const affected=new Set(w.ids);const neighbors=new Set(w.ids.flatMap(i=>[...adj[i]]).filter(i=>!affected.has(i)));
+    for(const scale of [1,.5,.25,.125]){
+     const candidate=best.map((v,i)=>affected.has(i)?v.map((x,k)=>x+scale*d[k]):neighbors.has(i)?v.map((x,k)=>x+.10*scale*d[k]):v.slice());
+     const t=audit(q,candidate,rigid),value=penalty(t);
+     if(!t.flips&&Math.abs(t.ratio-1)<=.019&&value<objective-1e-10){best=candidate;stats=t;objective=value;improved=true;break;}
+    }
+    if(improved)break;
+   }
+   if(!improved)break;
+  }
+ }
  path.push({angle:a.angle,positions:best.flat().map(x=>Math.round(x*10000)/10000),...stats});
  }
  const mid=[];for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],angle=(a.angle+b.angle)/2,q=Jaw.pose(angle),p=verts.map((_,j)=>[0,1,2].map(k=>(a.positions[3*j+k]+b.positions[3*j+k])/2)),fa=fit.path[i-1],fb=fit.path[i],rigid=verts.map(v=>add(rot(v,fit.center,(fa.pitch+fb.pitch)*Math.PI/360),fa.shift.map((x,k)=>(x+fb.shift[k])/2)));mid.push({angle,...audit(q,p,rigid)});}
