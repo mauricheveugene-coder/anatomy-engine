@@ -1,0 +1,18 @@
+name: Audit disc endplates
+on:
+  pull_request:
+    paths: ['tools/audit-disc-endplates.cjs','.github/workflows/disc-endplates.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-disc-endplates.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disc-candidates
+          path: disc-candidates
