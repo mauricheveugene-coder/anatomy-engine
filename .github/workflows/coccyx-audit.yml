@@ -1,0 +1,12 @@
+name: Audit B1 coccyx geometry
+on:
+  pull_request:
+    paths: ['tools/audit-coccyx.cjs','.github/workflows/coccyx-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-coccyx.cjs
