@@ -1,0 +1,3 @@
+B2 source: Alavi, S. H., & Asseln, M. (2026). visible-human-3d-models [Dataset]. https://doi.org/10.57967/hf/10464. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/.
+Original dataset paper: Andreassen et al. (2023), Three Dimensional Lower Extremity Musculoskeletal Geometry of the Visible Human Female and Male, https://doi.org/10.1038/s41597-022-01905-2.
+Source mesh: 01_Male/SPINAL_COLUMN/SACRUM.stl, revision 53bd624. Planned modifications: isolate coccyx if present, register to existing skeleton, remesh and rebuild SDF. Educational visualization, not for diagnosis or treatment planning.

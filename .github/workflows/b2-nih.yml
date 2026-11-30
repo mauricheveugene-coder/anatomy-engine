@@ -1,0 +1,30 @@
+name: B2 inspect NIH source metadata
+on:
+  pull_request:
+    paths: ['.github/workflows/b2-nih.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          mkdir -p nih-source
+          curl -L --fail --max-time 60 'https://3d.nih.gov/entries/download/16830/3' -o nih-source/download
+          file nih-source/download
+          python - <<'PY'
+          import zipfile,pathlib
+          p=pathlib.Path('nih-source/download')
+          if zipfile.is_zipfile(p):
+              with zipfile.ZipFile(p) as z:
+                  print('NIH_ARCHIVE',z.namelist())
+                  for n in z.namelist():
+                      if n.lower().endswith(('.txt','.json','.md','.html')):
+                          print(n,z.read(n)[:12000])
+          else:
+              print(p.read_bytes()[:4000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nih-b2-inspection-only
+          path: nih-source/

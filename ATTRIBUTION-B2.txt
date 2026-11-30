@@ -1,0 +1,9 @@
+Z-Anatomy - The libre 3D atlas of anatomy - CC BY-SA 4.0
+BodyParts3D - The Database Center for Life Science - CC BY-SA 2.1 Japan
+https://github.com/Z-Anatomy/Models-of-human-anatomy/blob/master/License.txt
+https://creativecommons.org/licenses/by-sa/4.0/
+Modification: coordinate registration and diagnostic projection. Derived overlay licensed CC BY-SA 4.0.
+Additional modifications: rigid rotation and translation; candidate meshes and overlay licensed CC BY-SA 4.0.
+Additional modification: rigid alignment and limited local thickness correction of sacrococcygeal symphysis. Derived joint mesh CC BY-SA 4.0.
+
+The derived coccyx (bone 199 in skeleton-data.js), its distance field (row 199 in sdf-regions/sacral.json), and the sacrococcygeal mesh in coccyx-joint.js are distributed under CC BY-SA 4.0. Other preexisting assets retain their existing licenses. Source and modification notices above.

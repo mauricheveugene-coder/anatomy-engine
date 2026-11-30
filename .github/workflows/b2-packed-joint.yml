@@ -1,0 +1,32 @@
+name: B2 packed joint fit
+on:
+  pull_request:
+    paths: ['tools/fit-b2-packed-joint.py','.github/workflows/b2-packed-joint.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: b2-packed-verified
+          run-id: 46365662555
+          github-token: ${{ github.token }}
+          path: b2-stage
+      - run: |
+          mkdir -p b2-candidates
+          cp b2-stage/skeleton-data.js skeleton-data.js
+          node tools/export-b2-native.cjs
+          pip install numpy scipy trimesh rtree python-fcl
+          python tools/fit-b2-packed-joint.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b2-packed-joint-fit
+          path: b2-stage/

@@ -1,0 +1,23 @@
+name: B2 original separated male bones
+on:
+  pull_request:
+    paths: ['tools/extract-b2-original.py','.github/workflows/b2-original.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy scipy trimesh
+      - run: |
+          mkdir -p b2-original
+          curl --fail --location --retry 2 -A 'Mozilla/5.0' 'https://digitalcommons.du.edu/cgi/viewcontent.cgi?article=1000&context=visiblehuman&filename=10&type=additional' -o b2-original/final.zip
+          python tools/extract-b2-original.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b2-original-bones
+          path: b2-original/*.stl
