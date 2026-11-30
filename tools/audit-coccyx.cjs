@@ -36,4 +36,4 @@ let minSac=Infinity,minCoc=Infinity,deepSac=0,deepCoc=0;
 for(const p of vertices.values()){const d=sample(sac,p);minSac=Math.min(minSac,d);if(d<-.5)deepSac++;}
 for(const t of a.ts)for(const p of t.v){const d=sample(coc,p);minCoc=Math.min(minCoc,d);if(d<-.5)deepCoc++;}
 console.log(JSON.stringify({contactAudit:{minSacMm:minSac,minCocMm:minCoc,deepSacVertices:deepSac,deepCocSamples:deepCoc,coccyxStep:coc.step}}));
-assert.equal(coc.step,.5);assert.equal(b.ts.length,1856);assert(minSac>=-.5&&minCoc>=-.5,'sacrococcygeal penetration exceeds .5 mm');
+assert.equal(coc.step,.5);assert.equal(b.ts.length,168);assert(minSac>=-.5&&minCoc>=-.5,'sacrococcygeal penetration exceeds .5 mm');

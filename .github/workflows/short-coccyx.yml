@@ -1,0 +1,32 @@
+name: Short coccyx preview and regression
+on:
+  pull_request:
+    paths: ['tools/short-coccyx.cjs','.github/workflows/short-coccyx.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node tools/short-coccyx.cjs
+          node tools/audit-coccyx.cjs
+          node tests/modular-smoke.cjs
+          pip install numpy scipy matplotlib trimesh python-fcl
+          python tools/short-coccyx-preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-coccyx-preview
+          path: comparison/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-coccyx-build
+          path: |
+            skeleton-data.js
+            sdf-regions/sacral.json
+            sdf-regions/manifest.json
+            index.html
+            sw.js
+            tools/audit-coccyx.cjs
+            tests/browser-smoke.cjs
