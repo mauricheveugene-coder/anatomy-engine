@@ -17,3 +17,8 @@ body{padding-top:env(safe-area-inset-top,0px)}.stage canvas{height:clamp(150px,c
 .stage #opacityPanel{left:49px;right:auto;top:86px;pointer-events:auto}
 .stage #resetView{top:48px!important;left:6px!important}
 @media(max-width:350px){.stage #opacityBtn{top:42px}.stage #opacityPanel{top:80px}.stage #resetView{top:48px!important}.stage #fpsMeter{font-size:9px;padding:0 2px}}
+
+/* Match the adjacent reset button exactly; stable circle on every viewport. */
+.stage #opacityBtn{box-sizing:border-box;width:36px;height:36px;min-width:36px;min-height:36px;aspect-ratio:1;border-radius:50%;left:46px;top:48px;padding:0;display:grid;place-items:center;transform:none}
+.stage #opacityBtn svg{display:block;width:22px;height:22px;flex:none}
+.stage #opacityPanel{left:46px;top:90px;right:auto}
