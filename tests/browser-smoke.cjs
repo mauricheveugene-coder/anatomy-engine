@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
    const initial=await page.evaluate(()=>({joints:window.anatomyJointSpec(),info:document.getElementById('info').textContent,canvas:document.getElementById('c').width}));
    assert(initial.joints.length>=12);assert(initial.canvas>0);assert(!/Ошибка рендера|WebGL недоступен/.test(initial.info),initial.info);
-   assert.match(await page.locator('h2').textContent(),/2\.1\.3 · SDF2/);
+   assert.match(await page.locator('h2').textContent(),/2\.1\.4 · SDF3/);
    await page.evaluate(()=>{
     const gl=document.getElementById('c').getContext('webgl');
     const original=gl.drawArrays.bind(gl);
@@ -54,7 +54,7 @@ const assert=require('node:assert/strict');
    await page.locator('#collisionLayer').click();
    await page.waitForFunction(()=>{const d=window.anatomyCollisionVisual();return d.enabled&&d.red>0&&d.green>0;});
    assert.equal(await page.locator('#collisionLegend').isVisible(),true);
-   assert(await page.evaluate(()=>[90,99,154,193].every(id=>window.anatomyCollisionVisual().fieldIds.includes(id))));
+   assert(await page.evaluate(()=>[90,99,154,193,0,74,75,88,95,101,169,170,183,189].every(id=>window.anatomyCollisionVisual().fieldIds.includes(id))));
    await page.locator('#collisionLayer').click();
    assert.equal(await page.locator('#collisionLegend').isVisible(),false);
    await page.locator('#zoom').click();assert.equal(await page.locator('#zoom').getAttribute('aria-pressed'),'true');
