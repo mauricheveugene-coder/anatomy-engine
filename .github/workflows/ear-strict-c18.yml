@@ -1,0 +1,27 @@
+name: C18 direct decimation with surface preservation
+on:
+  pull_request:
+    paths: ['tools/strict-optimize-ear-c18.py','.github/workflows/ear-strict-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-repaired-diagnostic
+          run-id: 46409714145
+          github-token: ${{ github.token }}
+          path: ear-repaired
+      - run: |
+          pip install numpy scipy trimesh networkx vtk
+          OPENBLAS_NUM_THREADS=1 python tools/strict-optimize-ear-c18.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-strict-diagnostic
+          path: ear-strict/
