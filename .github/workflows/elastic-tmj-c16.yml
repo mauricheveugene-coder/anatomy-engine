@@ -1,0 +1,31 @@
+name: C16 elastic disc movement validation
+on:
+  pull_request:
+    paths: ['tools/elastic-tmj-c16.cjs','.github/workflows/elastic-tmj-c16.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-joint-discs
+          run-id: 46379109820
+          github-token: ${{ github.token }}
+          path: articular-c16-shells
+      - uses: actions/download-artifact@v4
+        with:
+          name: c16-tmj-disc-motion
+          run-id: 46379576151
+          github-token: ${{ github.token }}
+          path: .
+      - run: node tools/elastic-tmj-c16.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c16-elastic-disc
+          path: tmj-disc-elastic.json
