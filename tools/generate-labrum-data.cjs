@@ -17,9 +17,26 @@ for(const [id,bone,opponent,p,side,hip] of [['left:shoulder',92,77,[158,-76,1312
  // near the transition between recessed socket and surrounding shallower bone.
  const samples=[];for(let j=0;j<N;j++){const t=2*Math.PI*j/N,rad=add(mul(u,Math.cos(t)),mul(v,Math.sin(t))),row=[];for(let r=hip?9:2;r<=limit;r+=.5){const o=add(add(p,mul(rad,r)),mul(axis,45)),d=hit(near,o,mul(axis,-1));if(Number.isFinite(d)&&d<85)row.push({r,d,q:add(o,mul(axis,-d))});}samples.push({rad,row});}
  const choices=samples.map(({row})=>{let best=null;for(let j=2;j<row.length-2;j++){const a=row[j-2],b=row[j],c=row[j+2];if(c.r-a.r>3.1||b.r<(hip?13:5)||b.r>(hip?35:30))continue;const score=(a.d-c.d)/3;if(!best||score>best.score)best={...b,score};}return best;});
- if(!hip){for(let j=0;j<N;j++){if(choices[j])continue;const row=samples[j].row;let best=null;for(let k=1;k<row.length-1;k++){const a=row[k-1],b=row[k],c=row[k+1];if(c.r-a.r>1.1||b.r<5||b.r>30)continue;const score=(a.d-c.d)/(c.r-a.r);if(!best||score>best.score)best={...b,score};}if(best)choices[j]=best;}}if(choices.some(q=>!q)){issues.push({id,reason:'incomplete rim ray coverage',valid:choices.filter(Boolean).length});continue;}
+ if(!hip){
+ const known=choices.filter(Boolean).map(q=>q.r).sort((a,b)=>a-b);
+ if(known.length<N*.65){issues.push({id,reason:'insufficient observed rim anchors',valid:known.length});continue;}
+ const median=known[Math.floor(known.length/2)];
+ const surface=near.flat().map(q=>{const d=sub(q,p);return {q,r:Math.hypot(dot(d,u),dot(d,v)),theta:Math.atan2(dot(d,v),dot(d,u)),depth:dot(d,axis)};}).filter(q=>q.r>=Math.max(3,median-9)&&q.r<=median+9&&Math.abs(q.depth)<40);
+ const observed=choices.slice();
+ for(let j=0;j<N;j++){if(choices[j])continue;
+  let left=1,right=1;while(!observed[(j-left+N)%N]&&left<N)left++;while(!observed[(j+right)%N]&&right<N)right++;
+  const r=(observed[(j-left+N)%N].r*right+observed[(j+right)%N].r*left)/(left+right),row=samples[j].row;
+  const local=row.filter(q=>Math.abs(q.r-r)<=7);
+  if(local.length){choices[j]=local.reduce((a,b)=>Math.abs(a.r-r)<Math.abs(b.r-r)?a:b);continue;}
+  // Use measured scapular surface vertices, not invented ray intersections.
+  const t=2*Math.PI*j/N,delta=q=>Math.abs(Math.atan2(Math.sin(q.theta-t),Math.cos(q.theta-t)));
+  const candidates=surface.filter(q=>delta(q)<.25);
+  if(candidates.length){const q=candidates.reduce((a,b)=>Math.abs(a.r-r)+20*delta(a)<Math.abs(b.r-r)+20*delta(b)?a:b);choices[j]={r:q.r,q:q.q,d:45-q.depth};}
+ }
+ console.log(JSON.stringify({id,observedRays:known.length,recovered:choices.filter(Boolean).length-known.length}));
+ }if(choices.some(q=>!q)){issues.push({id,reason:'incomplete rim ray coverage',valid:choices.filter(Boolean).length});continue;}
  const median=choices.map(q=>q.r).sort((a,b)=>a-b)[N/2],verts=[],tri=[],radii=[];let bad=0;
- for(let j=0;j<N;j++){const {rad,row}=samples[j],r=Math.max(median-5,Math.min(median+5,choices[j].r)),q=row.reduce((a,b)=>Math.abs(a.r-r)<Math.abs(b.r-r)?a:b);radii.push(q.r);const root=q.q,clear=hit(opp,add(root,mul(axis,.15)),axis),h=Math.min(hip?4:3,Number.isFinite(clear)?clear-.3:hip?4:3);if(h<.35){bad++;}const height=Math.max(.15,h);for(const [dr,da] of [[-.85,.08],[.85,.08],[.45,height],[-.65,height*.55]])verts.push(...add(add(root,mul(rad,dr)),mul(axis,da)));}
+ for(let j=0;j<N;j++){const {rad,row}=samples[j],r=Math.max(median-5,Math.min(median+5,choices[j].r)),q=hip?row.reduce((a,b)=>Math.abs(a.r-r)<Math.abs(b.r-r)?a:b):choices[j];radii.push(q.r);const root=q.q,clear=hit(opp,add(root,mul(axis,.15)),axis),h=Math.min(hip?4:3,Number.isFinite(clear)?clear-.3:hip?4:3);if(h<.35){bad++;}const height=Math.max(.15,h);for(const [dr,da] of [[-.85,.08],[.85,.08],[.45,height],[-.65,height*.55]])verts.push(...add(add(root,mul(rad,dr)),mul(axis,da)));}
  if(bad>N*.15){issues.push({id,reason:'insufficient sampled head clearance',bad});continue;}
  for(let j=0;j<N;j++){const a=j*4,b=((j+1)%N)*4;for(let k=0;k<4;k++){const l=(k+1)%4;tri.push(a+k,b+k,b+l,a+k,b+l,a+l);}}
  let volume=0;const o=verts.slice(0,3);for(let i=0;i<tri.length;i+=3){const a=sub(verts.slice(tri[i]*3,tri[i]*3+3),o),b=sub(verts.slice(tri[i+1]*3,tri[i+1]*3+3),o),c=sub(verts.slice(tri[i+2]*3,tri[i+2]*3+3),o);volume+=dot(a,cross(b,c))/6;}if(volume<0){for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];volume=-volume;}assert(volume>0&&verts.every(Number.isFinite));const edges=new Map();for(let i=0;i<tri.length;i+=3)for(let k=0;k<3;k++){const a=tri[i+k],b=tri[i+(k+1)%3],key=Math.min(a,b)+':'+Math.max(a,b),q=edges.get(key)||[0,0];q[0]++;q[1]+=a<b?1:-1;edges.set(key,q);}assert([...edges.values()].every(([n,w])=>n===2&&w===0));out.push({id,bone,opponent,v:verts,tri,restVolume:volume});console.log(JSON.stringify({id,volume,radius:[Math.min(...radii),Math.max(...radii)],lowClearanceSamples:bad}));
