@@ -1,0 +1,34 @@
+name: C18 local temporal SDF exclusion correction
+on:
+  pull_request:
+    paths: ['tools/correct-ear-contact-c18.py','.github/workflows/ear-correct-c18.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  correct:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c18-strict-diagnostic
+          run-id: 46411552115
+          github-token: ${{ github.token }}
+          path: ear-strict
+      - run: |
+          pip install numpy scipy trimesh networkx scikit-image manifold3d matplotlib
+          OPENBLAS_NUM_THREADS=1 python tools/correct-ear-contact-c18.py
+      - run: |
+          mkdir -p ear-original
+          mv ear-strict/*.obj ear-original/
+          cp ear-corrected/*.obj ear-strict/
+          node tools/audit-ear-sdf-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-corrected-contact
+          path: |
+            ear-corrected/
+            ear-contact-audit.json
