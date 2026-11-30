@@ -1,0 +1,32 @@
+name: C18 local topology repair
+on:
+  pull_request:
+    paths: ['tools/repair-ear-local-c18.py','C18-LOCAL-PATCHES.json','.github/workflows/ear-local-c18.yml']
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install numpy scipy trimesh manifold3d networkx
+          python3 tools/repair-ear-local-c18.py
+          mkdir -p ear-strict
+          cp c18-local-repair/*.obj ear-strict/
+          node tools/audit-ear-sdf-c18.cjs
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('c18-local-repair')
+          d=json.loads(pathlib.Path('ear-contact-audit.json').read_text())
+          assert all(c['minMm']>=0 for m in d['meshes'] for c in m['contacts']+m['jawContacts']), 'New candidate penetrates a bone field'
+          (p/'sdf-audit.json').write_text(json.dumps(d,indent=2))
+          r=json.loads((p/'report.json').read_text())
+          print('C18_LOCAL_ACCEPTED '+json.dumps(r['selected']))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c18-local-repair-candidates
+          path: c18-local-repair/
