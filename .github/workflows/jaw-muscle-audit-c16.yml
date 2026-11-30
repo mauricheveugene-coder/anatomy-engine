@@ -1,0 +1,16 @@
+name: C16 jaw muscle attachment audit
+on:
+  pull_request:
+    paths: ['tools/audit-jaw-muscles-c16.cjs','.github/workflows/jaw-muscle-audit-c16.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-jaw-muscles-c16.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c16-jaw-muscle-attachment-audit
+          path: jaw-muscle-attachment-audit.json
