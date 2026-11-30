@@ -1,0 +1,26 @@
+name: Import verified lower body fields
+on:
+  push:
+    branches: [sdf3-integration]
+    paths: ['.github/workflows/import-lower-body.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lower-body-sdf
+          run-id: 46330437865
+          github-token: ${{ github.token }}
+      - run: |
+          test -s lower-body-field-data.js
+          node --check lower-body-field-data.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lower-body-field-data.js
+          git commit -m "Import generated lower body SDF fields"
+          git push origin HEAD:sdf3-integration
