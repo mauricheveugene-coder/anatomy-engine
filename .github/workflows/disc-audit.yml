@@ -1,0 +1,14 @@
+name: Audit intervertebral discs
+on:
+  pull_request:
+jobs:
+  discs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/generate-disc-data.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: disc-data
+          path: disc-output/
