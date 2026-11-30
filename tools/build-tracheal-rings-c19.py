@@ -1,9 +1,19 @@
 """Original procedural tracheal cartilage candidates; BodyParts3D airway is registration reference only."""
-import json,pathlib,zipfile,math
+import json,pathlib,zipfile,math,csv,re
 import numpy as np
 import trimesh
 out=pathlib.Path('c19-tracheal-candidates');out.mkdir(exist_ok=True)
 refs=out/'reference';refs.mkdir(exist_ok=True)
+# Require explicit semantic identity for reference IDs before using geometry.
+catalog={}
+with open('isa_element_parts.txt',encoding='utf-8-sig') as f:
+    for row in csv.reader(f,delimiter='\t'):
+        if len(row)>=3:catalog.setdefault(row[2],[]).append(row[1])
+expected={'FJ2541':r'\btrachea\b','FJ2450':r'\bbronch','FJ2539':r'\bbronch'}
+for ident,pattern in expected.items():
+    names=catalog.get(ident,[])
+    assert any(re.search(pattern,n,re.I) for n in names),(ident,names)
+print('C19_REFERENCE_IDENTITIES '+json.dumps({i:catalog[i] for i in expected}))
 with zipfile.ZipFile('bodyparts.zip') as archive:
     for ident in ['FJ2541','FJ2450','FJ2539']:
         matches=[n for n in archive.namelist() if pathlib.PurePosixPath(n).name.lower()==ident.lower()+'.obj']
@@ -52,6 +62,10 @@ for i,z in enumerate(zs):
     name=f'tracheal-ring-{i+1:02d}';m.export(out/(name+'.obj'))
     packed.append({'id':name,'experimental':True,'v':m.vertices.flatten().tolist(),'tri':m.faces.flatten().tolist()})
     report.append({'index':i+1,'z':float(z),'centerXY':center.tolist(),'radiiMm':r.tolist(),'volumeMm3':float(m.volume),'euler':int(m.euler_number)})
+assert len(packed)>0
+# Ring axial bounds must be disjoint; capped meshes may not overlap adjacent rings.
+intervals=sorted((min(m['v'][2::3]),max(m['v'][2::3])) for m in packed)
+assert all(a[1]<b[0] for a,b in zip(intervals,intervals[1:])),'adjacent ring overlap'
 result={'status':'static parametric candidate only; reference organ not cartilage; no bone SDF, dynamics, bronchial reconstruction or anatomical approval','source':'BodyParts3D FJ2541, FJ2450, FJ2539','referenceBoundsMm':trachea.bounds.tolist(),'plannedRings':n,'generatedRings':len(packed),'rings':report}
 (out/'report.json').write_text(json.dumps(result,indent=2))
 (out/'tracheal-rings.json').write_text(json.dumps({'experimental':True,'meshes':packed},separators=(',',':')))
