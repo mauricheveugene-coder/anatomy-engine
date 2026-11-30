@@ -1,0 +1,19 @@
+name: Test C13 actual bone SDF contacts
+on:
+  pull_request:
+    paths: ['tests/articular-c13-contact.cjs','.github/workflows/test-articular-c13-contact.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contacts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: articular-c13-shells
+          run-id: 46351051310
+          github-token: ${{ github.token }}
+          path: articular-c13-shells
+      - run: node tests/articular-c13-contact.cjs
