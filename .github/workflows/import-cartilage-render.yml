@@ -1,0 +1,27 @@
+name: Import registered cartilage render data
+on:
+  push:
+    branches: [cartilage-render-c3]
+    paths: ['.github/workflows/import-cartilage-render.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: costal-cartilage-source
+          run-id: 46332527423
+          github-token: ${{ github.token }}
+          path: cartilage-source
+      - run: |
+          node tools/pack-cartilage.cjs
+          node --check cartilage-data.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cartilage-data.js cartilage-source/ATTRIBUTION.txt
+          git commit -m "Import registered cartilage geometry"
+          git push origin HEAD:cartilage-render-c3
