@@ -1,0 +1,20 @@
+name: Generate cartilage source SDF
+on:
+  pull_request:
+    paths:
+      - 'tools/generate-cartilage-sdf.cjs'
+      - '.github/workflows/cartilage-sdf.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/generate-cartilage-sdf.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartilage-source-sdf
+          path: cartilage-field-source.json
