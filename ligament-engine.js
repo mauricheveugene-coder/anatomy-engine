@@ -121,6 +121,20 @@ const AnatomyLigaments=Object.freeze((()=>{
   const baselineChordMm=length(sub(b.B.now,b.A.now)),rotatedChordMm=length(sub(target,b.A.now));
   return {id:b.id,side:b.side,internalDeg,baselineChordMm,rotatedChordMm,deltaMm:rotatedChordMm-baselineChordMm,previewTargetMm:target,axis:u,attachmentDisplacementMm:length(sub(target,b.B.now)),previewOnly:true,clinicalValidated:false};
  }
+ // Quantify whether isolated axial rotation can change the observed endpoint trend.
+ // This is a sensitivity comparison, not a reconstruction of actual joint kinematics.
+ function kneeRotationEvidence(id,referenceMm,scenarios){
+  if(!['ACL','PCL','MCL','LCL'].includes(id)||!Number.isFinite(referenceMm)||referenceMm<=0||!Array.isArray(scenarios)||!scenarios.length)throw Error('Invalid rotation evidence');
+  const seen=new Set(),results=scenarios.map(r=>{
+   if(r.id!==id||!Number.isFinite(r.internalDeg)||seen.has(r.internalDeg)||!Number.isFinite(r.rotatedChordMm)||r.rotatedChordMm<=0)throw Error('Invalid rotation scenario');
+   seen.add(r.internalDeg);
+   const comparison=kneeEvidenceComparison(id,referenceMm,r.rotatedChordMm);
+   return {internalDeg:r.internalDeg,chordMm:r.rotatedChordMm,relativeChange:comparison.relativeChange,observed:comparison.observed,directionMatches:comparison.directionMatches};
+  }).sort((a,b)=>a.internalDeg-b.internalDeg);
+  const baseline=results.find(r=>r.internalDeg===0);
+  if(!baseline)throw Error('Missing zero-rotation control');
+  return {id,referenceMm,baseline,results,matchingAngles:results.filter(r=>r.internalDeg!==0&&r.directionMatches).map(r=>r.internalDeg),trendRecovered:!baseline.directionMatches&&results.some(r=>r.internalDeg!==0&&r.directionMatches),maxRotationEffectMm:Math.max(...results.map(r=>Math.abs(r.chordMm-baseline.chordMm))),previewOnly:true,clinicalValidated:false};
+ }
  function kneeEvidenceComparison(id,from,to){
   const expected=kneeLengthEvidence.expected[id];
   if(!['ACL','PCL','MCL','LCL'].includes(id)||!Number.isFinite(from)||from<=0||!Number.isFinite(to)||to<=0)throw Error('Invalid knee reference observation');
@@ -1109,6 +1123,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
