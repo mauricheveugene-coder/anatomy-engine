@@ -1,0 +1,40 @@
+name: C19 terminal ring optimization and collision trial
+on:
+  pull_request:
+    paths: ['tools/optimize-terminal-ring-c19.py','tools/refine-terminal-ring-envelope-c19.py','.github/workflows/terminal-ring-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-tracheal-candidates
+          run-id: 46457699528
+          github-token: ${{ github.token }}
+          path: reference
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-junction-trial
+          run-id: 46547264843
+          github-token: ${{ github.token }}
+          path: junction
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-airway-source
+          run-id: 46427691957
+          github-token: ${{ github.token }}
+          path: larynx
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx manifold3d shapely rtree
+          python3 tools/optimize-terminal-ring-c19.py
+          node tools/audit-tracheal-sdf-c19.cjs terminal-optimized/selected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-terminal-optimized
+          path: terminal-optimized/
