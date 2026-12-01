@@ -36,6 +36,440 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  function vertices(list){const data=[];for(const b of list)data.push(...mesh(b));return new Float32Array(data);}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
- return {create,vertices,diagnostics,mesh};
+
+// Stage 2: original experimental elbow ligament geometry. All lengths are mm.
+// The annular ligament is a C-shaped band fixed to the ulna, not the spinning radius.
+function createElbows(bones,vertices,anchor){
+ const bands=[],rings=[],errors=[];
+ const points=id=>{const out=[],first=bones[id][6]*6,last=(bones[id+1]?.[6]??vertices.length/6)*6;for(let i=first;i<last;i+=6)out.push([vertices[i],vertices[i+1],vertices[i+2]]);return out;};
+ const mean=p=>p[0].map((_,k)=>p.reduce((s,x)=>s+x[k],0)/p.length);
+ const slice=(p,z,lo,hi)=>p.filter(q=>q[2]>=z+lo&&q[2]<=z+hi);
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const extreme=(p,f)=>p.reduce((a,b)=>f(b)>f(a)?b:a);
+ for(const side of [{name:'left',s:1,h:77,u:99,r:90},{name:'right',s:-1,h:172,u:193,r:154}]){
+  const local=[],localRings=[];
+  try{
+   if(!/humerus/i.test(bones[side.h][0])||!/ulna/i.test(bones[side.u][0])||!/radius/i.test(bones[side.r][0]))throw Error('Elbow bone mapping');
+   const hp=points(side.h),up=points(side.u),rp=points(side.r);
+   const rz=extreme(rp,p=>p[2])[2],hz=extreme(hp,p=>-p[2])[2];
+   const head=slice(rp,rz,-9,0),shaft=slice(rp,rz,-42,-20),distal=slice(hp,hz,0,35),prox=slice(up,rz,-28,20);
+   if([head,shaft,distal,prox].some(p=>p.length<3))throw Error('Elbow registration slices');
+   const C=mean(head),ax=unit(sub(C,mean(shaft))),U=mean(prox),toward=sub(U,C),e=unit(sub(toward,mul(ax,dot(toward,ax)))),f=unit(cross(ax,e));
+   if(Math.abs(dot(e,ax))>.05)throw Error('Elbow radial frame');
+   const radii=head.map(p=>{const d=sub(p,C);return length(sub(d,mul(ax,dot(d,ax))));}).sort((a,b)=>a-b);
+   const R=clamp(radii[Math.floor(.92*(radii.length-1))]+1.7,7,18),arc=[];
+   for(let i=0;i<=20;i++){const t=(48+264*i/20)*Math.PI/180;arc.push(add(C,add(mul(e,R*Math.cos(t)),mul(f,R*Math.sin(t)))));}
+   const na=nearest(bones,vertices,side.u,arc[0]),nb=nearest(bones,vertices,side.u,arc[20]);
+   arc[0]=na.point;arc[20]=nb.point;
+   const path=arc.map(p=>anchor(side.u,p)),axis=anchor(side.u,add(C,ax)),origin=anchor(side.u,C);
+   const ring={id:'AL',name:'Кольцевая связка лучевой кости',side:side.name,bones:[side.u,side.u],path,axis,origin,width:3.1,depth:1.15,registrationMm:[na.distance,nb.distance],restLength:arc.slice(1).reduce((s,p,i)=>s+length(sub(p,arc[i])),0)};
+   localRings.push(ring);
+   const med=extreme(distal,p=>-side.s*p[0]),lat=extreme(distal,p=>side.s*p[0]);
+   // Coronoid and olecranon attachment seeds are refined to the actual ulnar surface.
+   const medial=mul(e,7),ant=[0,-8,-13],post=[0,10,5],crest=add(mul(e,3),[0,6,-21]);
+   const cor=add(C,add(medial,ant)),ole=add(C,add(medial,post)),sup=add(C,crest);
+   function band(id,name,aId,aSeed,bId,bSeed,width,depth,bow=0,soft=false){
+    const a=nearest(bones,vertices,aId,aSeed),b=soft?{point:bSeed,distance:0}:nearest(bones,vertices,bId,bSeed);
+    const restLength=length(sub(b.point,a.point));if(restLength<2||restLength>100)throw Error('Elbow band length '+id);
+    const A=anchor(aId,a.point),B=anchor(bId,b.point),ref=anchor(aId,add(a.point,[0,0,10]));
+    local.push({id,name,side:side.name,A,B,axis:ref,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance],softTissueEndpoint:soft});
+   }
+   band('UCL-A','Локтевая коллатеральная — передний пучок',side.h,med,side.u,cor,3.8,1.3,1.5);
+   band('UCL-P','Локтевая коллатеральная — задний пучок',side.h,med,side.u,ole,3.0,1.2,2);
+   band('LUCL','Латеральная локтевая коллатеральная',side.h,lat,side.u,sup,3,1.4,2);
+   band('RCL','Лучевая коллатеральная',side.h,lat,side.u,arc[10],3.7,1.25,1,true);
+   bands.push(...local);rings.push(...localRings);
+  }catch(error){errors.push({side:side.name,message:String(error.message||error)});}
+ }
+ return {bands,rings,errors};
+}
+function ringMesh(b){
+ const p=b.path.map(a=>a.now),ax=unit(sub(b.axis.now,b.origin.now)),N=10,rings=[];
+ for(let i=0;i<p.length;i++){
+  const t=unit(sub(p[Math.min(p.length-1,i+1)],p[Math.max(0,i-1)])),v=unit(sub(ax,mul(t,dot(ax,t)))),w=unit(cross(t,v));
+  rings.push(Array.from({length:N},(_,j)=>{const a=2*Math.PI*j/N,x=Math.cos(a),y=Math.sin(a),q=add(p[i],add(mul(v,b.width*x),mul(w,b.depth*y))),n=unit(add(mul(v,x/b.width),mul(w,y/b.depth)));return [...q,...n];}));
+ }
+ const out=[];
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const k=(j+1)%N,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
+ for(const i of [0,p.length-1]){const n=unit(i===0?sub(p[0],p[1]):sub(p[i],p[i-1]));for(let j=0;j<N;j++){const a=[...rings[i][j].slice(0,3),...n],z=[...rings[i][(j+1)%N].slice(0,3),...n];out.push(...p[i],...n,...(i===0?z:a),...(i===0?a:z));}}
+ return out;
+}
+function elbowVertices(group){const data=[];for(const b of group.bands)data.push(...mesh(b));for(const b of group.rings)data.push(...ringMesh(b));return new Float32Array(data);}
+function elbowDiagnostics(group){
+ return [...diagnostics(group.bands),...group.rings.map(b=>{const p=b.path.map(a=>a.now),L=p.slice(1).reduce((s,q,i)=>s+length(sub(q,p[i])),0);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:p[0].slice(),to:p[p.length-1].slice(),restLengthMm:b.restLength,lengthMm:L,strain:L/b.restLength-1,registrationMm:b.registrationMm,path:p.map(q=>q.slice())};})];
+}
+
+
+// Stage 3 — experimental TMJ bands; independent bilateral registration to existing bones.
+// The outer oblique and inner horizontal parts of the lateral ligament are distinct.
+function createJaw(bones,vertices,anchor,centers){
+ const bands=[],errors=[];
+ for(const side of [{name:'left',s:1,t:94,c:centers[1]},{name:'right',s:-1,t:188,c:centers[0]}]){
+  try{
+   if(!/temporal/i.test(bones[side.t][0])||!/mandible/i.test(bones[102][0])||!/sphenoid/i.test(bones[196][0]))throw Error('TMJ bone mapping');
+   const p=(x,y,z)=>add(side.c,[side.s*x,y,z]);
+   const specs=[
+    ['TMJ-OO','Латеральная ВНЧС — наружный косой пучок',side.t,p(10,-10,5),p(7,1,-10),3.7,1.1,1.2],
+    ['TMJ-IH','Латеральная ВНЧС — внутренний горизонтальный пучок',side.t,p(10,-9,4),p(7,0,-1),2.2,.9,.4],
+    ['STML','Шилонижнечелюстная связка',side.t,p(-10,19,-20),p(1,-10,-55),3.1,.85,3],
+    ['SPML','Клиновидно-нижнечелюстная связка',196,p(-14,1,-10),p(-11,-15,-37),3.4,.8,2]
+   ];
+   for(const [id,name,from,seedA,seedB,width,depth,bow] of specs){
+    const a=nearest(bones,vertices,from,seedA),b=nearest(bones,vertices,102,seedB),L=length(sub(b.point,a.point));
+    if(L<2||L>100)throw Error('TMJ length '+id);
+    // Reference axis lies on the source frame, not world coordinates after posing.
+    const A=anchor(from,a.point),B=anchor(102,b.point),axis=anchor(from,add(a.point,[side.s*10,0,0]));
+    bands.push({id,name,side:side.name,A,B,axis,bones:[from,102],restLength:L,width,depth,bow,registrationMm:[a.distance,b.distance]});
+   }
+  }catch(error){errors.push({side:side.name,message:String(error.message||error)});}
+ }
+ return {bands,errors};
+}
+
+
+// Stage 4: simplified hip bands. Seeds in the current skeleton's mm frame.
+// Each endpoint is registered independently; failures are reported, never fatal.
+function createHips(bones,vertices,anchor,centers){
+ const bands=[],errors=[];
+ for(const side of [{name:'left',s:1,p:101,f:74,c:centers[0]},{name:'right',s:-1,p:0,f:169,c:centers[1]}]){
+  if(!/hip bone/i.test(bones[side.p]?.[0]||'')||!/femur/i.test(bones[side.f]?.[0]||'')){errors.push({side:side.name,message:'Hip bone mapping'});continue;}
+  const p=(x,y,z)=>add(side.c,[side.s*x,y,z]);
+  const specs=[
+   ['ILFL-S','Подвздошно-бедренная — верхний пучок',p(-7,-29,35),p(31,-13,-13),6,1.8,4,false],
+   ['ILFL-I','Подвздошно-бедренная — нижний пучок',p(-9,-27,34),p(19,-17,-39),5,1.7,4,false],
+   ['PFL','Лобково-бедренная',p(-23,-24,-10),p(17,-15,-35),4,1.5,4,false],
+   ['ISFL','Седалищно-бедренная',p(-15,24,-10),p(27,21,-14),5,1.6,5,false],
+   ['LT','Связка головки бедренной кости',p(-17,0,-15),p(-18,1,0),3,1.6,1,false],
+   ['TAL','Поперечная связка вертлужной впадины',p(-14,-14,-16),p(-9,14,-16),3.7,1.4,1,true]
+  ];
+  for(const [id,name,aSeed,bSeed,width,depth,bow,fixed] of specs){
+   try{
+    const target=fixed?side.p:side.f,a=nearest(bones,vertices,side.p,aSeed),b=nearest(bones,vertices,target,bSeed);
+    const restLength=length(sub(b.point,a.point));if(restLength<2||restLength>110)throw Error('Hip band length '+id);
+    const A=anchor(side.p,a.point),B=anchor(target,b.point),axis=anchor(side.p,add(a.point,[0,0,10]));
+    bands.push({id,name,side:side.name,A,B,axis,bones:[side.p,target],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+   }catch(error){errors.push({side:side.name,id,message:String(error.message||error)});}
+  }
+ }
+ return {bands,errors};
+}
+
+
+// Stage 5: simplified ankle and hindfoot bands from bone-local bounding landmarks.
+// The medial arch and subtalar bones are rigid relative to each other in the current rig.
+// Coordinates are approximate surface seeds, not segmented clinical attachment footprints.
+function createAnkles(bones,vertices,anchor,footIds){
+ const bands=[],errors=[];
+ for(const side of [{name:'left',s:1,t:95,f:75,ids:footIds[0]},{name:'right',s:-1,t:189,f:170,ids:footIds[1]}]){
+  const lookup=re=>side.ids.find(id=>re.test(bones[id]?.[0]||''));
+  const tal=lookup(/\btalus\b/i),cal=lookup(/\bcalcaneus\b/i),nav=lookup(/navicular/i),cub=lookup(/cuboid/i);
+  if(!/tibia/i.test(bones[side.t]?.[0]||'')||!/fibula/i.test(bones[side.f]?.[0]||'')||[tal,cal,nav,cub].some(x=>x==null)){
+   errors.push({side:side.name,message:'Ankle bone mapping',tal,cal,nav,cub});continue;
+  }
+  // x: medial to lateral; y: anterior to posterior; z: inferior to superior.
+  const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3],u=side.s===1?x:1-x;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+  const t=side.t,f=side.f;
+  const specs=[
+   ['ATFL','Передняя таранно-малоберцовая',f,[.55,.12,.026],tal,[.95,.13,.58],3.7,1.3,1.5],
+   ['CFL','Пяточно-малоберцовая',f,[.75,.28,.009],cal,[.96,.57,.45],2.7,1.3,2],
+   ['PTFL','Задняя таранно-малоберцовая',f,[.28,.82,.035],tal,[.88,.91,.62],3.6,1.4,1.5],
+   ['TNL','Большеберцово-ладьевидная',t,[.08,.12,.035],nav,[.18,.72,.72],4,1.3,2],
+   ['TCL','Большеберцово-пяточная',t,[.06,.48,.012],cal,[.12,.28,.75],4.6,1.4,2],
+   ['STTL','Поверхностная задняя большеберцово-таранная',t,[.08,.75,.023],tal,[.06,.89,.58],3.8,1.3,1.5],
+   ['ATTL','Глубокая передняя большеберцово-таранная',t,[.21,.2,.025],tal,[.06,.24,.68],3.1,1.5,1],
+   ['PTTL','Глубокая задняя большеберцово-таранная',t,[.23,.7,.018],tal,[.08,.79,.64],4,1.6,1],
+   ['AITFL','Передняя нижняя межберцовая',t,[.86,.13,.075],f,[.25,.13,.075],4.6,1.3,1],
+   ['PITFL','Задняя нижняя межберцовая',t,[.87,.85,.063],f,[.25,.86,.06],4.5,1.4,1],
+   ['TTFL','Поперечная межберцовая',t,[.85,.9,.025],f,[.17,.77,.038],3.5,1.5,1],
+   ['SPR','Подошвенная пяточно-ладьевидная',cal,[.12,.16,.63],nav,[.23,.89,.14],5.4,1.9,2],
+   ['SPL','Короткая подошвенная',cal,[.53,.2,.09],cub,[.52,.83,.08],5.2,1.5,1.5],
+   ['BIF-N','Раздвоенная — пяточно-ладьевидная',cal,[.67,.08,.82],nav,[.85,.9,.75],3.4,1.2,1],
+   ['BIF-C','Раздвоенная — пяточно-кубовидная',cal,[.77,.08,.77],cub,[.64,.9,.82],3.2,1.2,1]
+  ];
+  for(const [id,name,aId,aSeed,bId,bSeed,width,depth,bow] of specs){
+   try{
+    const a=nearest(bones,vertices,aId,seed(aId,...aSeed)),b=nearest(bones,vertices,bId,seed(bId,...bSeed));
+    const restLength=length(sub(b.point,a.point));if(restLength<2||restLength>140)throw Error('Ankle band length '+id+' '+restLength.toFixed(2));
+    const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[side.s*10,0,0]));
+    bands.push({id,name,side:side.name,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+   }catch(error){errors.push({side:side.name,id,message:String(error.message||error)});}
+  }
+ }
+ return {bands,errors};
+}
+
+
+// Stage 6: approximate wrist and proper digital collateral bands.
+// Carpal bones remain a rigid group in this rig; fingers use independent bone anchors.
+function createHands(bones,vertices,anchor,handIds,fingerGroups){
+ const bands=[],errors=[];
+ const center=id=>mul(add(bones[id][2],bones[id][3]),.5);
+ const half=(id,axis)=>bones[id][3].reduce((s,x,k)=>s+Math.abs(axis[k])*(x-bones[id][2][k])*.5,0);
+ function emit(side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ref){
+  try{
+   const a=nearest(bones,vertices,aId,aSeed),b=nearest(bones,vertices,bId,bSeed),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100)throw Error('Hand band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,mul(ref,10)));
+   bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({side,id,message:String(error.message||error)});}
+ }
+ for(const side of [{name:'left',s:1,r:90,u:99,ids:handIds[0]},{name:'right',s:-1,r:154,u:193,ids:handIds[1]}]){
+  const lookup=re=>side.ids.find(id=>re.test(bones[id]?.[0]||''));
+  const sc=lookup(/scaphoid/i),lu=lookup(/lunate/i),tr=lookup(/triquetr/i),ca=lookup(/capitate/i);
+  if([sc,lu,tr,ca].some(x=>x==null)){errors.push({side:side.name,message:'Carpal mapping',sc,lu,tr,ca});continue;}
+  const distalBounds=new Map();for(const id of [side.r,side.u]){const minZ=bones[id][2][2],a=[Infinity,Infinity,Infinity],b=[-Infinity,-Infinity,-Infinity];for(let j=bones[id][6]*6;j<(bones[id+1]?.[6]??vertices.length/6)*6;j+=6){if(vertices[j+2]>minZ+18)continue;for(let k=0;k<3;k++){a[k]=Math.min(a[k],vertices[j+k]);b[k]=Math.max(b[k],vertices[j+k]);}}if(a.every(Number.isFinite))distalBounds.set(id,[a,b]);}const seed=(id,x,y,z)=>{const [a,b]=distalBounds.get(id)||[bones[id][2],bones[id][3]],u=side.s===1?x:1-x;const h=distalBounds.has(id)?Math.min(1,z*14):z;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+h*(b[2]-a[2])];};
+  const r=side.r,u=side.u;
+  // y=- anterior/palmar, y=+ dorsal in the existing rest pose.
+  const specs=[
+   ['RSC','Луче-ладьевидно-головчатая',r,[.85,.12,.02],ca,[.65,.08,.68],3.7,1.1,2],
+   ['LRL','Длинная луче-полулунная',r,[.62,.08,.016],lu,[.4,.08,.3],3.2,1.1,1],
+   ['SRL','Короткая луче-полулунная',r,[.22,.13,.009],lu,[.24,.15,.85],2.7,1,1],
+   ['DRC','Тыльная лучезапястная',r,[.75,.93,.018],tr,[.35,.93,.4],3.3,1.1,2],
+   ['DIC','Тыльная межзапястная',tr,[.25,.95,.4],sc,[.78,.95,.35],2.7,.9,1],
+   ['SL-D','Ладьевидно-полулунная — тыльная часть',sc,[.15,.85,.7],lu,[.85,.85,.7],2.1,.85,0],
+   ['SL-V','Ладьевидно-полулунная — ладонная часть',sc,[.15,.15,.45],lu,[.85,.15,.45],1.8,.75,0],
+   ['LT-D','Полулунно-трёхгранная — тыльная часть',lu,[.15,.85,.7],tr,[.85,.85,.7],2,.8,0],
+   ['LT-V','Полулунно-трёхгранная — ладонная часть',lu,[.15,.15,.45],tr,[.85,.15,.45],1.8,.7,0],
+   ['RCL-W','Лучевая коллатеральная запястья',r,[.95,.5,.005],sc,[.96,.5,.55],2.2,.9,1],
+   ['DRUL','Тыльная лучелоктевая',r,[.05,.94,.02],u,[.85,.94,.015],2.5,.9,1],
+   ['VRUL','Ладонная лучелоктевая',r,[.05,.06,.02],u,[.85,.06,.015],2.5,.9,1]
+  ];
+  for(const [id,name,a,b,c,d,w,h,bow] of specs)emit(side.name,id,name,a,c,seed(a,...b),seed(c,...d),w,h,bow,[side.s,0,0]);
+  const groups=fingerGroups.filter(g=>g.side===side.name);
+  if(groups.length!==5||groups.some(g=>g.met<0||g.ids.length<2)){errors.push({side:side.name,message:'Finger mapping'});continue;}
+  for(let digit=0;digit<groups.length;digit++){
+   const g=groups[digit],chain=[g.met,...g.ids];
+   for(let j=0;j<chain.length-1;j++){
+    const a=chain[j],b=chain[j+1],A=center(a),B=center(b),long=unit(sub(B,A));
+    const lateral=unit(cross(long,[0,-1,0]));
+    for(const sign of [-1,1]){
+     const v=mul(lateral,sign),aSeed=add(add(A,mul(long,half(a,long)*.70)),mul(v,half(a,v)*.88)),bSeed=add(add(B,mul(long,-half(b,long)*.78)),mul(v,half(b,v)*.88));
+     const joint=j===0?'MCP':g.ids.length===2?'IP':j===1?'PIP':'DIP';
+     emit(side.name,'D'+(digit+1)+'-'+joint+'-'+(sign===1?'R':'U'),'Коллатеральная связка пальца '+(digit+1)+' '+joint,a,b,aSeed,bSeed,j===0?2:1.35,j===0?.8:.55,.6,v);
+    }
+   }
+  }
+ }
+ return {bands,errors};
+}
+
+
+// Stage 7: shoulder-girdle bands, independent of legacy glenohumeral force model.
+// Experimental bone-surface registration; no copied geometry or force constraints.
+function createShoulders(bones,vertices,anchor){
+ const bands=[],errors=[];
+ function emit(side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ref){
+  try{
+   const a=nearest(bones,vertices,aId,aSeed),b=nearest(bones,vertices,bId,bSeed),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100)throw Error('Shoulder band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,mul(ref,10)));
+   bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({side,id,message:String(error.message||error)});}
+ }
+ for(const side of [{name:'left',s:1,c:60,sc:92},{name:'right',s:-1,c:167,sc:186}]){
+  const rib=bones.findIndex(b=>new RegExp('^'+side.name+' first rib','i').test(b[0]));
+  if(rib<0||!/clavicle/i.test(bones[side.c][0])||!/scapula/i.test(bones[side.sc][0])||!/sternum/i.test(bones[198][0])){errors.push({side:side.name,message:'Shoulder girdle mapping',rib});continue;}
+  const c=side.c,sc=side.sc,s=side.s,p=(x,y,z)=>[x*s,y,z];
+  const specs=[
+   ['AC-S','Акромиально-ключичная — верхняя',c,sc,p(137,-66,1338),p(145,-63,1338),3.7,1.3,1],
+   ['AC-I','Акромиально-ключичная — нижняя',c,sc,p(137,-66,1326),p(145,-63,1326),2.6,.9,.5],
+   ['CC-C','Клювовидно-ключичная — коническая',sc,c,p(112,-88,1307),p(112,-80,1325),3.6,1.5,1.2],
+   ['CC-T','Клювовидно-ключичная — трапециевидная',sc,c,p(125,-99,1308),p(128,-88,1325),4.4,1.6,1.4],
+   ['CA','Клювовидно-акромиальная',sc,sc,p(126,-102,1308),p(151,-67,1333),4.9,1.3,3],
+   ['SC-A','Передняя грудино-ключичная',198,c,p(13,-151,1317),p(24,-151,1321),4.5,1.4,1],
+   ['SC-P','Задняя грудино-ключичная',198,c,p(13,-128,1320),p(24,-128,1321),4,1.3,1],
+   ['COSTO','Рёберно-ключичная',rib,c,p(34,-130,1297),p(33,-130,1311),4.8,1.8,1]
+  ];
+  for(const [id,name,a,b,A,B,w,h,bow] of specs)emit(side.name,id,name,a,b,A,B,w,h,bow,[0,0,1]);
+ }
+ emit('midline','IC','Межключичная',60,167,[15,-139,1330],[-15,-139,1330],4,1.4,2,[0,0,1]);
+ return {bands,errors};
+}
+
+
+// Stage 8: segmental proxies of the long spinal ligaments, not continuous anatomical sheets.
+// Ordered C2..L5,S1. C0-C2 and ligamentum nuchae require separate geometry.
+function createSpine(bones,vertices,anchor,chain){
+ const bands=[],errors=[],bounds=new Map();
+ if(chain.length!==24||!/axis/i.test(bones[chain[0]]?.[0]||'')||!/sacrum/i.test(bones[chain[23]]?.[0]||''))return {bands,errors:[{message:'Spinal level mapping'}]};
+ for(const id of chain){
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],pts=[];
+  const first=bones[id][6]*6,last=(bones[id+1]?.[6]??vertices.length/6)*6;
+  for(let i=first;i<last;i+=6){
+   const p=[vertices[i],vertices[i+1],vertices[i+2]];
+   // S1 only, not the inferior sacrum or sacral alae as a whole.
+   if(id===chain[23]&&p[2]<bones[id][3][2]-28)continue;
+   pts.push(p);for(let k=0;k<3;k++){min[k]=Math.min(min[k],p[k]);max[k]=Math.max(max[k],p[k]);}
+  }
+  bounds.set(id,{min,max,pts});
+ }
+ // Select actual vertex within a local region; separate anterior body, arch and posterior processes.
+ function landmark(id,kind,side,lower){
+  let {min:a,max:b,pts}=bounds.get(id);if(id===chain[23]&&side===0){const cx=(a[0]+b[0])/2,central=pts.filter(p=>Math.abs(p[0]-cx)<=12);if(central.length>=8){pts=central;a=[0,1,2].map(k=>Math.min(...central.map(p=>p[k])));b=[0,1,2].map(k=>Math.max(...central.map(p=>p[k])));}}const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],cx=(a[0]+b[0])/2;
+  const x=kind==='LF'?cx+side*dx*.19:kind==='ITL'?cx+side*dx*.44:cx;
+  const y=a[1]+dy*({ALL:.04,PLL:.35,LF:.69,ISL:.85,SSL:.97,ITL:.54}[kind]);
+  const z=a[2]+dz*(lower?.17:.83);
+  let p=null,best=Infinity;
+  for(const q of pts){
+   const d=((q[0]-x)/Math.max(3,dx*.23))**2+((q[1]-y)/Math.max(3,dy*.20))**2+((q[2]-z)/Math.max(3,dz*.26))**2;
+   if(d<best){best=d;p=q;}
+  }
+  if(!p||!p.every(Number.isFinite))throw Error('Missing spinal landmark '+id);
+  return {point:p,distance:length(sub(p,[x,y,z]))};
+ }
+ function emit(i,kind,name,side,width,depth,bow){
+  const aId=chain[i],bId=chain[i+1],id='SP'+(i+2)+'-'+kind+(side===0?'':side>0?'-L':'-R'),region=i<6?'cervical':i<18?'thoracic':'lumbar';
+  try{
+   const a=landmark(aId,kind,side,true),b=landmark(bId,kind,side,false),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100||a.distance>25||b.distance>25)throw Error('Spinal registration '+id+' '+restLength.toFixed(2)+' mm; residual '+a.distance.toFixed(1)+'/'+b.distance.toFixed(1));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
+   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({id,region,message:String(error.message||error)});}
+ }
+ for(let i=0;i<chain.length-1;i++){
+  const scale=i<6?.65:i<18?.85:1;
+  emit(i,'ALL','Передняя продольная связка',0,8*scale,1.3,1);
+  emit(i,'PLL','Задняя продольная связка',0,4.2*scale,1.05,.5);
+  emit(i,'ISL','Межостистая связка',0,2.4*scale,1.8*scale,.5);
+  for(const s of [-1,1])emit(i,'LF','Жёлтая связка',s,4*scale,1.45*scale,.5);
+  if(i>=5&&i<22)emit(i,'SSL','Надостистая связка',0,2.2*scale,1.05,.6);
+  if(i>=6&&i<22)for(const s of [-1,1])emit(i,'ITL','Межпоперечная связка',s,1.9*scale,.85,.7);
+ }
+ return {bands,errors};
+}
+
+
+// Stage 9: experimental craniovertebral and pelvic bands.
+// Local anatomical seed regions, not medical-grade attachment footprints.
+function createAxialEnds(bones,vertices,anchor){
+ const bands=[],errors=[],occ=bones.findIndex(b=>/^occipital bone$/i.test(b[0])),atlas=23,axisId=24,sac=195,coc=199,L5=15;
+ if(occ<0||!/atlas/i.test(bones[atlas]?.[0]||'')||!/axis/i.test(bones[axisId]?.[0]||'')||!/coccyx/i.test(bones[coc]?.[0]||''))return {bands,errors:[{message:'Axial mapping',occ,atlas,axisId,sac,coc}]};
+ const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3];return [a[0]+x*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+ // Restrict attachment selection on large bones to the region adjacent to the other bone.
+ const nearestLocal=(id,p,restrict)=>{
+  let best=Infinity,point=null;
+  for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){
+   const q=[vertices[i],vertices[i+1],vertices[i+2]];
+   if(restrict&&!restrict(q))continue;
+   const d=dot(sub(q,p),sub(q,p));if(d<best){best=d;point=q;}
+  }
+  if(!point||Math.sqrt(best)>25)throw Error('Axial landmark '+id+' residual '+Math.sqrt(best).toFixed(2));
+  return {point,distance:Math.sqrt(best)};
+ };
+ function emit(region,side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ar=null,br=null){
+  try{
+   const a=nearestLocal(aId,aSeed,ar),b=nearestLocal(bId,bSeed,br),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>180)throw Error('Axial band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
+   bands.push({id,name,region,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({region,side,id,message:String(error.message||error)});}
+ }
+ const c=(id)=>seed(id,.5,.5,.5),aC=c(atlas),xC=c(axisId);
+ const nearOcc=(x,y,z)=>[aC[0]+x,aC[1]+y,aC[2]+z];
+ const lowOcc=q=>q[2]<aC[2]+35;
+ const mid='midline',neck='upper-cervical',pelvis='pelvis';
+ emit(neck,mid,'AAOM','Передняя атлантозатылочная мембрана',occ,atlas,nearOcc(0,-14,19),seed(atlas,.5,.04,.86),5,1.1,1,lowOcc);
+ emit(neck,mid,'PAOM','Задняя атлантозатылочная мембрана',occ,atlas,nearOcc(0,20,19),seed(atlas,.5,.96,.85),5,1.1,1,lowOcc);
+ emit(neck,mid,'AAAM','Передняя атлантоосевая мембрана',atlas,axisId,seed(atlas,.5,.04,.15),seed(axisId,.5,.10,.55),4,1.05,1);
+ emit(neck,mid,'PAAM','Задняя атлантоосевая мембрана',atlas,axisId,seed(atlas,.5,.96,.15),seed(axisId,.5,.85,.58),4,1.05,1);
+ emit(neck,mid,'APICAL','Связка верхушки зуба',axisId,occ,seed(axisId,.5,.25,.98),nearOcc(0,-10,17),1.2,.65,.3,null,lowOcc);
+ emit(neck,mid,'TECT','Покровная мембрана',axisId,occ,seed(axisId,.5,.45,.56),nearOcc(0,-5,24),5.2,1.15,1,null,lowOcc);
+ emit(neck,mid,'TAL-C1','Поперечная связка атланта',atlas,atlas,seed(atlas,.29,.45,.5),seed(atlas,.71,.45,.5),3.7,1.2,2);
+ for(const s of [-1,1]){
+  const side=s>0?'left':'right';
+  emit(neck,side,'ALAR','Крыловидная связка',axisId,occ,seed(axisId,.5+s*.12,.3,.85),nearOcc(s*15,0,20),2.1,1.0,1,null,lowOcc);
+ }
+ // Nuchal ligament rendered as a simplified occiput-to-C7 band; intermediate insertions deferred.
+ const c7=c(19);emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,4,q=>q[2]<aC[2]+55);
+ for(const s of [-1,1]){
+  const side=s>0?'left':'right',hip=s>0?101:0,mirror=x=>s>0?x:1-x,P=(id,x,y,z)=>seed(id,mirror(x),y,z);
+  const a=P(sac,.81,.24,.78),p=P(sac,.79,.83,.76);const adjacent=(seed,s)=>add(nearestLocal(sac,seed,null).point,[s*8,0,0]);const inter=P(sac,.92,.55,.88);
+  const specs=[
+   ['SI-A','Передняя крестцово-подвздошная',sac,hip,a,adjacent(a,s),5,1.5,1],
+   ['SI-P','Задняя крестцово-подвздошная',sac,hip,p,P(hip,.13,.89,.83),5.5,1.7,1],
+   ['SI-I','Межкостная крестцово-подвздошная',sac,hip,inter,adjacent(inter,s),5,2,1],
+   ['ST','Крестцово-бугорная',sac,hip,P(sac,.74,.85,.32),P(hip,.37,.73,.08),5.8,1.8,4],
+   ['SS','Крестцово-остистая',sac,hip,P(sac,.74,.63,.24),P(hip,.25,.82,.32),4.3,1.4,2],
+   ['IL-A','Подвздошно-поясничная — передний пучок',L5,hip,P(L5,.95,.45,.5),P(hip,.34,.64,.96),5,1.5,2],
+   ['IL-P','Подвздошно-поясничная — задний пучок',L5,hip,P(L5,.92,.75,.5),P(hip,.24,.81,.94),4.5,1.4,2],
+   ['SC-L','Латеральная крестцово-копчиковая',sac,coc,P(sac,.60,.6,.07),P(coc,.86,.5,.86),2,1,1]
+  ];
+  for(const [id,name,aId,bId,A,B,w,d,bow] of specs)emit(pelvis,side,id,name,aId,bId,A,B,w,d,bow);
+ }
+ emit(pelvis,mid,'SC-V','Передняя крестцово-копчиковая',sac,coc,add(seed(coc,.5,.12,.87),[0,0,6]),seed(coc,.5,.12,.87),3,1,1);
+ emit(pelvis,mid,'SC-D','Задняя крестцово-копчиковая',sac,coc,seed(sac,.5,.82,.04),seed(coc,.5,.88,.87),3,1,1);
+ emit(pelvis,mid,'PUB-S','Верхняя лобковая',101,0,seed(101,.04,.22,.35),seed(0,.96,.22,.35),3.5,1.2,1);
+ emit(pelvis,mid,'PUB-I','Нижняя лобковая',101,0,seed(101,.04,.22,.19),seed(0,.96,.22,.19),3.5,1.2,1);
+ return {bands,errors};
+}
+
+
+// Stage 10: thoracic bands registered in local rib/vertebral surface regions.
+// No direct bone-to-sternum shortcut: sternocostal bands use blended costal cartilage anchors.
+function createThorax(bones,vertices,anchor,thoracic,cartilageData){
+ const bands=[],errors=[],cache=new Map();
+ function pts(id){if(!cache.has(id)){const a=[];for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6)a.push([vertices[i],vertices[i+1],vertices[i+2]]);cache.set(id,a);}return cache.get(id);}
+ function nearestPoint(id,p,filter=()=>true){
+  let best=Infinity,point=null;for(const q of pts(id)){if(!filter(q))continue;const d=dot(sub(q,p),sub(q,p));if(d<best){best=d;point=q;}}
+  if(!point||Math.sqrt(best)>25)throw Error('Thorax landmark '+id+' residual '+Math.sqrt(best).toFixed(2));return {point,distance:Math.sqrt(best)};
+ }
+ const c=id=>mul(add(bones[id][2],bones[id][3]),.5);
+ const ord=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth'];
+ function addBand(id,name,side,aId,bId,a,b,width,depth,bow,customB=null){
+  const restLength=length(sub(b.point,a.point));if(restLength<.5||restLength>100)throw Error('Thorax length '+id+' '+restLength.toFixed(2));
+  const A=anchor(aId,a.point),B=customB||anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,0,10]));
+  bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+ }
+ for(const side of ['left','right']){
+  const sign=side==='left'?1:-1;
+  for(let n=0;n<12;n++){
+   const rib=bones.findIndex(b=>new RegExp('^'+side+' '+ord[n]+' rib','i').test(b[0])),v=thoracic[n];
+   if(rib<0||v==null){errors.push({side,n:n+1,message:'Rib/vertebra mapping'});continue;}
+   const C=c(v),rb=c(rib);
+   // Rib head and neck seeds stay in the posterior half of the rib.
+   const headSeed=[C[0]+sign*15,C[1]-10,C[2]+3];
+   // Floating rib 12 has an oblique shaft: its head lies outside the posterior-half Y filter.
+   // Keep the search on the medial, superior head region, not the free rib tip.
+   const medial=sign>0?bones[rib][2][0]:-bones[rib][3][0],top=bones[rib][3][2];
+   const headFilter=n===11?p=>sign*p[0]<=medial+12&&p[2]>=top-15:p=>p[1]>=rb[1];
+   const r=(dx,dy,dz)=>add(headSeed,[sign*dx,dy,dz]);
+   const specs=[['RAD','Лучистая связка головки ребра',v,r(0,-5,2),[-sign*5,-3,-5],3.2,1.05,1]];
+   if(n>=1&&n<=8)specs.push(['RAD-S','Лучистая связка — верхний пучок',thoracic[n-1],r(0,-5,4),[-sign*4,-3,4],2.7,.9,1]);
+   if(n<10){
+    specs.push(['CT','Рёберно-поперечная',v,r(15,9,0),[-sign*8,5,0],3.2,1.2,1]);
+    specs.push(['CTL','Латеральная рёберно-поперечная',v,r(25,14,0),[-sign*8,5,3],2.8,1,1]);
+    if(n>0)specs.push(['CTS','Верхняя рёберно-поперечная',thoracic[n-1],r(16,7,5),[-sign*6,5,10],3.1,1,1.2]);
+   }
+   if(n===11)specs.push(['LC','Пояснично-рёберная',4,r(18,6,-3),[-sign*7,3,-15],3,1,1]);
+   for(const [code,name,target,rSeed,offset,w,d,bow] of specs){
+    const id='R'+(n+1)+'-'+code;
+    try{const a=nearestPoint(rib,rSeed,n===11&&code==='LC'?p=>p[1]>=rb[1]:headFilter),b=nearestPoint(target,add(a.point,offset));addBand(id,name,side,rib,target,a,b,w,d,bow);}catch(error){errors.push({side,id,message:String(error.message||error)});}
+   }
+   // Ribs 2–7 have synovial sternocostal joints; first is synchondrosis.
+   if(n>=1&&n<=6){
+    const m=cartilageData.find(x=>x.bone===rib);
+    for(const dir of [-1,1]){
+     const id='R'+(n+1)+'-SC-'+(dir<0?'A':'P');
+     try{
+      if(!m)throw Error('Missing costal cartilage');
+      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.v.slice(i,i+3),w:m.v[i+3]});
+      if(!cp.length)throw Error('No medial cartilage vertices');
+      const mid=cp.reduce((a,q)=>add(a,q.p),[0,0,0]).map(x=>x/cp.length);
+      const target=add(mid,[sign*5,dir*5,0]);
+      const q=cp.reduce((best,p)=>!best||length(sub(p.p,target))<length(sub(best.p,target))?p:best,null);
+      const a=nearestPoint(198,add(q.p,[-sign*5,dir*2,0]));
+      const ribA=anchor(rib,q.p),sternA=anchor(198,q.p),w=q.w;
+      const B={rest:q.p.slice(),get now(){return add(mul(ribA.now,1-w),mul(sternA.now,w));}};
+      addBand(id,dir<0?'Передняя лучистая грудино-рёберная':'Задняя лучистая грудино-рёберная',side,198,rib,a,{point:q.p,distance:length(sub(q.p,target))},3.5,1.05,1,B);
+      bands[bands.length-1].cartilageWeight=w;
+     }catch(error){errors.push({side,id,message:String(error.message||error)});}
+    }
+   }
+  }
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
