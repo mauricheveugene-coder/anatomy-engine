@@ -217,7 +217,7 @@ function createHands(bones,vertices,anchor,handIds,fingerGroups){
   const lookup=re=>side.ids.find(id=>re.test(bones[id]?.[0]||''));
   const sc=lookup(/scaphoid/i),lu=lookup(/lunate/i),tr=lookup(/triquetr/i),ca=lookup(/capitate/i);
   if([sc,lu,tr,ca].some(x=>x==null)){errors.push({side:side.name,message:'Carpal mapping',sc,lu,tr,ca});continue;}
-  const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3],u=side.s===1?x:1-x;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+  const distalBounds=new Map();for(const id of [side.r,side.u]){const minZ=bones[id][2][2],a=[Infinity,Infinity,Infinity],b=[-Infinity,-Infinity,-Infinity];for(let j=bones[id][6]*6;j<(bones[id+1]?.[6]??vertices.length/6)*6;j+=6){if(vertices[j+2]>minZ+18)continue;for(let k=0;k<3;k++){a[k]=Math.min(a[k],vertices[j+k]);b[k]=Math.max(b[k],vertices[j+k]);}}if(a.every(Number.isFinite))distalBounds.set(id,[a,b]);}const seed=(id,x,y,z)=>{const [a,b]=distalBounds.get(id)||[bones[id][2],bones[id][3]],u=side.s===1?x:1-x;const h=distalBounds.has(id)?Math.min(1,z*14):z;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+h*(b[2]-a[2])];};
   const r=side.r,u=side.u;
   // y=- anterior/palmar, y=+ dorsal in the existing rest pose.
   const specs=[
