@@ -293,14 +293,14 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length);
  const fieldIds=new Set(fields.map(f=>f.id)),complete=fieldIds.size===bones.length;
  const sample=p=>{
-  let best=Infinity,seen=false;
+  let best=Infinity,seen=false,boneId=null;
   for(const f of fields){
    if(!sdfContainsWorld(f,...p))continue;
    const q=p.map((x,k)=>x-f.contactOrigin[k]);
    const d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
-   if(Number.isFinite(d)){seen=true;best=Math.min(best,d);}
+   if(Number.isFinite(d)){seen=true;if(d<best){best=d;boneId=f.id;}}
   }
-  return seen?best:complete?100:null;
+  return seen?{distanceMm:best,boneId}:complete?100:null;
  };
  const reports=[];
  for(const [key,,g] of ligamentGroups){
