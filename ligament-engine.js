@@ -52,6 +52,34 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return {bands,errors,clinicalValidated:false};
  }
+ // Rest-space screening of candidate femoral footprints. A normal filter
+ // is only a proxy for the notch surface; cartilage margins and ridge are
+ // not identified here. Do not automatically replace existing anchors.
+ function pclFemoralSurfaceReview(bones,vertices,bands,kneeCenters){
+  const reports=[];
+  for(const b of bands){
+   if(!b.candidateOnly||!['PCL-AL','PCL-PM'].includes(b.id))continue;
+   const side=b.side==='left'?1:-1,id=b.bones[0],pivot=kneeCenters[b.side],seed=add(specs.find(s=>s.id==='PCL').from,b.fromOffset);seed[0]*=side;
+   if(!pivot||!pivot.every(Number.isFinite))throw Error('Missing knee center');
+   const start=bones[id][6]*6,end=(bones[id+1]?.[6]??vertices.length/6)*6;
+   const qualifies=(p,n)=>side*(p[0]-pivot[0])<=0&&(b.id==='PCL-AL'?(side*n[0]>.15||n[2]<-.35):side*n[0]>.35);
+   let candidate=null,oldNormal=null,oldBest=Infinity,screened=0;
+   for(let i=start;i<end;i+=6){
+    const p=Array.from(vertices.slice(i,i+3)),normal=Array.from(vertices.slice(i+3,i+6));
+    if(!normal.every(Number.isFinite)||length(normal)<.5)continue;
+    const n=unit(normal),dOld=length(sub(p,b.A.rest)),d=length(sub(p,seed));
+    if(dOld<oldBest){oldBest=dOld;oldNormal=n;}
+    if(d>25||!qualifies(p,n))continue;
+    screened++;
+    if(!candidate||d<candidate.seedDistanceMm)candidate={pointMm:p,normal:n,seedDistanceMm:d,shiftMm:dOld};
+   }
+   reports.push({id:b.id,side:b.side,boneId:id,originalPointMm:b.A.rest.slice(),originalNormal:oldNormal,originalPasses:oldNormal?qualifies(b.A.rest,oldNormal):null,screenedVertices:screened,candidate,status:candidate?'surface-candidate':'unresolved',notchProxyOnly:true,landmarksIdentified:false,clinicalValidated:false});
+  }
+  return {reports,referenceCenterSeparationMm:12.1,source:'https://pmc.ncbi.nlm.nih.gov/articles/PMC9749125/',pairs:['left','right'].map(side=>{
+   const a=reports.find(r=>r.side===side&&r.id==='PCL-AL'),b=reports.find(r=>r.side===side&&r.id==='PCL-PM');
+   return {side,originalSeparationMm:a&&b?length(sub(a.originalPointMm,b.originalPointMm)):null,candidateSeparationMm:a?.candidate&&b?.candidate?length(sub(a.candidate.pointMm,b.candidate.pointMm)):null};
+  }),previewOnly:true,clinicalValidated:false};
+ }
  function state(b){const a=b.A.now,z=b.B.now,d=sub(z,a),L=length(d),u=unit(d),ref=unit(sub(b.axis.now,a)),trans=sub(ref,mul(u,dot(ref,u))),v=length(trans)>1e-6?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0]));return {a,z,d,L,u,v,strain:L/b.restLength-1};}
  // Experimental local ring translation: rigid attachments, bounded displacement,
  // no modification of anchor coordinates and no clinical constraint claims.
@@ -1151,6 +1179,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
