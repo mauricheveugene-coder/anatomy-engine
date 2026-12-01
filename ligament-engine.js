@@ -929,33 +929,43 @@ function tissueClearance(b,data,index,boneDistance,clearanceMm=1){
  const before=score(original),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
  const baselineQuality=quality(auditTopology(data));
  let best=data,bestScore=before,bestRings=original;
- const result=status=>({data:best,before,after:bestScore,status,maxExtraDisplacementMm:2,clinicalValidated:false});
+ const focused=b.id==='UCL-P',attempts={evaluated:0,rejectedTissue:0,rejectedBone:0,rejectedTopology:0,accepted:0};
+ const result=status=>({data:best,before,after:bestScore,status,maxExtraDisplacementMm:2,focusedSearch:focused,attempts,clinicalValidated:false});
  if(!index.indexed||bones.some(d=>!Number.isFinite(d)))return result('unavailable');
  if(!before.count)return result('already-clear');
- for(let pass=0;pass<2&&bestScore.count;pass++){
-  let worst=0,ring=0;
-  for(let i=1;i<N-1;i++)for(const p of bestRings[i]){const v=penalty(p.slice(0,3));if(v>worst){worst=v;ring=i;}}
+ for(let pass=0;pass<(focused?3:2)&&bestScore.count;pass++){
+  let worst=0,ring=0,contact=null;
+  for(let i=1;i<N-1;i++)for(const p of bestRings[i]){const v=penalty(p.slice(0,3));if(v>worst){worst=v;ring=i;contact=p.slice(0,3);}}
   if(!ring)break;
   const start=bestRings,transverse=unit(cross(s.u,s.v));
-  for(const direction of [s.v,mul(s.v,-1),transverse,mul(transverse,-1)])for(const amount of [.5,1,2]){
+  const dirs=[s.v,mul(s.v,-1),transverse,mul(transverse,-1)];
+  if(focused){
+   // Prefer measured local clearance improvement, including oblique directions.
+   const gradient=[0,1,2].map(k=>{const a=contact.slice(),z=contact.slice();a[k]+=.15;z[k]-=.15;return penalty(z)-penalty(a);});
+   if(gradient.every(Number.isFinite)&&length(gradient)>1e-8)dirs.unshift(unit(gradient));
+   for(const x of [-1,1])for(const y of [-1,1])dirs.push(unit(add(mul(s.v,x),mul(transverse,y))));
+   dirs.push(s.u,mul(s.u,-1));
+  }
+  for(const direction of dirs)for(const amount of (focused?[.125,.25,.5,1,2]:[.5,1,2]))for(const spread of (focused?[1.25,2.5,4]:[2.5])){
+   attempts.evaluated++;
    const candidate=original.map((r,i)=>{
     if(i===0||i===N)return r.map(p=>p.slice());
     const previous=sub(start[i][0].slice(0,3),r[0].slice(0,3));
-    const weight=Math.exp(-Math.pow((i-ring)/2.5,2))*Math.min(1,i/2,(N-i)/2);
+    const weight=Math.exp(-Math.pow((i-ring)/spread,2))*Math.min(1,i/2,(N-i)/2);
     let offset=add(previous,mul(direction,amount*weight)),d=length(offset);
     if(d>2)offset=mul(offset,2/d);
     return r.map(p=>[...add(p.slice(0,3),offset),...p.slice(3)]);
    });
    const q=score(candidate);
-   if(q.count>bestScore.count||q.worst>bestScore.worst+1e-8||q.sum>=bestScore.sum-1e-8)continue;
-   if(points(candidate).some((p,i)=>{const d=boneDistance(p);return !Number.isFinite(d)||d>bones[i]+1e-6;}))continue;
+   if(q.count>bestScore.count||q.worst>bestScore.worst+1e-8||q.sum>=bestScore.sum-1e-8){attempts.rejectedTissue++;continue;}
+   if(points(candidate).some((p,i)=>{const d=boneDistance(p);return !Number.isFinite(d)||d>bones[i]+1e-6;})){attempts.rejectedBone++;continue;}
    for(let i=1;i<N;i++)for(let j=0;j<M;j++){
     const p=candidate[i][j],a=sub(candidate[i+1][j].slice(0,3),candidate[i-1][j].slice(0,3)),c=sub(candidate[i][(j+1)%M].slice(0,3),candidate[i][(j+M-1)%M].slice(0,3)),n=cross(a,c);
     if(length(n)>1e-8){const v=unit(n);p.splice(3,3,...(dot(v,p.slice(3))<0?mul(v,-1):v));}
    }
    const packed=packBandRings(candidate,s,N,M);
-   if(!quality(auditTopology(packed)).every((v,i)=>v<=baselineQuality[i]))continue;
-   best=packed;bestScore=q;bestRings=candidate;
+   if(!quality(auditTopology(packed)).every((v,i)=>v<=baselineQuality[i])){attempts.rejectedTopology++;continue;}
+   best=packed;bestScore=q;bestRings=candidate;attempts.accepted++;
   }
   if(bestRings===start)break;
  }
