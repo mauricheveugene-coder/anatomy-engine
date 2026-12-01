@@ -311,3 +311,17 @@ assert(A.auditTopology(medialMesh).closed);
 const baseMesh=A.mesh(medialProbe);
 for(let i=0;i<medialMesh.length;i+=6)assert(Math.hypot(...medialMesh.slice(i,i+3).map((v,k)=>v-baseMesh[i+k]))<=6+1e-8);
 console.log('PASS bounded medial collateral refinement with fixed attachments and stalled local push');
+
+// Stage 19: locate the deepest contact and preserve legacy numeric samplers.
+const tagged=A.auditBand(probe,p=>({distanceMm:p[0]<0?-2:-1,boneId:p[0]<0?7:9}));
+assert.equal(tagged.penetrating,tagged.sampled);
+assert.equal(tagged.deepestSample.depthMm,2);
+assert.equal(tagged.deepestSample.boneId,7);
+assert.equal(tagged.contactBones.reduce((n,r)=>n+r.samples,0),tagged.penetrating);
+assert.equal(tagged.contactRings.length,10);
+assert(tagged.deepestSample.ringIndex>=1&&tagged.deepestSample.ringIndex<=10);
+const untagged=A.auditBand(probe,()=>-.75);
+assert.equal(untagged.deepestSample.boneId,null);
+assert.equal(untagged.contactBones.length,0);
+assert.equal(A.auditBand(probe,()=>null).deepestSample,null);
+console.log('PASS detailed ligament contact localization and numeric sampler compatibility');
