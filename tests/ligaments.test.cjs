@@ -178,3 +178,18 @@ for(const id of [5,7,51,145,198]){
  for(const a of byBone.get(id)||[])a.now=a.rest.slice();
 }
 console.log('PASS 124 thoracic bands including blended costal cartilage attachments');
+
+// Stage 11: discrete audit sampling, unknown fields and attachment exclusions.
+const sampleBand=l[0];
+assert.deepEqual(A.vertices([]),new Float32Array(0));
+assert.deepEqual(A.vertices([sampleBand]),Float32Array.from(A.mesh(sampleBand)));
+const clear=A.auditBand(sampleBand,()=>2);
+assert.equal(clear.sampled,100);assert.equal(clear.unknown,0);assert.equal(clear.penetrating,0);
+const missing=A.auditBand(sampleBand,()=>null);
+assert.equal(missing.sampled,0);assert.equal(missing.unknown,100);
+const contact=A.auditBand(sampleBand,()=>-2);
+assert.equal(contact.penetrating,100);assert.equal(contact.maxDepthMm,2);
+assert.equal(A.auditBand(sampleBand,()=>-.25).penetrating,0);
+assert.equal(A.auditBand(elbows.rings[0],()=>1,true).sampled,180);
+assert.throws(()=>A.auditBand(sampleBand,()=>0,false,-1));
+console.log('PASS packed geometry parity and discrete ligament penetration audit');
