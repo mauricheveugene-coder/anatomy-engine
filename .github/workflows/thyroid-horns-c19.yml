@@ -1,0 +1,27 @@
+name: C19 thyroid upper horn local trial
+on:
+  push:
+    branches: [cartilage-c19-airways]
+    paths: ['tools/trial-thyroid-horns-c19.cjs','.github/workflows/thyroid-horns-c19.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-thyroid
+          run-id: 46553683170
+          github-token: ${{ github.token }}
+          path: thyroid
+      - run: node tools/trial-thyroid-horns-c19.cjs thyroid/sdf-input
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-thyroid-local
+          path: thyroid-local-report/
