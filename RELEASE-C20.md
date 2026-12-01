@@ -1,0 +1,9 @@
+# Anatomy Engine 2.3.16 — C20 stage 1
+
+Import the previously verified C20.10 runtime optimization snapshot (7f252cc90e7256d921d73058abc21e685524989b) onto current main fd5944579347cc8393a1ccdf080ad825745e81f4, without C21/C22 experimental joint changes. Preserve all Sculpt airway, ear and bronchial assets. Cache the new LOD asset for offline use. All six relevant checks passed on the source snapshot; integration branch needs its own checks before merge. No anatomy, joint limits or asset license changes. CPU occlusion remains opt-in. Actual iPhone FPS gains are not established. Rollback reference: fd5944579347cc8393a1ccdf080ad825745e81f4.
+
+## 2.3.17 — concurrent auricular integration
+Main 48adcea9b41f7730e074f1ad80c4d496bb55abc4 added two ear cartilage meshes. Preserve its indexed ear renderer and cartilage selector, account for both meshes in the C20 render counters (full-detail ear draws are retained), and update inventory tests to 603, including independent auricular loading and indexed counts. Preserve latest service worker routes and add the C20 LOD asset. Keep the 546 articular contact inventory unchanged. Browser assertion now expects the actual release header. No C21/C22 experimental mechanics enabled. All integration checks must pass before publishing.
+
+## 2.3.18 — concurrent organ-layer integration
+Preserve main 71a679d5da369d7c1f01c552cc82e517d4c002c7 organ engine, its UI, packs, attribution and cache routes. Restore its initialization, draw, and pose invalidation hooks in optimized engine. Browser smoke explicitly validates 15 organ meshes, 80,446 vertices, 160,840 triangles and visibility toggle; isolated C20 comparisons exclude independent organ draws. Ear meshes remain in 603 cartilage inventory. No C21/C22 experimental joint formulas enabled. Integration tests required on this exact combined build.
