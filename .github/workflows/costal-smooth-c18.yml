@@ -1,0 +1,23 @@
+name: C18.19 fixed-axis smooth rib trajectory
+on:
+  push:
+    branches: [cartilage-c18-larynx-prototype]
+    paths: ['tests/costal-smooth-c18.cjs','.github/workflows/costal-smooth-c18.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/costal-smooth-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: costal-smooth-c18
+          path: costal-smooth-report/
