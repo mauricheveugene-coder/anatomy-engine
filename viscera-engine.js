@@ -50,21 +50,68 @@ function deformVessel(p,fs,out){
  return {minStretch,maxStretch,limited};
 }
 
+
+// V10: bounded translation of whole exterior cross sections, not individual vertices.
+// Use only the already-resident skeletal fields. No internal vessel geometry.
+function correctVesselContact(p,out,idx,contact,stats){
+ const n=p.exteriorSides,count=(p.nv-2)/n;
+ if(!Number.isInteger(count)||count<2)return;
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],out[i+k]);hi[k]=Math.max(hi[k],out[i+k]);}
+ const near=contact.fields.filter(f=>f.worldBounds?.every(([a,b],k)=>b>=lo[k]-8&&a<=hi[k]+8));
+ if(!near.length)return;stats.testedVessels++;
+ const margin=.35,maxShift=8,passes=4;
+ let changed=false;
+ for(let j=0;j<count;j++){
+  const ids=Array.from({length:n},(_,k)=>(p.base+j*n+k)*6);
+  if(j===0||j===count-1)ids.push((p.base+count*n+(j===0?0:1))*6);
+  const pts=ids.map(i=>[out[i],out[i+1],out[i+2]]);
+  // Test surface vertices and edge midpoints; no interior is rendered.
+  const tests=pts.slice();for(let k=0;k<n;k++)tests.push(pts[k].map((x,i)=>(x+pts[(k+1)%n][i])*.5));
+  const worst=shift=>{let depth=0,field=null,point=null;
+   for(const a of tests){const q=a.map((x,k)=>x+shift[k]);for(const f of near){
+    if(!f.worldBounds.every(([a,b],k)=>q[k]>=a&&q[k]<=b))continue;
+    const d=contact.sample(f,q);if(Number.isFinite(d)&&margin-d>depth){depth=margin-d;field=f;point=q;}
+   }}return {depth,field,point};};
+  let shift=[0,0,0],hit=worst(shift);if(hit.depth<=.0001)continue;
+  stats.contactRings++;stats.maxBefore=Math.max(stats.maxBefore,hit.depth);
+  for(let pass=0;pass<passes&&hit.depth>.0001;pass++){
+   const v=contact.push(hit.field,hit.point);if(!v||!v.every(Number.isFinite)||Math.hypot(...v)<1e-8)break;
+   let accepted=false;
+   for(const factor of [1,.5,.25]){let next=shift.map((x,k)=>x+v[k]*factor);const len=Math.hypot(...next);if(len>maxShift)next=next.map(x=>x*maxShift/len);
+    const candidate=worst(next);if(candidate.depth+1e-5<hit.depth){shift=next;hit=candidate;accepted=true;break;}
+   }if(!accepted)break;
+  }
+  stats.maxAfter=Math.max(stats.maxAfter,hit.depth);if(hit.depth>.0001)stats.residualRings++;
+  const len=Math.hypot(...shift);if(len>1e-5){changed=true;stats.correctedRings++;stats.maxShift=Math.max(stats.maxShift,len);for(const i of ids)for(let k=0;k<3;k++)out[i+k]+=shift[k];}
+ }
+ // Recompute normals only for corrected vessel parts; index topology unchanged.
+ if(changed){
+  const normals=new Float32Array(p.nv*3);
+  for(let j=p.offset;j<p.offset+p.count;j+=3){const a=idx[j],b=idx[j+1],c=idx[j+2],A=a*6,B=b*6,C=c*6;
+   const v=vCross([out[B]-out[A],out[B+1]-out[A+1],out[B+2]-out[A+2]],[out[C]-out[A],out[C+1]-out[A+1],out[C+2]-out[A+2]]);
+   for(const q of [a,b,c])for(let k=0;k<3;k++)normals[(q-p.base)*3+k]+=v[k];
+  }
+  for(let q=0;q<p.nv;q++){const norm=vUnit(Array.from(normals.subarray(q*3,q*3+3)));if(norm)out.set(norm,(p.base+q)*6+3);}
+ }
+}
+function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0};}
+
 function prepare(d){if(d.format!=='anatomy-sculpt-mesh-v1'||d.units!=='mm'||!Array.isArray(d.meshes)||d.meshes.length!==110)throw Error('Organ inventory');
 const ids=new Set(),parts=[];let nv=0,nt=0;
 for(const m of d.meshes){if(ids.has(m.id)||!Array.isArray(m.v)||m.v.length%3||!Array.isArray(m.tri)||m.tri.length%3||!m.v.every(Number.isFinite)||!m.tri.every(i=>Number.isInteger(i)&&i>=0&&i<m.v.length/3)||!Array.isArray(m.anchor)||m.anchor.length!==3||!m.anchor.every(Number.isFinite)||!Array.isArray(m.color)||m.color.length!==3||!m.color.every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw Error('Invalid organ mesh '+m.id);ids.add(m.id);nv+=m.v.length/3;nt+=m.tri.length/3;}
 if(nv>65535||nt>80000)throw Error('Organ budget');const rest=new Float32Array(nv*6),idx=new Uint16Array(nt*3);let base=0,offset=0;
 for(const m of d.meshes){for(let i=0;i<m.v.length/3;i++)rest.set(m.v.slice(i*3,i*3+3),(base+i)*6);for(let i=0;i<m.tri.length;i+=3){const [a,b,c]=m.tri.slice(i,i+3);idx.set([a+base,b+base,c+base],offset+i);const A=(a+base)*6,B=(b+base)*6,C=(c+base)*6;const x=rest[B]-rest[A],y=rest[B+1]-rest[A+1],z=rest[B+2]-rest[A+2],u=rest[C]-rest[A],v=rest[C+1]-rest[A+1],w=rest[C+2]-rest[A+2];const n=[y*w-z*v,z*u-x*w,x*v-y*u];if(Math.hypot(...n)<1e-8)throw Error('Degenerate organ face');for(const j of [A,B,C])for(let k=0;k<3;k++)rest[j+3+k]+=n[k];}
 for(let i=base*6;i<(base+m.v.length/3)*6;i+=6){const len=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);if(!len)throw Error('Invalid organ normal');for(let k=3;k<6;k++)rest[i+k]/=len;}
-if(m.skin&&(!Array.isArray(m.skin)||m.skin.length<2||m.skin.some((k,i)=>!Array.isArray(k)||k.length!==2||!Number.isInteger(k[0])||!Number.isFinite(k[1])||(i&&k[1]>=m.skin[i-1][1]))))throw Error('Invalid spinal weights');parts.push({id:m.id,bone:m.bone,anchor:m.anchor,color:m.color,base,nv:m.v.length/3,offset,count:m.tri.length,skin:m.skin||null,vessel:m.skin&&["carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)?vesselRings(m,10):null,exterior:["aorta-thoracic","aorta-abdominal","vena-cava-superior","vena-cava-inferior","pulmonary-trunk","pulmonary-artery-right","pulmonary-artery-left","pulmonary-vein-right-superior","pulmonary-vein-right-inferior","pulmonary-vein-left-superior","pulmonary-vein-left-inferior","brachiocephalic-artery","common-carotid-left","subclavian-left","common-iliac-right","common-iliac-left","carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)});base+=m.v.length/3;offset+=m.tri.length;}return {rest,idx,parts,nv,nt};}
-function create({gl,frames,bindOffset,restore,tint,render,button,status}){let visible=button.getAttribute('aria-pressed')==='true',g=null,loading=null,error='',dirty=true,vb=null,ib=null,world=null,uploads=0,drawCalls=0,fetches=0,vesselStats=null;
+if(m.skin&&(!Array.isArray(m.skin)||m.skin.length<2||m.skin.some((k,i)=>!Array.isArray(k)||k.length!==2||!Number.isInteger(k[0])||!Number.isFinite(k[1])||(i&&k[1]>=m.skin[i-1][1]))))throw Error('Invalid spinal weights');parts.push({id:m.id,bone:m.bone,anchor:m.anchor,color:m.color,base,nv:m.v.length/3,offset,count:m.tri.length,skin:m.skin||null,vessel:m.skin&&["carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)?vesselRings(m,10):null,exteriorSides:m.skin?10:12,exterior:["aorta-thoracic","aorta-abdominal","vena-cava-superior","vena-cava-inferior","pulmonary-trunk","pulmonary-artery-right","pulmonary-artery-left","pulmonary-vein-right-superior","pulmonary-vein-right-inferior","pulmonary-vein-left-superior","pulmonary-vein-left-inferior","brachiocephalic-artery","common-carotid-left","subclavian-left","common-iliac-right","common-iliac-left","carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)});base+=m.v.length/3;offset+=m.tri.length;}return {rest,idx,parts,nv,nt};}
+function create({gl,frames,bindOffset,restore,tint,render,button,status,getContact=null}){let visible=button.getAttribute('aria-pressed')==='true',g=null,loading=null,error='',dirty=true,vb=null,ib=null,world=null,uploads=0,drawCalls=0,fetches=0,vesselStats=null,contactInfo=null;
 function ui(){button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-busy',String(!!loading));status.hidden=!error;status.textContent=error?'Органы: '+error:'';}
 function load(){if(g||loading)return loading;error='';fetches++;loading=Promise.all(['./sculpt-organs-lite-v4.json','./sculpt-organs-lite-v5-extra.json','./sculpt-organs-lite-v6-glands.json','./sculpt-organs-lite-v7-vessels.json','./sculpt-organs-lite-v8-peripheral.json'].map(p=>fetch(p).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}))).then(([a,b,c,d,e])=>({...a,meshes:[...a.meshes,...b.meshes,...c.meshes,...d.meshes,...e.meshes]})).then(d=>{const next=prepare(d);for(const p of next.parts){const f=frames[p.id];if(!f||f[0].rest.some((x,i)=>x!==p.anchor[i]))throw Error('Invalid organ frame '+p.id);}for(const p of next.parts)if(p.skin&&frames[p.id+':skin']?.length!==p.skin.length)throw Error('Invalid spinal frames');g=next;dirty=true;}).catch(e=>{error=String(e.message||e);visible=false;}).finally(()=>{loading=null;ui();render();});ui();return loading;}
 function setVisible(v){visible=!!v;drawCalls=0;if(visible)load();ui();render();}
 button.onclick=()=>setVisible(!visible);ui();
 function draw(){drawCalls=0;if(!visible||!g)return;try{if(!vb){vb=gl.createBuffer();ib=gl.createBuffer();if(!vb||!ib)throw Error('WebGL buffer');world=new Float32Array(g.rest.length);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.idx,gl.STATIC_DRAW);}
-gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);if(dirty){vesselStats={flexible:0,minStretch:Infinity,maxStretch:0,limitedRings:0};for(const p of g.parts){const f=frames[p.id],o=f[0].now,axes=f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10));const skin=p.skin,fs=skin?frames[p.id+':skin'].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}):null;if(p.vessel){const z=deformVessel(p,fs,world);vesselStats.flexible++;vesselStats.minStretch=Math.min(vesselStats.minStretch,z.minStretch);vesselStats.maxStretch=Math.max(vesselStats.maxStretch,z.maxStretch);vesselStats.limitedRings+=z.limited;continue;}for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6){const r=g.rest;let A={o,axes},B=A,w=0;if(skin){const z=r[i+2]+p.anchor[2];let j=0;while(j<skin.length-2&&z<skin[j+1][1])j++;A=fs[j];B=fs[j+1];w=Math.max(0,Math.min(1,(skin[j][1]-z)/(skin[j][1]-skin[j+1][1])));}for(let k=0;k<3;k++){const pos=t=>t.o[k]+r[i]*t.axes[0][k]+r[i+1]*t.axes[1][k]+r[i+2]*t.axes[2][k],norm=t=>r[i+3]*t.axes[0][k]+r[i+4]*t.axes[1][k]+r[i+5]*t.axes[2][k];world[i+k]=(1-w)*pos(A)+w*pos(B);world[i+3+k]=(1-w)*norm(A)+w*norm(B);}const len=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=len;}}if(uploads)gl.bufferSubData(gl.ARRAY_BUFFER,0,world);else gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);uploads++;dirty=false;}
+gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);if(dirty){const contact=getContact?.();contactInfo=contactStats();contactInfo.fields=contact?.fields?.length||0;vesselStats={flexible:0,minStretch:Infinity,maxStretch:0,limitedRings:0};for(const p of g.parts){const f=frames[p.id],o=f[0].now,axes=f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10));const skin=p.skin,fs=skin?frames[p.id+':skin'].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}):null;if(p.vessel){const z=deformVessel(p,fs,world);vesselStats.flexible++;vesselStats.minStretch=Math.min(vesselStats.minStretch,z.minStretch);vesselStats.maxStretch=Math.max(vesselStats.maxStretch,z.maxStretch);vesselStats.limitedRings+=z.limited;if(contact?.fields?.length)correctVesselContact(p,world,g.idx,contact,contactInfo);continue;}for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6){const r=g.rest;let A={o,axes},B=A,w=0;if(skin){const z=r[i+2]+p.anchor[2];let j=0;while(j<skin.length-2&&z<skin[j+1][1])j++;A=fs[j];B=fs[j+1];w=Math.max(0,Math.min(1,(skin[j][1]-z)/(skin[j][1]-skin[j+1][1])));}for(let k=0;k<3;k++){const pos=t=>t.o[k]+r[i]*t.axes[0][k]+r[i+1]*t.axes[1][k]+r[i+2]*t.axes[2][k],norm=t=>r[i+3]*t.axes[0][k]+r[i+4]*t.axes[1][k]+r[i+5]*t.axes[2][k];world[i+k]=(1-w)*pos(A)+w*pos(B);world[i+3+k]=(1-w)*norm(A)+w*norm(B);}const len=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=len;}if(p.exterior&&contact?.fields?.length)correctVesselContact(p,world,g.idx,contact,contactInfo);}if(uploads)gl.bufferSubData(gl.ARRAY_BUFFER,0,world);else gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);uploads++;dirty=false;}
 bindOffset(0);for(const p of g.parts){gl.uniform3f(tint,...p.color);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;ui();}finally{restore();}}
-return {draw,setVisible,load,invalidatePose(){dirty=true;},diagnostics(){return {visible,loaded:!!g,loading:!!loading,error,meshes:g?.parts.map(p=>p.id)||[],vertices:g?.nv||0,triangles:g?.nt||0,uploads,drawCalls,fetches,vesselSurface:'outer envelope only; closed ends, no lumen or internal wall',vesselStats,rig:'provisional rigid organ anchors; spinal cord blended; V9 peripheral vessel rings rebuilt with approximate volume compensation'};}};}
-return {prepare,create,deformVessel};})());
+return {draw,setVisible,load,invalidatePose(){dirty=true;},diagnostics(){return {visible,loaded:!!g,loading:!!loading,error,meshes:g?.parts.map(p=>p.id)||[],vertices:g?.nv||0,triangles:g?.nt||0,uploads,drawCalls,fetches,vesselSurface:'outer envelope only; closed ends, no lumen or internal wall',vesselStats,contactInfo,rig:'provisional rigid organ anchors; spinal cord blended; V9 peripheral vessel rings rebuilt with approximate volume compensation'};}};}
+return {prepare,create,deformVessel,correctVesselContact,contactStats};})());
 if(typeof module!=='undefined')module.exports=AnatomyViscera;
