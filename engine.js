@@ -170,10 +170,44 @@ const v6Bands=[];
 // Explicit opt-in still-pose 3D preview; never feeds experimental paths into IK or load calculations.
 const c21LigPreviewEnabled=c21ScCandidate&&new URLSearchParams(location.search).get('c21audit')==='1'&&new URLSearchParams(location.search).get('c21lig')==='1';
 let c21LigSnapshot=null,c21LigActive=false,c21LigButton=null,c21LigStatus=null;
+const c21MotionEnabled=c21LigPreviewEnabled&&new URLSearchParams(location.search).get('c21motion')==='1';
+let c21MotionSeed=null,c21MotionCache=null;
+const c21MotionLocal=(f,p)=>f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin)));
+const c21MotionWorld=(f,p)=>f.contactOrigin.map((x,k)=>x+f.contactAxes[0][k]*p[0]+f.contactAxes[1][k]*p[1]+f.contactAxes[2][k]*p[2]);
+function c21MotionLength(p){return p.slice(1).reduce((n,q,i)=>n+Math.hypot(...c21Sub(q,p[i])),0);}
+function c21MotionCaptureSeed(){
+ prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));const seed=new Map();
+ for(const b of v6Bands){const id='shoulder-band:'+b.k+':'+b.name,p=c21LigSnapshot.paths.get(id),a=fields.get(b.k===0?92:186),z=fields.get(joints[b.k].ids[0]);if(!p||!a||!z)throw Error('Missing motion seed '+id);const localA=p.points.map(q=>c21MotionLocal(a,q)),localB=p.points.map(q=>c21MotionLocal(z,q));seed.set(id,{localA,localB,radiusMm:p.radiusMm,slack:Math.hypot(...c21Sub(localA[0],localB.at(-1)))/1000*1.05});}
+ c21MotionSeed={fields:c20FieldRevision,paths:seed};c21MotionCache=null;
+}
+function c21MotionRefresh(){
+ if(!c21MotionEnabled||!c21LigActive||!c21MotionSeed||c21MotionSeed.fields!==c20FieldRevision)return null;
+ if(c21MotionCache?.pose===c20PoseRevision)return c21MotionCache;
+ const start=performance.now();prepareSdfContact();
+ const fields=new Map(shoulderFields.map(f=>[f.id,f])),bounds=c20Bounds||AnatomyRenderer.posedBounds(pose,bones),paths=new Map(),reports=[];
+ for(const b of v6Bands){
+  const id='shoulder-band:'+b.k+':'+b.name,s=c21MotionSeed.paths.get(id),a=fields.get(b.k===0?92:186),z=fields.get(joints[b.k].ids[0]);
+  if(!s||!a||!z){reports.push({id,accepted:false,reason:'missing-field'});continue;}
+  const original=v6BandCurve(b.A.now,b.B.now,b.slack),or=1.6*Math.sqrt(b.slack/Math.max(original.L/1000,b.slack));
+  const A=c21MotionWorld(a,s.localA[0]),B=c21MotionWorld(z,s.localB.at(-1)),base=v6BandCurve(A,B,s.slack),r=1.6*Math.sqrt(s.slack/Math.max(base.L/1000,s.slack));
+  const transported=s.localA.map((p,i)=>{const u=i/(s.localA.length-1),w=u*u*(3-2*u),x=c21MotionWorld(a,p),y=c21MotionWorld(z,s.localB[i]);return x.map((v,k)=>v*(1-w)+y[k]*w);});
+  const all=[...original.points,...base.points,...transported],lo=[0,1,2].map(k=>Math.min(...all.map(p=>p[k]))-15),hi=[0,1,2].map(k=>Math.max(...all.map(p=>p[k]))+15),near=bounds.map((q,id)=>({q,id})).filter(({q})=>q.lo.every((x,k)=>x<=hi[k]&&q.hi[k]>=lo[k]));
+  const score=(points,r)=>{let maxMm=0,loss=0,unknown=0;for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);for(const {q:box,id} of near){if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}const q=c21MotionLocal(f,p),step=f.step||2;const bone=bones[id];if(Math.hypot(...q.map((x,k)=>Math.max(bone[2][k]-x,x-bone[3][k],0)))>r+.02)continue;if(!q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);maxMm=Math.max(maxMm,depth);loss+=depth*depth;}}return {maxMm,loss,unknown};};
+  const initial=score(original.points,or),maxLength=c21MotionLength(base.points)*1.15+1e-6;
+  let best=null;
+  // Compare transported correction and blends back toward the new posed base.
+  // Never reuse stale world-space geometry or apply unmeasured geometry.
+  for(const w of [1,.75,.5,.25,0]){const p=base.points.map((q,i)=>q.map((x,k)=>x*(1-w)+transported[i][k]*w));p[0]=A.slice();p[p.length-1]=B.slice();const len=c21MotionLength(p);if(!p.flat().every(Number.isFinite)||len>maxLength||p.some((q,i)=>Math.hypot(...c21Sub(q,base.points[i]))>12+1e-6))continue;const final=score(p,r);if(final.unknown||final.maxMm>initial.maxMm+1e-6||final.loss>initial.loss+1e-6)continue;if(!best||final.maxMm<best.final.maxMm-1e-6||(final.maxMm<=best.final.maxMm+1e-6&&final.loss<best.final.loss-1e-6))best={points:p,radiusMm:r,initial,final,blend:w,lengthMm:len};}
+  if(best){paths.set(id,best);reports.push({id,accepted:true,initial,final:best.final,blend:best.blend,anchorErrorMm:Math.max(Math.hypot(...c21Sub(best.points[0],A)),Math.hypot(...c21Sub(best.points.at(-1),B)))});}
+  else reports.push({id,accepted:false,reason:'geometric gate',initial});
+ }
+ c21MotionCache={pose:c20PoseRevision,fields:c20FieldRevision,paths,reports,ms:performance.now()-start};
+ return c21MotionCache;
+}
 function c21LigCurrent(){return !!(c21LigSnapshot&&c21LigSnapshot.pose===c20PoseRevision&&c21LigSnapshot.fields===c20FieldRevision);}
-function c21LigUpdateUI(){if(!c21LigButton)return;const active=c21LigActive&&c21LigCurrent();c21LigButton.textContent=active?'Исходные связки':'Примерить связки';c21LigStatus.textContent=active?'Экспериментальная геометрия · текущая поза':'Новые крепления не подтверждены анатомически';}
-function c21LigInvalidate(){if(c21LigActive){c21LigActive=false;c21LigUpdateUI();}c21LigSnapshot=null;}
-function c21LigPath(b){return c21LigActive&&c21LigCurrent()?c21LigSnapshot.paths.get('shoulder-band:'+b.k+':'+b.name):null;}
+function c21LigUpdateUI(){if(!c21LigButton)return;const active=c21LigActive&&(c21LigCurrent()||!!c21MotionSeed);c21LigButton.textContent=active?'Исходные связки':'Примерить связки';c21LigStatus.textContent=active?(c21MotionEnabled?'Экспериментальное движение · возможен возврат исходных связок':'Экспериментальная геометрия · текущая поза'):'Новые крепления не подтверждены анатомически';}
+function c21LigInvalidate(fieldsChanged=false){if(c21MotionEnabled&&c21LigActive&&!fieldsChanged&&c21MotionSeed){c21LigSnapshot=null;c21MotionCache=null;return;}if(c21LigActive){c21LigActive=false;c21LigUpdateUI();}c21LigSnapshot=null;c21MotionSeed=null;c21MotionCache=null;}
+function c21LigPath(b){const id='shoulder-band:'+b.k+':'+b.name;if(c21MotionEnabled&&c21LigActive&&c21MotionSeed)return c21MotionRefresh()?.paths.get(id)||null;return c21LigActive&&c21LigCurrent()?c21LigSnapshot.paths.get(id):null;}
 for(const k of [0,6]){const j=joints[k],side=k===0?1:-1,sc=k===0?92:186;
 for(const [name,a,b] of [['SGHL',[-12,-8,17],[8,-10,12]],['MGHL',[-15,-13,0],[10,-12,-8]],['IGHL anterior',[-12,-12,-15],[12,-10,-24]],['IGHL posterior',[-12,12,-15],[12,10,-24]],['CHL',[-18,0,24],[9,0,14]]]){
 const point=q=>j.p.map((x,i)=>x+q[i]*(i===0?side:1));const A=anchor(sc,point(a)),B=anchor(j.ids[0],point(b));v6Bands.push({name,k,A,B,slack:Math.hypot(...sub(B.rest,A.rest))/1000*1.05});}}
@@ -274,7 +308,7 @@ const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyField
 shoulderFields.push(...dental.fields);
 const baseSdfCount=shoulderFields.length,regionIds={"cervical":[8,11,14,17,19,23,24],"thoracic":[1,2,3,5,7,10,13,16,18,20,21,22],"lumbar":[4,6,9,12,15],"ribsLeft":[48,49,50,51,52,53,54,55,56,57,58,59],"ribsRight":[142,143,144,145,146,147,148,149,150,151,152,153],"sternum":[198],"sacral":[195,199],"handLeft":[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],"handRight":[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192],"footLeft":[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],"footRight":[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187],"cranial":[45,46,78,80,83,85,86,87,94,100,121,173,175,178,180,181,182,188,194,196,197],"mandible":[102],"ossicles":[200,201,202,203,204,205],"hyoid":[47],"clavicles":[60,167]},regionalFrames=new Map(Object.values(regionIds).flat().map(id=>[id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))]));
 let regionError='',regionalTask=null,regionalFetches=0,c20FieldRevision=0;
-const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(c21LigPreviewEnabled){c21LigInvalidate();jointDirty=true;}const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
+const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(c21LigPreviewEnabled){c21LigInvalidate(true);jointDirty=true;}const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
 function updateSdfStatus(){const count=new Set(shoulderFields.map(f=>f.id)).size,el=document.getElementById('collisionLegend');el.textContent=regionError?'SDF · ошибка загрузки': 'SDF · '+count+'/'+(bones.length+dental.teeth.length);el.style.color='#49e879';}
 function preloadSdf(){if(regionalTask)return regionalTask;regionError='';const priority=['clavicles','sternum','cervical','thoracic','lumbar','sacral',...Object.keys(regionIds)];regionalTask=(async()=>{for(const key of new Set(priority)){if(regionalLoader.loaded().includes(key))continue;try{regionalFetches++;await regionalLoader.load(key);await new Promise(r=>setTimeout(r,0));}catch(e){regionError=String(e.message||e);console.warn('SDF load:',regionError);break;}}})().finally(()=>{regionalTask=null;updateSdfStatus();render();});updateSdfStatus();return regionalTask;}
 window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regionalLoader.bytes(),error:regionError,fieldIds:shoulderFields.slice(baseSdfCount).map(f=>f.id),ready:new Set(shoulderFields.map(f=>f.id)).size===bones.length+dental.teeth.length,fetches:regionalFetches});
@@ -570,14 +604,15 @@ if(c21LigPreviewEnabled){
  window.anatomyC21LigamentPreview=(enabled=true)=>{
   if(enabled&&!c21LigCurrent())window.anatomyC21ContactAudit();
   if(enabled&&!c21LigCurrent())throw Error('C21 ligament proposal does not satisfy the geometric comparison');
-  c21LigActive=!!enabled;showJoints=true;jointToggle.setAttribute('aria-pressed','true');jointDirty=true;c21LigUpdateUI();render();
+  if(c21MotionEnabled){if(enabled)c21MotionCaptureSeed();else{c21MotionSeed=null;c21MotionCache=null;}}c21LigActive=!!enabled;showJoints=true;jointToggle.setAttribute('aria-pressed','true');jointDirty=true;c21LigUpdateUI();render();
   return window.anatomyC21LigamentPreviewStatus();
  };
  window.anatomyC21LigamentPreviewStatus=()=>({active:c21LigActive&&c21LigCurrent(),count:c21LigActive&&c21LigCurrent()?c21LigSnapshot.paths.size:0,clinicalValidated:false,forceModelChanged:false,poseRevision:c20PoseRevision,paths:c21LigActive&&c21LigCurrent()?[...c21LigSnapshot.paths.entries()].map(([id,p])=>({id,radiusMm:p.radiusMm,points:p.points.map(q=>q.slice()),initial:p.initial,final:p.final})):[]});
+ if(c21MotionEnabled)window.anatomyC21MotionStatus=()=>{const c=c21MotionRefresh();return {active:!!(c21LigActive&&c21MotionSeed),poseRevision:c20PoseRevision,count:c?.paths.size||0,fallback:c?10-c.paths.size:10,ms:c?.ms??null,reports:c?.reports||[],clinicalValidated:false,forceModelChanged:false,cartilageForceCoupled:false};};
  const panel=document.createElement('div');Object.assign(panel.style,{position:'fixed',bottom:'calc(env(safe-area-inset-bottom) + 10px)',left:'10px',zIndex:'1000',maxWidth:'min(300px, 85vw)',background:'rgba(22,22,25,.92)',border:'1px solid #49494e',borderRadius:'12px',padding:'8px',color:'#fff',font:'12px system-ui'});
  c21LigButton=document.createElement('button');c21LigButton.type='button';c21LigButton.style.cssText='padding:8px 12px;border:1px solid #aaa;border-radius:8px;background:#28282d;color:white';
  c21LigStatus=document.createElement('div');c21LigStatus.style.marginTop='4px';panel.append(c21LigButton,c21LigStatus);document.body.append(panel);c21LigUpdateUI();
- c21LigButton.onclick=()=>{try{window.anatomyC21LigamentPreview(!(c21LigActive&&c21LigCurrent()));}catch(err){c21LigStatus.textContent='Не готово: '+String(err.message||err);}};
+ c21LigButton.onclick=()=>{try{window.anatomyC21LigamentPreview(!c21LigActive);}catch(err){c21LigStatus.textContent='Не готово: '+String(err.message||err);}};
 }
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;

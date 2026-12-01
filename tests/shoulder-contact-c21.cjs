@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  for(const mode of ['legacy','c21-preview','c21-flex','c21-sc']){
   const page=await browser.newPage({viewport:{width:520,height:940},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   let phase='navigation';const poses=[];try{
-   await page.goto('http://127.0.0.1:8000/index.html?c21audit=1'+(mode==='legacy'?'':'&shoulder=c21'+(['c21-flex','c21-sc'].includes(mode)?'&c21flex=1':'')+(mode==='c21-sc'?'&c21sc=1&c21lig=1':'')),{waitUntil:'load',timeout:120000});
+   await page.goto('http://127.0.0.1:8000/index.html?c21audit=1'+(mode==='legacy'?'':'&shoulder=c21'+(['c21-flex','c21-sc'].includes(mode)?'&c21flex=1':'')+(mode==='c21-sc'?'&c21sc=1&c21lig=1'+(process.env.C21_MOTION==='1'?'&c21motion=1':''):'')),{waitUntil:'load',timeout:120000});
    phase='SDF readiness';await page.waitForFunction(()=>window.anatomyShoulderMechanics?.()&&window.anatomyRegionalSdf()?.ready,{},{timeout:120000});
    assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().mode),['c21-flex','c21-sc'].includes(mode)?'c21-preview':mode);assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().flexCandidate),['c21-flex','c21-sc'].includes(mode));assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().scCandidate),mode==='c21-sc');
    if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'organLayer');
@@ -63,7 +63,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
      }
     }
    }
-   assert.deepEqual(errors,[]);results[mode]=poses;
+   if(mode==='c21-sc'&&process.env.C21_MOTION==='1'){
+     phase='continuous motion sweep';
+     for(const k of [0,6]){await command(k,0,0);await command(k,1,0);}
+     await page.waitForFunction(()=>!window.anatomyUpdateBusy());
+     await page.evaluate(()=>window.anatomyC21LigamentPreview(true));
+     const samples=[];
+     for(const angle of [0,15,30,45,60,75,90,105,120,135,150,165,180,165,150,135,120,105,90,75,60,45,30,15,0]){
+      for(const k of [0,6])await command(k,1,angle);
+      await page.waitForFunction(()=>!window.anatomyUpdateBusy());
+      const m=await page.evaluate(()=>window.anatomyC21MotionStatus());
+      assert(m.active&&m.reports.length===10&&m.count+m.fallback===10&&Number.isFinite(m.ms));
+      for(const r of m.reports.filter(x=>x.accepted)){assert(r.anchorErrorMm<.001&&r.final.unknown===0&&r.final.maxMm<=r.initial.maxMm+1e-6&&r.final.loss<=r.initial.loss+1e-6);}
+      samples.push({angle,...m});console.log('C21_MOTION '+JSON.stringify({name,angle,count:m.count,fallback:m.fallback,ms:m.ms}));
+     }
+     fs.writeFileSync('c21-contact-report/'+name+'-motion.json',JSON.stringify(samples,null,2));
+     await page.evaluate(()=>window.anatomyC21LigamentPreview(false));
+    }
+    assert.deepEqual(errors,[]);results[mode]=poses;
   }catch(err){const state=await page.evaluate(()=>({url:location.href,info:document.getElementById('info')?.textContent,cartilage:window.anatomyCartilage?.(),mechanics:window.anatomyShoulderMechanics?.(),sdf:window.anatomyRegionalSdf?.(),busy:window.anatomyUpdateBusy?.()})).catch(()=>null);fs.writeFileSync('c21-contact-report/'+name+'-'+mode+'-failure.json',JSON.stringify({phase,message:err.message,completed:poses.map(p=>p.label),errors,state},null,2));throw err;}finally{await page.close();}
  }
  const comparison=results.legacy.map((a,i)=>{const b=results['c21-preview'][i];assert.equal(a.label,b.label);return {pose:a.label,legacy:{bone:a.bone,cartilage:a.cartilage,clear:a.clear},preview:{bone:b.bone,cartilage:b.cartilage,clear:b.clear}};});

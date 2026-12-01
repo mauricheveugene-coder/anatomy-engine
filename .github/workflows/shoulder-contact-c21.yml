@@ -2,7 +2,7 @@ name: C21 shoulder contact measurements
 on:
   workflow_dispatch:
   push:
-    branches: ['c21-preview-stable-2332']
+    branches: ['c21-preview-stable-2332','c21-continuous-motion']
     paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
   pull_request:
     paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
@@ -21,6 +21,7 @@ jobs:
         browser: [chromium, webkit]
     env:
       C21_BROWSER: ${{ matrix.browser }}
+      C21_MOTION: ${{ github.ref_name == 'c21-continuous-motion' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
