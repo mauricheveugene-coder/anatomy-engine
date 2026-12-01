@@ -34,6 +34,55 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/knee-pose-sweep.json',JSON.stringify(kneeSweep,null,2));
   console.log('KNEE_SWEEP '+JSON.stringify(kneeSweep.map(r=>({joint:r.joint,angle:r.angle,before:r.before.flaggedModels,after:r.after.flaggedModels,geometryFlagged:r.geometry.flagged,remaining:r.after.reports.filter(x=>x.penetrating>0).map(x=>({id:x.id,side:x.side,depth:x.maxDepthMm}))}))));
+  // Regional motion audit, using the existing UI and the actual achieved angles.
+  // A diagnostic flag is not an anatomical diagnosis; no thresholds are hidden.
+  const regionCases=[
+   ['elbow',1,0,[45,90]],['elbow',7,0,[45,90]],
+   ['elbow',1,1,[-45,45]],['elbow',7,1,[-45,45]],
+   ['jaw',13,0,[15,30]],
+   ['hip',3,0,[45,90]],['hip',9,0,[45,90]],
+   ['hip',3,1,[20]],['hip',9,1,[20]],
+   ['ankle',5,0,[-20,15]],['ankle',11,0,[-20,15]],
+   ['hand',2,0,[-30,30]],['hand',8,0,[-30,30]],
+   ['hand',15,5,[45,90]],['hand',16,5,[45,90]],
+   ['shoulder-girdle',0,1,[90,150]],['shoulder-girdle',6,1,[90,150]],
+   ['spine',12,0,[20]],['spine',14,0,[20]],['spine',17,2,[-15,15]],
+   ['axial',12,2,[-30,30]],['axial',18,0,[10]],
+   ['thorax',17,0,[15,25]],['thorax',17,2,[-15,15]]
+  ];
+  const regionalSweep=[];
+  for(const [group,joint,axis,angles] of regionCases){
+   const spec=await page.evaluate(()=>window.anatomyJointSpec());
+   assert(spec[joint]?.m[axis],JSON.stringify({joint,axis}));
+   const original=spec[joint].m[axis].value;
+   await page.locator('#joint').selectOption(String(joint));
+   await page.locator('#motion').selectOption(String(axis));
+   try{
+    for(const angle of angles){
+     const limits=await page.evaluate(({joint,axis})=>window.anatomyJointSpec()[joint].m[axis],{joint,axis});
+     if(angle<limits.lo||angle>limits.hi){regionalSweep.push({group,joint,axis,requestedAngle:angle,status:'outside-engine-range'});continue;}
+     await page.locator('#bend').fill(String(angle));
+     let reached=true;
+     try{await page.waitForFunction(({joint,axis,angle})=>Math.abs(window.anatomyJointValue(joint,axis)-angle)<.01,{joint,axis,angle},{timeout:4000});}
+     catch(error){if(error.name!=='TimeoutError')throw error;reached=false;}
+     const result=await page.evaluate(({group,joint,axis})=>({
+      actualAngle:window.anatomyJointValue(joint,axis),
+      before:window.anatomyLigamentCollisionAudit({group}),
+      after:window.anatomyLigamentCollisionAudit({group,corrected:true}),
+      geometry:window.anatomyLigamentGeometryAudit({group,corrected:true})
+     }),{group,joint,axis});
+     assert.equal(result.before.models,result.after.models);
+     assert.equal(result.after.models,result.geometry.models);
+     assert(result.geometry.reports.every(r=>r.invalid===0));
+     regionalSweep.push({group,joint,axis,requestedAngle:angle,status:reached?'reached':'constrained',...result});
+     fs.writeFileSync('ligament-visual-audit/regional-pose-sweep.json',JSON.stringify(regionalSweep,null,2));
+    }
+   }finally{
+    await page.locator('#bend').fill(String(original));
+    await page.waitForFunction(({joint,axis,original})=>Math.abs(window.anatomyJointValue(joint,axis)-original)<.01,{joint,axis,original},{timeout:10000});
+   }
+  }
+  console.log('REGIONAL_SWEEP '+JSON.stringify(regionalSweep.map(r=>({group:r.group,joint:r.joint,axis:r.axis,requested:r.requestedAngle,actual:r.actualAngle,status:r.status,before:r.before?.flaggedModels,after:r.after?.flaggedModels,unknown:r.after?.unknownSamples,coverage:r.after?.completeFieldCoverage,geometry:r.geometry?.flagged,maxDepthMm:r.after?Math.max(0,...r.after.reports.map(x=>x.maxDepthMm)):null}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
    assert(audit.models>0);
