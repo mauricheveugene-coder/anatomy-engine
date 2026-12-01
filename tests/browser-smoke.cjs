@@ -182,6 +182,34 @@ const assert=require('node:assert/strict');
    assert(clearanceReport.unchanged);assert(clearanceReport.report.previewOnly);
    for(const r of clearanceReport.report.reports){assert(r.clearance);if(r.clearance.before){assert(r.clearance.after.count<=r.clearance.before.count);assert(r.clearance.after.worst<=r.clearance.before.worst+1e-8);}}
    console.log(name+': LIGAMENT_CLEARANCE '+JSON.stringify({completeBoneCoverage:clearanceReport.report.completeBoneCoverage,results:clearanceReport.report.reports.map(r=>({key:r.key,...r.clearance}))}));
+   // Exercise actual posed tissue index invalidation and recovery, not only repeated queries.
+   const tissueMotion=[];
+   const elbowStart=await page.evaluate(()=>window.anatomyJointValue(1,0));
+   await page.locator('#joint').selectOption('1');
+   await page.locator('#motion').selectOption('0');
+   try{
+    for(const angle of [45,90].filter(a=>Math.abs(a-elbowStart)>.01)){
+     const prior=await page.evaluate(()=>window.anatomyLigamentTissueCache());
+     await page.locator('#bend').fill(String(angle));
+     await page.waitForFunction(a=>Math.abs(window.anatomyJointValue(1,0)-a)<.01,angle);
+     await page.waitForFunction(()=>window.anatomyLigamentMuscleContact({group:'elbow'}).coverage.every(x=>x.availableMeshes===x.totalMeshes&&x.availableMeshes>0),{},{timeout:30000});
+     const result=await page.evaluate(()=>{
+      const a=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+      const first=window.anatomyLigamentTissueCache();
+      const b=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+      const second=window.anatomyLigamentTissueCache();
+      return {first,second,equal:JSON.stringify(a.reports)===JSON.stringify(b.reports),available:a.coverage.every(x=>x.indexedTriangles>0),models:a.reports.length};
+     });
+     assert(result.first.revision>prior.revision);assert(result.first.builds>prior.builds);
+     assert(result.available&&result.equal);assert.equal(result.models,10);
+     assert.equal(result.second.builds,result.first.builds);assert.equal(result.second.hits-result.first.hits,2);
+     tissueMotion.push({angle,...result});
+    }
+   }finally{
+    await page.locator('#bend').fill(String(elbowStart));
+    await page.waitForFunction(a=>Math.abs(window.anatomyJointValue(1,0)-a)<.01,elbowStart);
+   }
+   console.log(name+': LIGAMENT_TISSUE_MOTION '+JSON.stringify(tissueMotion));
    await clickControl(page,'skeletal');
    await page.waitForTimeout(500);
    assert.equal(await page.locator('#skeletal').getAttribute('aria-pressed'),'false');
