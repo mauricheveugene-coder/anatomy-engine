@@ -6,7 +6,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  for(const [name,type] of Object.entries({chromium,webkit})){
   const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
   try{
-   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});
+   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
  await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'organLayer');

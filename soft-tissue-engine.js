@@ -34,7 +34,7 @@ const AnatomySoftTissue=(()=>{
   return {normal,tri,volume:Math.abs(volume)};
  }
  function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status}){
-  let program=null,eyes=[],loading=null,error='',showEyes=true,eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
+  let program=null,eyes=[],loading=null,error='',showEyes=true,showNerves=false,eyeSelection=new Set(),nerveSelection=new Set(),eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
   const setup=(m,frame,center,eye)=>{const a=check(m);return {id:m.id,role:m.role,frame,center,eye,local:new Float32Array(m.v),normal:a.normal,tri:a.tri,out:new Float32Array(m.v.length*3),key:'',vbo:null,ebo:null};};
   const cart=larynx().map(m=>setup(m,larynxFrame,origin,false));
   const names=['rot','tilt','twist','scale','factor','camera'];
@@ -56,7 +56,7 @@ const AnatomySoftTissue=(()=>{
    gl_FragColor=vec4(c*light,alpha);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));program=p;}
   function load(){if(eyes.length||loading)return loading;error='';loading=fetch('./eye-data-v01.json').then(r=>{if(!r.ok)throw Error('Eye data '+r.status);return r.json();}).then(d=>{if(d.units!=='mm'||d.meshes?.length!==12)throw Error('Eye inventory');const built=d.meshes.map(m=>setup(m,headFrame,eyeCenters[m.id.startsWith('right-')?0:1],true));eyes=built;}).catch(e=>{error=String(e.message||e);}).finally(()=>{loading=null;ui();render();});ui();return loading;}
   function ui(){if(status){status.hidden=!error;status.textContent=error?'Глаза: '+error:'';}}
-  function setVisible(v){showEyes=!!v;if(showEyes)load();render();}
+  function setVisible(v){showEyes=!!v;if(showEyes)load();render();}function setNervesVisible(v){showNerves=!!v;if(showNerves)load();render();}function setSelection(kind,ids){const set=kind==='nerve'?nerveSelection:eyeSelection;set.clear();for(const id of ids)set.add(id);render();}function isVisible(m){const side=m.id.startsWith('right-')?'right':'left';return m.role==='optic-nerve'?showNerves&&(!nerveSelection.size||nerveSelection.has(side)):showEyes&&(!eyeSelection.size||eyeSelection.has(side));}
   function drawGroup(group,isEye){if(!group.length)return;
    try{init();const uniforms=names.map(n=>gl.getUniform(mainProgram,gl.getUniformLocation(mainProgram,n)));gl.useProgram(program);
     names.forEach((n,i)=>{const u=gl.getUniformLocation(program,n),v=uniforms[i];if(n==='factor')gl.uniform1f(u,v);else if(n==='camera')gl.uniform3fv(u,v);else gl.uniform2fv(u,v);});
@@ -73,10 +73,10 @@ const AnatomySoftTissue=(()=>{
     }attrs.forEach(a=>gl.disableVertexAttribArray(a));
    }catch(e){error=String(e.message||e);ui();}finally{gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(mainProgram);restore();}
   }
-  function drawEyes(){eyeDraws=0;if(showEyes)drawGroup(eyes,true);}
+  function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible),true);}
   function drawLarynx(){cartDraws=0;drawGroup(cart,false);}
-  function diagnostics(){return {visible:showEyes,loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),eyeCenters,registration:'Approximate skeletal orbit fit; no CT soft tissue registration or exact intermesh collision audit'};}
-  return {load,setVisible,drawEyes,drawLarynx,diagnostics};
+  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),eyeCenters,registration:'Approximate skeletal orbit fit; no CT soft tissue registration or exact intermesh collision audit'};}
+  return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,diagnostics};
  }
  return {create,larynx,check};
 })();
