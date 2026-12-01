@@ -141,9 +141,29 @@ function correctVesselContact(p,out,idx,contact,stats){
  const peak=()=>{let m=0;for(let j=1;j<count-1;j++)m=Math.max(m,turn(center(rings[j-1]),center(rings[j]),center(rings[j+1])));return m;};
  const rough=()=>{let q=0;for(let j=1;j<count;j++)q+=vDot(vSub(rings[j].shift,rings[j-1].shift),vSub(rings[j].shift,rings[j-1].shift))/length(rings[j],rings[j-1]);return q;};
  // Sample the surface between rings as well; reject smoothing that worsens either adjacent strip.
- const strip=(a,b,sa,sb)=>{let tests=[];for(let k=0;k<n;k++){const next=(k+1)%n;const P=a.pts[k],Q=b.pts[k],R=a.pts[next],S=b.pts[next];
+ const stripHit=(a,b,sa,sb)=>{let tests=[];for(let k=0;k<n;k++){const next=(k+1)%n;const P=a.pts[k],Q=b.pts[k],R=a.pts[next],S=b.pts[next];
   tests.push(P.map((x,i)=>(x+sa[i]+Q[i]+sb[i])*.5),P.map((x,i)=>(x+sa[i]+Q[i]+sb[i]+R[i]+sa[i])/3),Q.map((x,i)=>(x+sb[i]+R[i]+sa[i]+S[i]+sb[i])/3));}
-  return worst(tests,[0,0,0]).depth;};
+  return worst(tests,[0,0,0]);};
+ const strip=(a,b,sa,sb)=>stripHit(a,b,sa,sb).depth;
+
+// V20: project both ends of a penetrating surface strip, preserving each ring.
+ for(let sweep=0;sweep<6;sweep++){let progress=false;
+  for(let k=1;k<count;k++){const j=sweep%2?k:count-k,A=rings[j-1],B=rings[j];
+   const hit=stripHit(A,B,A.shift,B.shift);if(hit.depth<=.0001)continue;
+   const push=contact.push(hit.field,hit.point);if(!push||!push.every(Number.isFinite)||Math.hypot(...push)<1e-8)continue;
+   const L=rings[j-2],R=rings[j+1],oldL=L?strip(L,A,L.shift,A.shift):0,oldR=R?strip(B,R,B.shift,R.shift):0;
+   let accepted=false;
+   search: for(const f of [1,.5,.25])for(const [wa,wb] of [[1,1],[1,.5],[.5,1],[1,0],[0,1]]){
+    const a=limit(A.shift.map((x,k)=>x+push[k]*f*wa)),b=limit(B.shift.map((x,k)=>x+push[k]*f*wb));
+    const ha=worst(A.tests,a),hb=worst(B.tests,b),d=strip(A,B,a,b);
+    if(d>=hit.depth-1e-5||ha.depth>A.hit.depth+.0001||hb.depth>B.hit.depth+.0001)continue;
+    if(L&&strip(L,A,L.shift,a)>oldL+.0001||R&&strip(B,R,b,R.shift)>oldR+.0001)continue;
+    A.shift=a;B.shift=b;A.hit=ha;B.hit=hb;stats.stripSteps++;progress=true;accepted=true;break search;
+   }
+   if(accepted)continue;
+  }if(!progress)break;
+ }
+
  const initialRough=rough();stats.roughBefore+=initialRough;stats.peakTurnBefore=Math.max(stats.peakTurnBefore,peak());
  if(initialRough>1e-8){
   for(let sweep=0;sweep<4;sweep++)for(let q=1;q<count-1;q++){
@@ -182,7 +202,7 @@ function correctVesselContact(p,out,idx,contact,stats){
   for(let q=0;q<p.nv;q++){const norm=vUnit(Array.from(normals.subarray(q*3,q*3+3)));if(norm)out.set(norm,(p.base+q)*6+3);}
  }
 }
-function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0,roughBefore:0,roughAfter:0,smoothingSteps:0,peakTurnBefore:0,peakTurnAfter:0,sharpBends:0,residualStrips:0,maxStripDepth:0};}
+function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0,roughBefore:0,roughAfter:0,smoothingSteps:0,peakTurnBefore:0,peakTurnAfter:0,sharpBends:0,residualStrips:0,maxStripDepth:0,stripSteps:0};}
 
 
 // V12: explicit parent-child continuity constraints for external vessel envelopes.
