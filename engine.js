@@ -80,12 +80,18 @@ const c21Rad=Math.PI/180;
 const c21Add=(a,b)=>a.map((x,k)=>x+b[k]),c21Sub=(a,b)=>a.map((x,k)=>x-b[k]),c21Dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),c21Cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],c21Unit=a=>{const n=Math.hypot(...a);if(n<1e-10)throw Error('C21 zero vector');return a.map(x=>x/n);};
 function c21Rotate(v,axis,deg){const t=deg*c21Rad,c=Math.cos(t),s=Math.sin(t),d=c21Dot(axis,v)*(1-c),x=c21Cross(axis,v);return v.map((a,k)=>a*c+x[k]*s+axis[k]*d);}
 function c21Curve(x,ys){const xs=[0,30,60,90,120,150,180];x=Math.max(0,Math.min(180,x));let i=Math.min(5,Math.floor(x/30));const u=(x-xs[i])/30,d=(ys[i+1]-ys[i])/30;const slope=j=>{if(j===0)return (ys[1]-ys[0])/30;if(j===6)return (ys[6]-ys[5])/30;const a=(ys[j]-ys[j-1])/30,b=(ys[j+1]-ys[j])/30;return a*b<=0?0:2*a*b/(a+b);};return (2*u*u*u-3*u*u+1)*ys[i]+(u*u*u-2*u*u+u)*30*slope(i)+(-2*u*u*u+3*u*u)*ys[i+1]+(u*u*u-u*u)*30*slope(i+1);}
-function c21ShoulderPlan(k){const L=c21ShoulderLandmarks[k],j=joints[k],side=L.side,[flex,abd,twist]=j.m.map(m=>m.value),rest=c21Unit(c21Sub(joints[k+1].p,L.gh)),restElev=Math.acos(Math.max(-1,Math.min(1,-rest[2])))/c21Rad;
+function c21ShoulderPlan(k,values=null){const L=c21ShoulderLandmarks[k],j=joints[k],side=L.side,[flex,abd,twist]=values||j.m.map(m=>m.value),rest=c21Unit(c21Sub(joints[k+1].p,L.gh)),restElev=Math.acos(Math.max(-1,Math.min(1,-rest[2])))/c21Rad;
  // Respect existing combined-motion envelope; the pure abduction endpoint
  // is explicitly vertical. Build one target direction before moving any bone.
  const yAxis=[0,-side,0],xAxis=[-1,0,0],u=Math.max(0,Math.min(1,(abd-90)/90)),f=flex*(1-u*u*(3-2*u)),tilt=Math.atan2(Math.abs(rest[0]),-rest[2])/c21Rad,ab=abd>0?abd*(180-tilt)/180:abd;
- let target=c21Rotate(c21Rotate(rest,xAxis,f),yAxis,ab);if(abd===180)target=[0,0,1];target=c21Unit(target);
- const elev=Math.acos(Math.max(-1,Math.min(1,-target[2])))/c21Rad,plane=Math.abs(target[0])+Math.abs(target[1])<1e-8?Math.abs(f)>1e-8?1:0:Math.min(1,Math.max(0,-target[1])/(Math.abs(target[0])+Math.max(0,-target[1])+1e-10));
+ // Smoothly approach the vertical endpoint, including the small anterior
+ // component of the original bone axis. No discontinuous last-frame snap.
+ let target=c21Rotate(c21Rotate(rest,xAxis,f),yAxis,ab);
+ const end=Math.max(0,Math.min(1,(abd-150)/30)),blend=end*end*(3-2*end);
+ target=c21Unit(target.map((v,k)=>(1-blend)*v+(k===2?blend:0)));
+ // Near vertical, transverse projection has no stable azimuth. Preserve the
+ // commanded elevation plane instead of dividing by its vanishing projection.
+ const elev=Math.acos(Math.max(-1,Math.min(1,-target[2])))/c21Rad,plane=Math.max(0,f)/(Math.abs(abd)+Math.abs(f)+1e-10);
  // Approximate increments from healthy shoulder studies; last 60 degrees
  // extrapolated toward a 60-degree total scapular upward rotation.
  const delta=ys=>c21Curve(elev,ys)-c21Curve(restElev,ys),stUp=delta([0,1,12,20,36,49,60]),stTilt=delta([0,2,7,13,20,25,30]),stYaw=delta([0,1,1,0,-2,-5,-8])*(1-2*plane)+plane*delta([0,1,3,6,9,10,10]),scElev=delta([0,1,2.5,4,6,9,12]),scRetract=delta([0,2,5,8,12,15,16])*(1-.8*plane),scSpin=delta([0,3,9,17,25,31,34]),autoTwist=delta([0,2,8,15,23,29,32])*(1-.6*plane);
@@ -406,6 +412,20 @@ if(c20TestMode)window.anatomyC20ShoulderPivotAudit=(followSocket=false)=>{
  }}finally{c20ShoulderPivotProbe=null;set(0,saved[0]);set(6,saved[1]);applyPose();render();}
  if(JSON.stringify(original)!==JSON.stringify(joints.map(j=>j.m.map(m=>m.value))))throw Error('Pivot audit changed joint state');
  return {scope:'sphere-fit candidate for flexion/abduction pivot only; same rest cartilage for paired static geometry; no runtime integration or clinical validation',followSocket,fits,rows,worst};
+};
+// Dense pure-math sweep: no GPU uploads, no mesh mutation and no IK state.
+if(c20TestMode)window.anatomyC21Continuity=()=>{
+ const rows=[],basis=[[1,0,0],[0,1,0],[0,0,1]],angle=(a,b)=>Math.acos(Math.max(-1,Math.min(1,c21Dot(a,b))))/c21Rad;
+ for(const k of [0,6])for(const mode of ['abduction','combined','flexion','axial']){
+  const max=mode==='axial'?90:mode==='flexion'?150:180,steps=Math.round(max*4),samples=[];let previous=null,maxDirectionStep=0,maxBasisStep=0,maxACStep=0,maxGHStep=0;
+  for(let i=0;i<=steps;i++){const a=i/4,values=mode==='abduction'?[0,a,0]:mode==='combined'?[Math.min(56,a),a,0]:mode==='flexion'?[a,0,0]:[0,90,a-45],p=c21ShoulderPlan(k,values),axes=basis.map(b=>c21Rotate(c21Rotate(b,p.rest,p.axial),p.alignAxis,p.alignAngle));
+   if(![...p.target,...p.acNow,...p.ghNow,...axes.flat()].every(Number.isFinite))throw Error('Nonfinite shoulder plan');
+   if(previous){maxDirectionStep=Math.max(maxDirectionStep,angle(previous.target,p.target));maxBasisStep=Math.max(maxBasisStep,...axes.map((v,j)=>angle(previous.axes[j],v)));maxACStep=Math.max(maxACStep,Math.hypot(...c21Sub(p.acNow,previous.acNow)));maxGHStep=Math.max(maxGHStep,Math.hypot(...c21Sub(p.ghNow,previous.ghNow)));}
+   previous={target:p.target,acNow:p.acNow,ghNow:p.ghNow,axes};if(i===0||i===steps||i%120===0)samples.push({command:a,elevation:p.elev,target:p.target,ac:p.acNow,gh:p.ghNow,angles:p.angles});
+  }
+  rows.push({side:k===0?'left':'right',mode,steps:steps+1,maxDirectionStep,maxBasisStep,maxACStep,maxGHStep,samples});
+ }
+ return {stepDegrees:.25,rows,scope:'pure kinematic continuity, not collision or clinical validation'};
 };
 // Compare the complete rigid chain against the old mechanics in identical poses.
 if(c20TestMode)window.anatomyC21ShoulderAudit=()=>{

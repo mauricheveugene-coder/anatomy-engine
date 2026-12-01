@@ -55,6 +55,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    for(const key of ['before','after']){const p=tracked.worst[key];fs.writeFileSync('c20-report/shoulder-tracked-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
    fs.writeFileSync('c20-report/shoulder-tracked-'+name+'.json',JSON.stringify(tracked,null,2));
    console.log('C20_TRACKED_PIVOT '+JSON.stringify({name,worst:tracked.worst,rows:tracked.rows.map((q,i)=>({name:q.name,pairs:q.pairs.map((p,j)=>({side:p.side,original:p.before.outerMaxMm,staticPivot:pivot.rows[i].pairs[j].after.outerMaxMm,trackedPivot:p.after.outerMaxMm,base:p.after.baseMaxMm,worsened:p.worsened}))}))}));
+   const continuity=await page.evaluate(()=>window.anatomyC21Continuity());assert.equal(continuity.rows.length,8);
+   for(const q of continuity.rows){assert(q.maxDirectionStep<2&&q.maxBasisStep<2&&q.maxACStep<3&&q.maxGHStep<3,JSON.stringify(q));if(q.mode==='abduction'||q.mode==='combined')assert(Math.abs(q.samples.at(-1).elevation-180)<.001);}
+   fs.writeFileSync('c20-report/shoulder-continuity-'+name+'.json',JSON.stringify(continuity,null,2));console.log('C21_CONTINUITY '+JSON.stringify({name,...continuity,rows:continuity.rows.map(({samples,...q})=>q)}));
    const chain=await page.evaluate(()=>window.anatomyC21ShoulderAudit());
    assert.equal(chain.rows.length,15);assert(chain.worst);for(const q of chain.rows)for(const p of q.pairs){assert(Number.isFinite(p.after.loss));assert(p.acGap<.001&&p.ghGap<.001&&p.scGap<.001);assert(p.directionError<.01);if(q.name==='abduction-180')assert(Math.abs(p.elevation-180)<.001);}
    assert.deepEqual(chain.worst.before.target,chain.worst.after.target);
