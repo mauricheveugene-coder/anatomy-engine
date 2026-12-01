@@ -123,25 +123,62 @@ function facialDetail(top,p,target,H,smile=0,pucker=0){
  }
  return stats;
 }
-function skinBuild(top,H,J,nodes,relax=true,expression=null){
+
+// M25: existing bone SDF, bounded correction with strain and normal guards.
+function skinBoneContact(top,p,fields){
+ const valid=fields.filter(f=>f.contactOrigin&&f.contactAxes&&f.worldBounds),start=p.slice(),q=p.slice(),lip=new Set(top.lipBoundary);
+ const stats={fields:valid.length,before:0,after:0,pinnedInside:0,corrected:0,maxBefore:0,maxAfter:0,maxShift:0,accepted:false};
+ if(!valid.length)return stats;
+ const distance=(f,a)=>{const d=sub(a,f.contactOrigin),v=f.contactAxes.map(ax=>ax.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
+ const nearby=Array.from({length:p.length/3},(_,i)=>valid.filter(f=>f.worldBounds.every(([a,b],k)=>p[i*3+k]>=a-3&&p[i*3+k]<=b+3)));
+ function measure(a){let count=0,max=0;for(let i=0;i<a.length;i+=3){const v=Array.from(a.subarray(i,i+3)),d=Math.max(0,...nearby[i/3].map(f=>-distance(f,v)));if(d>.5){count++;max=Math.max(max,d);}}return {count,max};}
+ const prior=measure(start);stats.before=stats.after=prior.count;stats.maxBefore=stats.maxAfter=prior.max;
+ if(!prior.count)return stats;
+ for(let i=0;i<p.length;i+=3){const w=top.mobility[i/3],near=nearby[i/3],a=Array.from(start.subarray(i,i+3)),b=a.slice();if(!near.length)continue;
+  const worst=v=>Math.max(0,...near.map(f=>-distance(f,v)));if(worst(a)<=.5)continue;
+  if(!w){stats.pinnedInside++;continue;}
+  const cap=Math.min(3*w,lip.has(i/3)?1:3);
+  for(let pass=0;pass<4;pass++){let best=null,depth=.5;for(const f of near){const d=-distance(f,b);if(d>depth){const push=sdfPush(f,...b);if(push){depth=d;best=push;}}}if(!best)break;
+   const candidate=add(b,scale(best,w)),delta=sub(candidate,a),l=length(delta),next=l>cap?add(a,scale(delta,cap/l)):candidate;if(worst(next)>=worst(b)-1e-5)break;for(let k=0;k<3;k++)b[k]=next[k];}
+  q.set(b,i);
+ }
+ const bounds=edgeStats(top,start);
+ for(const blend of [1,.75,.5,.25,.125]){const trial=Float32Array.from(q,(v,i)=>start[i]+(v-start[i])*blend),after=edgeStats(top,trial),m=measure(trial);
+  if(m.count>prior.count||m.max>prior.max+1e-5||(m.count===prior.count&&m.max>=prior.max-1e-5))continue;
+  if(after.max>Math.max(bounds.max,Math.min(2,bounds.max+.025))||after.min<Math.min(bounds.min,Math.max(.5,bounds.min-.025))||after.over2>bounds.over2)continue;
+  let bad=false;for(let i=0;i<top.f.length;i+=3){const a=top.f[i]*3,b=top.f[i+1]*3,c=top.f[i+2]*3,u=faceCross(start,a,b,c),v=faceCross(trial,a,b,c);if(length(v)<1e-6||u.reduce((n,x,k)=>n+x*v[k],0)<=0){bad=true;break;}}if(bad)continue;
+  p.set(trial);stats.accepted=true;stats.after=m.count;stats.maxAfter=m.max;for(let i=0;i<p.length;i+=3){const d=length(sub(Array.from(p.subarray(i,i+3)),Array.from(start.subarray(i,i+3))));if(d>1e-5){stats.corrected++;stats.maxShift=Math.max(stats.maxShift,d);}}break;
+ }return stats;
+}
+// On-demand non-adjacent transverse triangle intersections. Coplanar excluded.
+function segmentTriangle(a,b,p,q,r){const d=sub(b,a),e=sub(q,p),f=sub(r,p),h=cross(d,f),dot=(u,v)=>u.reduce((n,x,k)=>n+x*v[k],0),det=dot(e,h);if(Math.abs(det)<1e-8)return false;const inv=1/det,s=sub(a,p),u=inv*dot(s,h);if(u< -1e-7||u>1+1e-7)return false;const v=inv*dot(d,cross(s,e));if(v< -1e-7||u+v>1+1e-7)return false;const t=inv*dot(f,cross(s,e));return t>1e-7&&t<1-1e-7;}
+function skinIntersectionAudit(top,p){
+ const tris=[];for(let i=0;i<top.f.length;i+=3){const ids=Array.from(top.f.subarray(i,i+3)),v=ids.map(j=>Array.from(p.subarray(j*3,j*3+3))),lo=[0,1,2].map(k=>Math.min(...v.map(a=>a[k]))),hi=[0,1,2].map(k=>Math.max(...v.map(a=>a[k])));tris.push({id:i/3,ids,v,lo,hi});}
+ tris.sort((a,b)=>a.lo[0]-b.lo[0]);let candidates=0,pairs=0;const examples=[];
+ for(let i=0;i<tris.length;i++){const a=tris[i];for(let j=i+1;j<tris.length&&tris[j].lo[0]<=a.hi[0]+1e-6;j++){const b=tris[j];if(a.ids.some(k=>b.ids.includes(k))||[1,2].some(k=>a.hi[k]<b.lo[k]-1e-6||b.hi[k]<a.lo[k]-1e-6))continue;candidates++;let hit=false;for(let k=0;k<3&&!hit;k++)hit=segmentTriangle(a.v[k],a.v[(k+1)%3],...b.v)||segmentTriangle(b.v[k],b.v[(k+1)%3],...a.v);if(hit){pairs++;if(examples.length<20)examples.push([a.id,b.id]);}}}
+ return {triangles:tris.length,candidates,pairs,examples,method:'nonadjacent transverse triangle intersections; coplanar and adjacent contacts excluded'};
+}
+
+function skinBuild(top,H,J,nodes,relax=true,expression=null,fields=[]){
  const delta=top.controls.map(a=>sub(a.side?nodes[a.side][a.key]:nodes[a.key],mix(frame(H,a.p),frame(J,a.p),jawWeight(a.p))));
  const p=new Float32Array(top.v.length);
  for(let i=0;i<p.length;i+=3){const a=Array.from(top.v.subarray(i,i+3)),q=mix(frame(H,a),frame(J,a),top.jaw[i/3]);for(let k=0;k<delta.length;k++){const w=top.weights[i/3*delta.length+k];for(let j=0;j<3;j++)q[j]+=w*delta[k][j];}p.set(q,i);}
  const target=expression?p.slice():null,tension=relax?relaxSkin(top,p):null,detail=expression?facialDetail(top,p,target,H,expression.smile,expression.pucker):null;
+ const contact=skinBoneContact(top,p,fields);
  const n=new Float32Array(p.length),out=new Float32Array(p.length*2);let minRatio=Infinity,maxRatio=0,degenerate=0;
  for(let i=0;i<top.f.length;i+=3){const ix=[top.f[i]*3,top.f[i+1]*3,top.f[i+2]*3],a=ix.map(j=>Array.from(p.subarray(j,j+3))),r=ix.map(j=>Array.from(top.v.subarray(j,j+3))),c=cross(sub(a[1],a[0]),sub(a[2],a[0]));if(length(c)<1e-6)degenerate++;for(const j of ix)for(let k=0;k<3;k++)n[j+k]+=c[k];for(let j=0;j<3;j++){const k=(j+1)%3,ratio=length(sub(a[j],a[k]))/Math.max(1e-6,length(sub(r[j],r[k])));minRatio=Math.min(minRatio,ratio);maxRatio=Math.max(maxRatio,ratio);}}
  for(let i=0;i<p.length;i+=3){out.set(p.subarray(i,i+3),i*2);out.set(unit(Array.from(n.subarray(i,i+3))),i*2+3);}
- return {out,minRatio,maxRatio,degenerate,tension,detail};
+ return {out,minRatio,maxRatio,degenerate,tension,detail,contact};
 }
 
- function create({gl,anchor,bindOffset,tint,baseBuffer,baseIndex,revision,lidState,eyeCenter,render}){
+ function create({gl,anchor,bindOffset,tint,baseBuffer,baseIndex,revision,lidState,eyeCenter,render,fieldRevision=()=>0,contactFields=()=>[]}){
   const make=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)),H=make(46),J=make(102),matrix=f=>[f[0].now,...f.slice(1).map(a=>sub(a.now,f[0].now))];
   const meshes=[...profiles.map(p=>({id:p.id,group:p.group,profile:p,f:stripF})),{id:'orbicularis-oris',group:'mouth',f:ringF},...['left','right'].map(side=>({id:side+'-orbicularis-oculi',side,group:'eyes',f:ringF}))];
   let smile=0,pucker=0,localRev=0,last='',lastPose='',updates=0,eyeOnlyUpdates=0,lastNodes=null,skinVisible=false,skin=null,skinVB=null,skinIB=null,skinKey='',skinState=null,skinUpdates=0;
   function setSmile(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==smile||(v>0&&pucker>0)){smile=v;if(v>0)pucker=0;localRev++;render();}return true;}
   function setPucker(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==pucker||(v>0&&smile>0)){pucker=v;if(v>0)smile=0;localRev++;render();}return true;}
   function setSkin(v){skinVisible=!!v;render();return true;}
-  function drawSkin(){if(!skinVisible)return;try{const key=revision()+'|'+localRev;if(!skin){skin=prepareSkin(skinTopology());skinVB=gl.createBuffer();skinIB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,skin.f,gl.STATIC_DRAW);}if(key!==skinKey){const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);skinState=skinBuild(skin,h,j,nodes,true,{smile,pucker});gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);gl.bufferData(gl.ARRAY_BUFFER,skinState.out,gl.DYNAMIC_DRAW);skinKey=key;skinUpdates++;}gl.uniform3f(tint,.71,.50,.40);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.drawElements(gl.TRIANGLES,skin.f.length,gl.UNSIGNED_SHORT,0);}finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
+  function drawSkin(){if(!skinVisible)return;try{const key=revision()+'|'+localRev+'|'+fieldRevision();if(!skin){skin=prepareSkin(skinTopology());skinVB=gl.createBuffer();skinIB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,skin.f,gl.STATIC_DRAW);}if(key!==skinKey){const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);skinState=skinBuild(skin,h,j,nodes,true,{smile,pucker},contactFields());gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);gl.bufferData(gl.ARRAY_BUFFER,skinState.out,gl.DYNAMIC_DRAW);skinKey=key;skinUpdates++;}gl.uniform3f(tint,.71,.50,.40);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.drawElements(gl.TRIANGLES,skin.f.length,gl.UNSIGNED_SHORT,0);}finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
   function draw(selection){const visible=meshes.filter(m=>!selection.size||selection.has('preview:head')||selection.has('face:'+m.group));if(!visible.length)return;try{
    const lid=lidState(),pose=revision()+'|'+localRev,key=pose+'|'+lid.revision;if(key!==last){const eyeOnly=pose===lastPose;const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);lastNodes=nodes;
     for(const m of meshes){if(eyeOnly&&m.group!=='eyes')continue;m.state=m.profile?strip(m.profile,h,j,nodes):m.group==='mouth'?lipRing(nodes,h):eyeRing(h,eyeCenter(m.side),lid.visible?lid.closure:0);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.f,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);}
@@ -149,7 +186,8 @@ function skinBuild(top,H,J,nodes,relax=true,expression=null){
    }
    gl.uniform3f(tint,.48,.30,.28);for(const m of visible){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.f.length,gl.UNSIGNED_SHORT,0);}
   }finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
-  return {draw,drawSkin,setSkin,isSkinVisible:()=>skinVisible,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,tension:skinState?.tension??null,detail:skinState?.detail??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'M24 bounded lip-edge refinement and shallow expression crease; no physical skin or self-intersection audit'})};
+  function auditSkin(){if(!skin||!skinState)return null;const p=new Float32Array(skin.v.length);for(let i=0;i<p.length;i+=3)p.set(skinState.out.subarray(i*2,i*2+3),i);return skinIntersectionAudit(skin,p);}
+  return {draw,drawSkin,auditSkin,setSkin,isSkinVisible:()=>skinVisible,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,tension:skinState?.tension??null,detail:skinState?.detail??null,contact:skinState?.contact??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'M25 bounded bone SDF contact; on-demand transverse intersection audit; no clinical tissue model'})};
  }
- return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,skinTopology,prepareSkin,skinBuild,relaxSkin,edgeStats,facialDetail,create};
+ return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,skinTopology,prepareSkin,skinBuild,relaxSkin,edgeStats,facialDetail,skinBoneContact,skinIntersectionAudit,create};
 })();
