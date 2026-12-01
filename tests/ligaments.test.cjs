@@ -548,3 +548,16 @@ assert.equal(A.kneeEvidenceComparison('MCL',30,36).directionMatches,false);
 assert.equal(A.kneeEvidenceComparison('LCL',30,30).observed,'unchanged');
 assert.throws(()=>A.kneeEvidenceComparison('ACL',0,30));
 console.log('PASS sourced knee directional benchmark without inferred slack length or clinical limits');
+
+// Stage 34: isolated internal tibial rotation, mirror symmetry and no anchor mutation.
+const rotationLeft={id:'ACL',side:'left',A:{now:[2,-3,1]},B:{now:[0,-4,0]}};
+const rotationRight={id:'ACL',side:'right',A:{now:[-2,-3,1]},B:{now:[0,-4,0]}};
+const rotationBefore=JSON.stringify([rotationLeft,rotationRight]);
+const rotL=A.kneeRotationPreview(rotationLeft,[0,0,0],[0,0,-10],18),rotR=A.kneeRotationPreview(rotationRight,[0,0,0],[0,0,-10],18);
+assert(rotL.previewTargetMm[0]<0&&rotR.previewTargetMm[0]>0);
+assert(Math.abs(rotL.rotatedChordMm-rotR.rotatedChordMm)<1e-10);
+assert(Math.abs(Math.hypot(...rotL.previewTargetMm)-4)<1e-10);
+assert.equal(A.kneeRotationPreview(rotationLeft,[0,0,0],[0,0,-10],0).deltaMm,0);
+assert.equal(JSON.stringify([rotationLeft,rotationRight]),rotationBefore);
+assert.throws(()=>A.kneeRotationPreview(rotationLeft,[0,0,0],[0,0,0],18));
+console.log('PASS isolated knee axial rotation sensitivity, bilateral symmetry and immutable anchors');
