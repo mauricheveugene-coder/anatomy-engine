@@ -4,3 +4,5 @@ Rebase only the C21 runtime shoulder algorithm onto main 5ae3db6fba8d3d94f6bd19f
 
 ## 2.3.33 refresh
 All seven checks on 660b693c passed (ordinary browser, shoulder preview, SDF coverage, modular, renderer, cartilage, update guard). Both browsers tested ten poses, 180° bilateral endpoints and zero hybrid convergence fallbacks. Main advanced to 013dc38282569c3eb2de2350e781e71ed1bb5dcd; preserve newer muscle-preview, studio and cache changes. Fresh merged-tree checks required before release. 
+## 2.3.36 refresh
+All seven workflow checks passed on 2.3.33, commit b50fc0c8. Rebase onto main 96fc156b preserving M04 muscle volume/contact preview, automatic fitViewScale, visualViewport/ResizeObserver, and updated studio. C21 algorithm unchanged, legacy default preserved. New tree requires fresh regression coverage; no claim of collision clearance.
