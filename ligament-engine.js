@@ -305,7 +305,7 @@ function createSpine(bones,vertices,anchor,chain){
  }
  // Select actual vertex within a local region; separate anterior body, arch and posterior processes.
  function landmark(id,kind,side,lower){
-  const {min:a,max:b,pts}=bounds.get(id),dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],cx=(a[0]+b[0])/2;
+  let {min:a,max:b,pts}=bounds.get(id);if(id===chain[23]&&side===0){const cx=(a[0]+b[0])/2,central=pts.filter(p=>Math.abs(p[0]-cx)<=12);if(central.length>=8){pts=central;a=[0,1,2].map(k=>Math.min(...central.map(p=>p[k])));b=[0,1,2].map(k=>Math.max(...central.map(p=>p[k])));}}const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],cx=(a[0]+b[0])/2;
   const x=kind==='LF'?cx+side*dx*.19:kind==='ITL'?cx+side*dx*.44:cx;
   const y=a[1]+dy*({ALL:.04,PLL:.35,LF:.69,ISL:.85,SSL:.97,ITL:.54}[kind]);
   const z=a[2]+dz*(lower?.17:.83);
