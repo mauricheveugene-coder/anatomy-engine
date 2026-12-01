@@ -71,16 +71,43 @@ function prepareSkin(top){
   for(let k=0;k<controls.length;k++){const a=controls[k],d=Math.hypot((p[0]-a.p[0]),(p[1]-a.p[1])*.7,(p[2]-a.p[2]));const w=smooth(clamp(1-d/a.radius));weights[i/3*controls.length+k]=w;sum+=w;}
   if(sum>1)for(let k=0;k<controls.length;k++)weights[i/3*controls.length+k]/=sum;
  }
- return {...top,controls,weights,jaw};
+ // M23: rest-edge constraints and region mobility. Outside the perioral region the
+ // previous skinning targets are hard-pinned; near lip contours mobility is reduced.
+ const map=new Map(),mobility=new Float32Array(top.v.length/3);
+ for(let i=0;i<top.f.length;i+=3)for(let k=0;k<3;k++){let a=top.f[i+k],b=top.f[i+(k+1)%3];if(a>b)[a,b]=[b,a];const key=a+':'+b;if(!map.has(key)){a*=3;b*=3;map.set(key,{a,b,len:Math.hypot(top.v[a]-top.v[b],top.v[a+1]-top.v[b+1],top.v[a+2]-top.v[b+2])});}}
+ for(let i=0;i<top.v.length;i+=3){const x=top.v[i],z=top.v[i+2],mouth=Math.hypot(x/45,(z-1461)/39),lip=Math.hypot(x/26,(z-1461)/7);mobility[i/3]=smooth(clamp((1.3-mouth)/.65))*(.5+.5*smooth(clamp((lip-.65)/.7)));}
+ return {...top,controls,weights,jaw,edges:[...map.values()],mobility};
 }
-function skinBuild(top,H,J,nodes){
+function edgeStats(top,p){let min=Infinity,max=0,over2=0,underHalf=0;for(const {a,b,len} of top.edges){const q=Math.hypot(p[a]-p[b],p[a+1]-p[b+1],p[a+2]-p[b+2])/len;min=Math.min(min,q);max=Math.max(max,q);over2+=q>2;underHalf+=q<.5;}return {min,max,over2,underHalf};}
+function faceCross(p,a,b,c){const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],X=p[c]-p[a],Y=p[c+1]-p[a+1],Z=p[c+2]-p[a+2];return [y*Z-z*Y,z*X-x*Z,x*Y-y*X];}
+function relaxSkin(top,p){
+ const before=edgeStats(top,p),stats={before,after:before,passes:0,maxShift:0,maxLipShift:0,pinned:0,orientationRejected:0,accepted:false};
+ for(const w of top.mobility)if(w===0)stats.pinned++;
+ if(before.max<=1.5&&before.min>=.65)return stats;
+ const target=p.slice(),q=Float64Array.from(p),mob=top.mobility;
+ for(let pass=0;pass<24;pass++){
+  for(const {a,b,len} of top.edges){const ma=mob[a/3],mb=mob[b/3],sum=ma+mb;if(sum<1e-8)continue;const x=q[b]-q[a],y=q[b+1]-q[a+1],z=q[b+2]-q[a+2],l=Math.hypot(x,y,z),goal=Math.max(.65*len,Math.min(1.5*len,l));if(l<1e-8||Math.abs(l-goal)<1e-5)continue;const k=.8*(l-goal)/l,wa=k*ma/sum,wb=k*mb/sum;q[a]+=x*wa;q[a+1]+=y*wa;q[a+2]+=z*wa;q[b]-=x*wb;q[b+1]-=y*wb;q[b+2]-=z*wb;}
+  for(let i=0;i<q.length;i+=3){const x=q[i]-target[i],y=q[i+1]-target[i+1],z=q[i+2]-target[i+2],l=Math.hypot(x,y,z),k=Math.min(.965,14*mob[i/3]/Math.max(1e-8,l));q[i]=target[i]+x*k;q[i+1]=target[i+1]+y*k;q[i+2]=target[i+2]+z*k;}
+ }
+ stats.passes=24;
+ // Reject face-normal reversals relative to the original posed patch, not an
+ // absolute clinical self-intersection guarantee. Try a reduced correction.
+ for(const blend of [1,.75,.5,.25]){const trial=Float32Array.from(q,(v,i)=>target[i]+(v-target[i])*blend);let bad=0;
+  for(let i=0;i<top.f.length;i+=3){const a=top.f[i]*3,b=top.f[i+1]*3,c=top.f[i+2]*3,u=faceCross(target,a,b,c),v=faceCross(trial,a,b,c);if(Math.hypot(...v)<1e-6||u[0]*v[0]+u[1]*v[1]+u[2]*v[2]<=0)bad++;}
+  if(bad){stats.orientationRejected+=bad;continue;}const after=edgeStats(top,trial);if(after.max>before.max+1e-6||after.min<before.min-1e-6||after.over2>before.over2)continue;
+  p.set(trial);stats.after=after;stats.accepted=true;for(let i=0;i<p.length;i+=3){const d=Math.hypot(p[i]-target[i],p[i+1]-target[i+1],p[i+2]-target[i+2]);stats.maxShift=Math.max(stats.maxShift,d);if(Math.hypot(top.v[i]/26,(top.v[i+2]-1461)/7)<1)stats.maxLipShift=Math.max(stats.maxLipShift,d);}break;
+ }
+ return stats;
+}
+function skinBuild(top,H,J,nodes,relax=true){
  const delta=top.controls.map(a=>sub(a.side?nodes[a.side][a.key]:nodes[a.key],mix(frame(H,a.p),frame(J,a.p),jawWeight(a.p))));
  const p=new Float32Array(top.v.length);
  for(let i=0;i<p.length;i+=3){const a=Array.from(top.v.subarray(i,i+3)),q=mix(frame(H,a),frame(J,a),top.jaw[i/3]);for(let k=0;k<delta.length;k++){const w=top.weights[i/3*delta.length+k];for(let j=0;j<3;j++)q[j]+=w*delta[k][j];}p.set(q,i);}
+ const tension=relax?relaxSkin(top,p):null;
  const n=new Float32Array(p.length),out=new Float32Array(p.length*2);let minRatio=Infinity,maxRatio=0,degenerate=0;
  for(let i=0;i<top.f.length;i+=3){const ix=[top.f[i]*3,top.f[i+1]*3,top.f[i+2]*3],a=ix.map(j=>Array.from(p.subarray(j,j+3))),r=ix.map(j=>Array.from(top.v.subarray(j,j+3))),c=cross(sub(a[1],a[0]),sub(a[2],a[0]));if(length(c)<1e-6)degenerate++;for(const j of ix)for(let k=0;k<3;k++)n[j+k]+=c[k];for(let j=0;j<3;j++){const k=(j+1)%3,ratio=length(sub(a[j],a[k]))/Math.max(1e-6,length(sub(r[j],r[k])));minRatio=Math.min(minRatio,ratio);maxRatio=Math.max(maxRatio,ratio);}}
  for(let i=0;i<p.length;i+=3){out.set(p.subarray(i,i+3),i*2);out.set(unit(Array.from(n.subarray(i,i+3))),i*2+3);}
- return {out,minRatio,maxRatio,degenerate};
+ return {out,minRatio,maxRatio,degenerate,tension};
 }
 
  function create({gl,anchor,bindOffset,tint,baseBuffer,baseIndex,revision,lidState,eyeCenter,render}){
@@ -98,7 +125,7 @@ function skinBuild(top,H,J,nodes){
    }
    gl.uniform3f(tint,.48,.30,.28);for(const m of visible){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.f.length,gl.UNSIGNED_SHORT,0);}
   }finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
-  return {draw,drawSkin,setSkin,isSkinVisible:()=>skinVisible,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'weighted kinematic skin patch; no tissue constitutive model or collision audit'})};
+  return {draw,drawSkin,setSkin,isSkinVisible:()=>skinVisible,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,tension:skinState?.tension??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'M23 bounded edge-strain relaxation, soft lip anchors and hard outer pins; not physical elasticity or self-intersection audit'})};
  }
- return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,skinTopology,prepareSkin,skinBuild,create};
+ return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,skinTopology,prepareSkin,skinBuild,relaxSkin,edgeStats,create};
 })();
