@@ -198,6 +198,61 @@ function createAnkles(bones,vertices,anchor,footIds){
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles};
+
+// Stage 6: approximate wrist and proper digital collateral bands.
+// Carpal bones remain a rigid group in this rig; fingers use independent bone anchors.
+function createHands(bones,vertices,anchor,handIds,fingerGroups){
+ const bands=[],errors=[];
+ const center=id=>mul(add(bones[id][2],bones[id][3]),.5);
+ const half=(id,axis)=>bones[id][3].reduce((s,x,k)=>s+Math.abs(axis[k])*(x-bones[id][2][k])*.5,0);
+ function emit(side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ref){
+  try{
+   const a=nearest(bones,vertices,aId,aSeed),b=nearest(bones,vertices,bId,bSeed),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100)throw Error('Hand band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,mul(ref,10)));
+   bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({side,id,message:String(error.message||error)});}
+ }
+ for(const side of [{name:'left',s:1,r:90,u:99,ids:handIds[0]},{name:'right',s:-1,r:154,u:193,ids:handIds[1]}]){
+  const lookup=re=>side.ids.find(id=>re.test(bones[id]?.[0]||''));
+  const sc=lookup(/scaphoid/i),lu=lookup(/lunate/i),tr=lookup(/triquetr/i),ca=lookup(/capitate/i);
+  if([sc,lu,tr,ca].some(x=>x==null)){errors.push({side:side.name,message:'Carpal mapping',sc,lu,tr,ca});continue;}
+  const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3],u=side.s===1?x:1-x;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+  const r=side.r,u=side.u;
+  // y=- anterior/palmar, y=+ dorsal in the existing rest pose.
+  const specs=[
+   ['RSC','Луче-ладьевидно-головчатая',r,[.85,.12,.02],ca,[.65,.08,.68],3.7,1.1,2],
+   ['LRL','Длинная луче-полулунная',r,[.62,.08,.016],lu,[.4,.08,.3],3.2,1.1,1],
+   ['SRL','Короткая луче-полулунная',r,[.22,.13,.009],lu,[.24,.15,.85],2.7,1,1],
+   ['DRC','Тыльная лучезапястная',r,[.75,.93,.018],tr,[.35,.93,.4],3.3,1.1,2],
+   ['DIC','Тыльная межзапястная',tr,[.25,.95,.4],sc,[.78,.95,.35],2.7,.9,1],
+   ['SL-D','Ладьевидно-полулунная — тыльная часть',sc,[.15,.85,.7],lu,[.85,.85,.7],2.1,.85,0],
+   ['SL-V','Ладьевидно-полулунная — ладонная часть',sc,[.15,.15,.45],lu,[.85,.15,.45],1.8,.75,0],
+   ['LT-D','Полулунно-трёхгранная — тыльная часть',lu,[.15,.85,.7],tr,[.85,.85,.7],2,.8,0],
+   ['LT-V','Полулунно-трёхгранная — ладонная часть',lu,[.15,.15,.45],tr,[.85,.15,.45],1.8,.7,0],
+   ['RCL-W','Лучевая коллатеральная запястья',r,[.95,.5,.005],sc,[.96,.5,.55],2.2,.9,1],
+   ['DRUL','Тыльная лучелоктевая',r,[.05,.94,.02],u,[.85,.94,.015],2.5,.9,1],
+   ['VRUL','Ладонная лучелоктевая',r,[.05,.06,.02],u,[.85,.06,.015],2.5,.9,1]
+  ];
+  for(const [id,name,a,b,c,d,w,h,bow] of specs)emit(side.name,id,name,a,c,seed(a,...b),seed(c,...d),w,h,bow,[side.s,0,0]);
+  const groups=fingerGroups.filter(g=>g.side===side.name);
+  if(groups.length!==5||groups.some(g=>g.met<0||g.ids.length<2)){errors.push({side:side.name,message:'Finger mapping'});continue;}
+  for(let digit=0;digit<groups.length;digit++){
+   const g=groups[digit],chain=[g.met,...g.ids];
+   for(let j=0;j<chain.length-1;j++){
+    const a=chain[j],b=chain[j+1],A=center(a),B=center(b),long=unit(sub(B,A));
+    const lateral=unit(cross(long,[0,-1,0]));
+    for(const sign of [-1,1]){
+     const v=mul(lateral,sign),aSeed=add(add(A,mul(long,half(a,long)*.70)),mul(v,half(a,v)*.88)),bSeed=add(add(B,mul(long,-half(b,long)*.78)),mul(v,half(b,v)*.88));
+     const joint=j===0?'MCP':g.ids.length===2?'IP':j===1?'PIP':'DIP';
+     emit(side.name,'D'+(digit+1)+'-'+joint+'-'+(sign===1?'R':'U'),'Коллатеральная связка пальца '+(digit+1)+' '+joint,a,b,aSeed,bSeed,j===0?2:1.35,j===0?.8:.55,.6,v);
+    }
+   }
+  }
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
