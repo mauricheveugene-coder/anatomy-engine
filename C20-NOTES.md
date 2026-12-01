@@ -20,3 +20,6 @@ Cache only the rest-extrusion compression target when the full participating bon
 
 ## C20.11 topology repair candidate
 Generate a separate repaired index candidate in CI, retaining all vertices and all nonzero-area triangle order/winding. Exact integer cross product identifies zero-area triangles. Report coincident vertices, duplicate face orientation, and index versus diagnostic welded edge topology for each bone. No vertex welding, hole closing, original data replacement, or collider change. Candidate must be visually and topologically reviewed before runtime integration.
+
+## C20.12 contact map
+Opt-in test-only snapshot samples the actual deformed outer vertices against declared opposing bone SDFs, records negative distances over 0.1 mm, and draws red x-ray cross markers. CI saves full view and worst-site close-up PNGs plus per-mesh/vertex JSON. No automatic deformation or topology change. This is vertex sampling, not continuous triangle collision or full cartilage/own-bone attachment validation.

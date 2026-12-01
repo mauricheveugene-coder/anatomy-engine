@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
   try{
    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
-   await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
+   await page.goto('http://127.0.0.1:8000/index.html?c20test=1&c20adaptive=0',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyCartilage==='function');
    await page.locator('#cartilageLayer').click();
    await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===601&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
@@ -18,6 +18,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    assert.equal(snapshot.total,snapshot.costal+snapshot.articular+snapshot.discs+snapshot.menisci+snapshot.labra+snapshot.nasal+snapshot.pubic+snapshot.jointDiscs);
    assert.deepEqual(snapshot.errors,[]);
    assert.equal(snapshot.total,601);
+   // Diagnostic render from the actual posed geometry. The markers intentionally
+   // use x-ray depth override; no markers or audit cost in the normal app.
+   const audit=await page.evaluate(()=>window.anatomyC20ContactAudit(.1));
+   assert.equal(audit.rows.length,546);assert.equal(audit.missingMeshes,0);assert(audit.tested>0);assert(audit.penetrating>0);assert(audit.points.every(p=>Number.isFinite(p.depthMm)&&p.depthMm>.1&&p.world.every(Number.isFinite)));
+   assert.equal(audit.points.length,audit.rows.reduce((n,r)=>n+r.penetrating,0));assert(Math.abs(audit.maxMm-audit.points[0].depthMm)<1e-8);
+   const full=await page.evaluate(()=>window.anatomyC20Capture({view:{mag:1,a:0},fullLod:true}));const pixel=Buffer.from(full.pixels,'base64');let red=0;for(let i=0;i<pixel.length;i+=4)if(pixel[i]>100&&pixel[i]>pixel[i+1]*3&&pixel[i]>pixel[i+2]*3)red++;assert(red>0,'no visible diagnostic markers');
+   fs.mkdirSync('c20-report',{recursive:true});fs.writeFileSync('c20-report/contact-map-'+name+'.json',JSON.stringify(audit));await page.locator('#c').screenshot({path:'c20-report/contact-map-'+name+'.png'});
+   const view=await page.evaluate(p=>{const c=document.getElementById('c'),w=c.clientWidth,h=c.clientHeight,f=Number(document.getElementById('height').value)*10/1706.75,s=Math.min((w-65)/1800,h*.84/2100),mag=4;return {mag,a:0,panX:-p[0]*f*s*mag,panY:-.44*mag*h+(p[2]-782.895+853.375)*f*s*mag};},audit.points[0].world);
+   await page.evaluate(view=>window.anatomyC20Capture({view,fullLod:true}),view);await page.locator('#c').screenshot({path:'c20-report/contact-worst-'+name+'.png'});
+   console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
+   await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});
    // Measure end-to-end UI input handling plus the next two animation callbacks,
    // not GPU time or device FPS. No absolute CI timing gate.
    async function trial(on){
