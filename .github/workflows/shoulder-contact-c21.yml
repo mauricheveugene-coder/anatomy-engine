@@ -6,6 +6,9 @@ on:
     paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
   pull_request:
     paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
+concurrency:
+  group: c21-contact-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -21,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: |
           node --check engine.js
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
