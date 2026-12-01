@@ -335,6 +335,22 @@ window.anatomyLigamentMotionSnapshot=({group,mechanics=true}={})=>{
   return {key:ligamentKey(group,b),...AnatomyLigaments.motionSnapshot(b,baseline,routed)};
  }),annularExcluded:true,clinicalValidated:false};
 };
+// Explicit read-only stabilization preview. Reset history when SDF coverage changes.
+window.anatomyLigamentStabilizationPreview=({group,mechanics=true,previous=null}={})=>{
+ if(!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ if(previous&&(previous.group!==group||previous.mechanics!==mechanics||!Array.isArray(previous.reports)))throw Error('Motion snapshot mismatch');
+ prepareSdfContact();
+ const g=ligamentGroups.find(([key])=>key===group)[2],fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length);
+ const complete=new Set(fields.map(f=>f.id)).size===bones.length,history=previous&&previous.fieldRevision===c20FieldRevision?previous:null;
+ const bonePenalty=p=>{if(!complete)return null;let depth=0;for(const f of fields){const d=ligamentOwnerDistance(f,p);if(d!==null)depth=Math.max(depth,-d-.5);}return depth;};
+ const reports=g.bands.map(b=>{
+  const key=ligamentKey(group,b),baseline=AnatomyLigaments.mesh(b,12,10,null,mechanics),routed=AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b),mechanics);
+  const old=history?.reports.find(r=>r.key===key)||null;
+  const {data,...summary}=AnatomyLigaments.stabilizeMotion(b,baseline,routed,old,bonePenalty);
+  return {key,...AnatomyLigaments.motionSnapshot(b,baseline,data),stabilization:summary};
+ });
+ return {group,mechanics,fieldRevision:c20FieldRevision,poseRevision:c20PoseRevision,completeBoneCoverage:complete,historyReset:!!previous&&!history,reports,previewOnly:true,clinicalValidated:false};
+};
 window.anatomyLigamentMotionDelta=(a,b)=>{
  if(a.group!==b.group||a.mechanics!==b.mechanics||a.reports.length!==b.reports.length)throw Error('Motion snapshot mismatch');
  return {group:a.group,fieldRevisionChanged:a.fieldRevision!==b.fieldRevision,reports:b.reports.map(r=>{
