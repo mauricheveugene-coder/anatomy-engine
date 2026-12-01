@@ -24,6 +24,34 @@ const AnatomyLigaments=Object.freeze((()=>{
    }
   }return list;
  }
+ // Experimental PCL bundle registration, kept outside the production ligament list.
+ // AL femoral seed is more anterior/lateral/distal than PM; tibial AL is
+ // anterior/proximal to PM. Offsets are heuristic model-space guesses, not
+ // measured subject-specific footprints or coordinates copied from a paper.
+ function createPclCandidates(bones,vertices,anchor){
+  const bands=[],errors=[],spec=specs.find(b=>b.id==='PCL');
+  for(const side of [{name:'left',s:1,femur:74,tibia:95},{name:'right',s:-1,femur:169,tibia:189}]){
+   try{
+    if(!/femur/i.test(bones[side.femur][0])||!/tibia/i.test(bones[side.tibia][0]))throw Error('PCL bone mapping');
+    const mirror=p=>[p[0]*side.s,p[1],p[2]];
+    const choices=[{id:'PCL-AL',name:'ЗКС — переднелатеральный пучок',fromOffset:[3,-3,-3],toOffset:[0,-2.5,2.5],areaShare:.6},{id:'PCL-PM',name:'ЗКС — заднемедиальный пучок',fromOffset:[-3,3,3],toOffset:[0,2.5,-2.5],areaShare:.4}];
+    const registered=choices.map(c=>{
+     const a=nearest(bones,vertices,side.femur,mirror(add(spec.from,c.fromOffset)));
+     const z=nearest(bones,vertices,side.tibia,mirror(add(spec.to,c.toOffset)));
+     const restLength=length(sub(z.point,a.point));
+     if(restLength<2)throw Error('Degenerate PCL candidate');
+     return {c,a,z,restLength};
+    });
+    const separationMm=[length(sub(registered[0].a.point,registered[1].a.point)),length(sub(registered[0].z.point,registered[1].z.point))];
+    if(separationMm.some(d=>d<1))throw Error('PCL candidate footprints not resolved by mesh');
+    for(const {c,a,z,restLength} of registered){
+     const scale=Math.sqrt(c.areaShare);
+     bands.push({...spec,...c,side:side.name,A:anchor(side.femur,a.point),B:anchor(side.tibia,z.point),axis:anchor(side.femur,add(a.point,[side.s*spec.sign*10,0,0])),bones:[side.femur,side.tibia],width:spec.width*scale,depth:spec.depth*scale,restLength,registrationMm:[a.distance,z.distance],separationMm:separationMm.slice(),candidateOnly:true});
+    }
+   }catch(e){errors.push({side:side.name,message:String(e.message||e)});}
+  }
+  return {bands,errors,clinicalValidated:false};
+ }
  function state(b){const a=b.A.now,z=b.B.now,d=sub(z,a),L=length(d),u=unit(d),ref=unit(sub(b.axis.now,a)),trans=sub(ref,mul(u,dot(ref,u))),v=length(trans)>1e-6?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0]));return {a,z,d,L,u,v,strain:L/b.restLength-1};}
  // Experimental local ring translation: rigid attachments, bounded displacement,
  // no modification of anchor coordinates and no clinical constraint claims.
@@ -1123,6 +1151,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
