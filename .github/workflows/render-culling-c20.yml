@@ -1,0 +1,19 @@
+name: C20 adaptive renderer verification
+on:
+  pull_request:
+    paths: ['renderer.js','engine.js','tests/render-culling-c20.cjs','.github/workflows/render-culling-c20.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          node --check renderer.js
+          node --check engine.js
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/render-culling-c20.cjs
