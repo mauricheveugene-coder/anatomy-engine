@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: ['c21-preview-stable-2332']
-    paths: ['engine.js','tests/shoulder-contact-c21.cjs','.github/workflows/shoulder-contact-c21.yml']
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
   pull_request:
-    paths: ['engine.js','tests/shoulder-contact-c21.cjs','.github/workflows/shoulder-contact-c21.yml']
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
 permissions:
   contents: read
 jobs:
@@ -31,3 +31,32 @@ jobs:
         with:
           name: c21-contact-report-${{ matrix.browser }}
           path: c21-contact-report/
+  release-gate:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/evaluate-c21-contact.cjs --selftest
+      - uses: actions/download-artifact@v4
+        with:
+          name: c21-contact-report-chromium
+          path: gate-input/chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: c21-contact-report-webkit
+          path: gate-input/webkit
+      - name: Evaluate both browser reports
+        run: |
+          mkdir -p gate-output
+          set +e
+          node tools/evaluate-c21-contact.cjs gate-input/chromium/chromium.json gate-input/webkit/webkit.json > gate-output/decision.json
+          code=$?
+          set -e
+          node -e 'const r=require("./gate-output/decision.json");for(const b of r.results)console.log(b.browser+": regression="+!b.noRegression+", measuredClear="+b.measuredClear+", liveClear="+b.liveClear);console.log("Release eligible: "+r.releaseEligible)' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c21-release-decision
+          path: gate-output/
