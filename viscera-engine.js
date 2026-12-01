@@ -146,6 +146,22 @@ function correctVesselContact(p,out,idx,contact,stats){
   return worst(tests,[0,0,0]);};
  const strip=(a,b,sa,sb)=>stripHit(a,b,sa,sb).depth;
 
+// V21: limit new geometric damage while correcting exterior bone contact.
+// Existing pose violations may improve but may not be made worse.
+ const routeSafe=(j,changes)=>{
+  const at=(k,proposed)=>{const r=rings[k],s=proposed&&changes.has(k)?changes.get(k):r.shift;return r.center.map((x,i)=>x+s[i]);};
+  const ratio=(k,proposed)=>Math.hypot(...vSub(at(k,proposed),at(k-1,proposed)))/Math.max(.01,p.vessel?.distances[k-1]??length(rings[k-1],rings[k]));
+  for(let k=Math.max(1,j-1);k<=Math.min(count-1,j+1);k++){
+   const a=ratio(k,false),b=ratio(k,true);
+   if(b<Math.min(.55,a)-1e-5||b>Math.max(1.45,a)+1e-5)return false;
+  }
+  for(let k=Math.max(1,j-2);k<=Math.min(count-2,j+1);k++){
+   const a=turn(at(k-1,false),at(k,false),at(k+1,false)),b=turn(at(k-1,true),at(k,true),at(k+1,true));
+   if(b>Math.max(57,a)+1e-5)return false;
+  }return true;
+ };
+
+
 // V20: project both ends of a penetrating surface strip, preserving each ring.
  for(let sweep=0;sweep<6;sweep++){let progress=false;
   for(let k=1;k<count;k++){const j=sweep%2?k:count-k,A=rings[j-1],B=rings[j];
@@ -157,6 +173,7 @@ function correctVesselContact(p,out,idx,contact,stats){
     const a=limit(A.shift.map((x,k)=>x+push[k]*f*wa)),b=limit(B.shift.map((x,k)=>x+push[k]*f*wb));
     const ha=worst(A.tests,a),hb=worst(B.tests,b),d=strip(A,B,a,b);
     if(d>=hit.depth-1e-5||ha.depth>A.hit.depth+.0001||hb.depth>B.hit.depth+.0001)continue;
+    if(!routeSafe(j,new Map([[j-1,a],[j,b]]))){stats.routeRejected++;continue;}
     if(L&&strip(L,A,L.shift,a)>oldL+.0001||R&&strip(B,R,b,R.shift)>oldR+.0001)continue;
     A.shift=a;B.shift=b;A.hit=ha;B.hit=hb;stats.stripSteps++;progress=true;accepted=true;break search;
    }
@@ -178,7 +195,7 @@ function correctVesselContact(p,out,idx,contact,stats){
     const next=limit(old.map((x,k)=>x+(target[k]-x)*t)),hit=worst(B.tests,next);
     if(hit.depth>prev+.0001||strip(A,B,A.shift,next)>oldL+.0001||strip(B,C,next,C.shift)>oldR+.0001)continue;
     const c=B.center.map((x,k)=>x+next[k]);
-    if(turn(center(A),c,center(C))>angle0+.01)continue;
+    if(turn(center(A),c,center(C))>angle0+.01||!routeSafe(j,new Map([[j,next]])))continue;
     B.shift=next;B.hit=hit;stats.smoothingSteps++;break;
    }
   }
@@ -202,7 +219,7 @@ function correctVesselContact(p,out,idx,contact,stats){
   for(let q=0;q<p.nv;q++){const norm=vUnit(Array.from(normals.subarray(q*3,q*3+3)));if(norm)out.set(norm,(p.base+q)*6+3);}
  }
 }
-function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0,roughBefore:0,roughAfter:0,smoothingSteps:0,peakTurnBefore:0,peakTurnAfter:0,sharpBends:0,residualStrips:0,maxStripDepth:0,stripSteps:0};}
+function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0,roughBefore:0,roughAfter:0,smoothingSteps:0,peakTurnBefore:0,peakTurnAfter:0,sharpBends:0,residualStrips:0,maxStripDepth:0,stripSteps:0,routeRejected:0};}
 
 
 // V12: explicit parent-child continuity constraints for external vessel envelopes.
