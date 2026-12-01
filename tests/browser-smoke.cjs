@@ -149,6 +149,20 @@ const assert=require('node:assert/strict');
    const muscles=await page.evaluate(()=>window.anatomyMuscleDiagnostics());
    assert.equal(muscles.length,16,'expected 16 arm muscle meshes');
    assert(muscles.every(m=>Number.isFinite(m.restVolume)&&m.restVolume>0&&Number.isFinite(m.volumeRatio)),'finite muscle geometry');
+   await page.waitForFunction(()=>window.anatomyLigamentMuscleContact({group:'elbow'}).coverage.every(x=>x.availableMeshes>0),{},{timeout:30000});
+   for(const group of ['elbow','shoulder-girdle']){
+    const tissue=await page.evaluate(group=>({vertices:window.anatomyLigamentMuscleContact({group}),surface:window.anatomyLigamentMuscleContact({group,mode:'surface'})}),group);
+    assert.equal(tissue.surface.reports.length,tissue.vertices.reports.length);
+    assert(tissue.surface.coverage.every(x=>x.indexedTriangles>0));
+    assert.equal(tissue.surface.signedPenetration,false);
+    assert.equal(tissue.surface.forceCoupling,false);
+    for(const r of tissue.surface.reports){
+     assert(r.status!=='unavailable');
+     assert(r.minDistanceMm===null||r.minDistanceMm<=2+1e-8);
+    }
+    console.log(name+': LIGAMENT_TISSUE_SURFACE '+JSON.stringify({group,coverage:tissue.surface.coverage,nearbyModels:tissue.surface.reports.filter(r=>r.status==='nearby-vertices').length,nearMixed:tissue.surface.reports.reduce((n,r)=>n+r.nearMixed,0)}));
+   }
+
    assert.equal(await page.locator('#layer').getAttribute('aria-pressed'),'true');
    await clickControl(page,'skeletal');
    await page.waitForTimeout(500);
