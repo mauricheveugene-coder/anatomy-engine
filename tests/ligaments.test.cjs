@@ -396,3 +396,20 @@ assert.equal(A.auditTopology(guidedMesh).reversedNormals,0);
 assert.deepEqual(attachmentProbe.A.now,[0,0,0]);
 assert.deepEqual(attachmentProbe.B.now,[0,0,24]);
 console.log('PASS attachment owner sampling, missing and soft fields, fixed caps and guided route safety');
+
+// Stage 24: local refinement is opt-in and must preserve baseline topology.
+const residualProbe={...probe,id:'individual-fixture'};
+const residualSurface=p=>p[2]>8&&p[2]<16?p[0]-1:2;
+const residualPush=p=>null;
+residualPush.penetration=p=>Math.max(0,-residualSurface(p)-.5);
+const residualBefore=A.auditBand(residualProbe,residualSurface,false,.5,residualPush);
+residualPush.individual=true;
+const residualAfter=A.auditBand(residualProbe,residualSurface,false,.5,residualPush);
+assert(residualAfter.maxDepthMm<residualBefore.maxDepthMm);
+const individualMesh=A.mesh(residualProbe,12,10,residualPush),individualBase=A.mesh(residualProbe);
+assert.deepEqual(individualMesh.slice(-360),individualBase.slice(-360));
+const individualTopo=A.auditTopology(individualMesh);
+assert(individualTopo.closed);assert.equal(individualTopo.reversedNormals,0);
+for(let i=0;i<individualMesh.length;i+=6)assert(Math.hypot(...individualMesh.slice(i,i+3).map((v,k)=>v-individualBase[i+k]))<=6+1e-8);
+assert.deepEqual(residualProbe.A.now,[0,0,0]);assert.deepEqual(residualProbe.B.now,[0,0,24]);
+console.log('PASS individual residual correction with fixed endpoints, topology and displacement guard');
