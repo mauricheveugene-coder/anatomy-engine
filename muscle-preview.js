@@ -11,18 +11,18 @@ function fittedWeights(id,name,v,bones){
  const S=left?92:186,C=left?60:167,H=left?77:172,sign=left?1:-1;
  if(![S,C,H].every(i=>bones[i]&&/scapula|clavicle|humerus/i.test(bones[i][0])))return null;
  const rib=bones.map((b,i)=>({b,i})).filter(({b})=>/\brib\b/i.test(b[0])&&sign*(b[2][0]+b[3][0])>0).map(x=>x.i);
- const thor=[5,7,10,13,16,18,20,21,22,1,2,3],cerv=[23,24,8,11,14,17,19],stern=bones.findIndex(b=>/^sternum$/i.test(b[0]));
+ const ord=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth'];const named=n=>bones.findIndex(b=>b[0].toLowerCase()===n);const thor=ord.map(o=>named(o+' thoracic vertebra')),cerv=[named('atlas'),named('axis'),...ord.slice(2,7).map(o=>named(o+' cervical vertebra'))],stern=named('sternum'),occ=named('occipital bone');const ribs=(lo,hi)=>rib.filter(i=>ord.slice(lo-1,hi).some(o=>bones[i][0].toLowerCase().includes(o+' rib')));
  let origins=[],ends=[];
  if([1500,1504,1506,1507,1508,1488].includes(fid)){origins=[S];ends=[H];}
  else if(fid===1447){origins=[C];ends=[H];}
- else if([1446,1464].includes(fid)){origins=[...rib,stern];ends=[H];}
- else if([1456,1459].includes(fid)){origins=rib;ends=[S];}
+ else if(fid===1446){origins=ribs(6,9);ends=[H];} else if(fid===1464){origins=[...ribs(1,6),stern];ends=[H];}
+ else if(fid===1456){origins=ribs(3,5);ends=[S];} else if(fid===1459){origins=ribs(1,9);ends=[S];}
  else if(fid===1460){origins=rib.filter(i=>/first rib/i.test(bones[i][0]));ends=[C];}
- else if(fid===1520){origins=thor;ends=[S];}
- else if(fid===1521){origins=[...cerv,94,188];ends=[C];}
- else if(fid===1554){origins=[...cerv,...thor];ends=[S,C];}
+ else if(fid===1520){origins=thor.slice(4,12);ends=[S];}
+ else if(fid===1521){origins=[...cerv,occ];ends=[C];}
+ else if(fid===1554){origins=[cerv[6],...thor.slice(0,4)];ends=[S,C];}
  else if(fid===1532){origins=cerv.slice(0,4);ends=[S];}
- else if(fid===1536){origins=thor.slice(0,5);ends=[S];}
+ else if(fid===1536){origins=thor.slice(1,5);ends=[S];}
  else if(fid===1537){origins=[cerv[cerv.length-1],thor[0]];ends=[S];}
  origins=[...new Set(origins)].filter(i=>bones[i]);ends=[...new Set(ends)].filter(i=>bones[i]);if(!origins.length||!ends.length)return null;
  const ids=[...new Set([...origins,...ends])],slots=new Uint16Array(v.length),weights=new Float32Array(v.length);
