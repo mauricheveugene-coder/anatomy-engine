@@ -1,0 +1,23 @@
+name: C18.12 costal bone SDF audit
+on:
+  push:
+    branches: [cartilage-c18-larynx-prototype]
+    paths: ['costal-c18-sdf-audit.js','tests/costal-sdf-c18.cjs','.github/workflows/costal-sdf-c18.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/costal-sdf-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: costal-sdf-c18
+          path: costal-sdf-report/
