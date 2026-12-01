@@ -83,6 +83,8 @@ function shoulderMotionAngle(k,mi){const j=joints[k],a=j.m[1].value; if(mi===0){
 const c21ShoulderRuntime=!c20TestMode&&new URLSearchParams(location.search).get('shoulder')==='c21';
 // Opt-in candidate: flexion-weighted clavicular protraction and scapular tilt. Not a validated fit.
 const c21FlexCandidate=c21ShoulderRuntime&&new URLSearchParams(location.search).get('c21flex')==='1';
+// C21.9: independent high-abduction candidate screened in WebKit. Off by default.
+const c21ScCandidate=c21FlexCandidate&&new URLSearchParams(location.search).get('c21sc')==='1';
 const c21ShoulderLandmarks={
  0:{sc:[16.248106,-137.494545,1315.639015],ac:[136.345173,-66.520636,1344.380716],gh:[161.524431388,-75.536859788,1314.723021611],cl:60,scap:92,side:1},
  6:{sc:[-16.68355,-137.675108,1316.043128],ac:[-136.191144,-66.634750,1344.155815],gh:[-161.502832514,-75.638242220,1314.758034137],cl:167,scap:186,side:-1}
@@ -111,11 +113,12 @@ function c21ShoulderPlan(k,values=null){const L=c21ShoulderLandmarks[k],j=joints
  // Corrections vanish in neutral, pure abduction and the vertical endpoint.
  const flexWeight=c21FlexCandidate?plane*Math.sin(Math.PI*Math.max(0,Math.min(180,elev))/180)*Math.max(0,Math.min(1,f/90)):0;
  const clAxis=c21Unit(c21Sub(L.ac,L.sc)),clOps=[[clAxis,-side*scSpin],[yAxis,scElev],[[0,0,side],scRetract-6*flexWeight]],scOps=[[yAxis,stUp],[[0,0,side],stYaw-4*flexWeight],[xAxis,stTilt+4*flexWeight]];
+ if(c21ScCandidate){const t=Math.max(0,Math.min(1,(abd-90)/90));clOps[2][1]-=6*t*t*(3-2*t);}
  const rot=(v,ops)=>ops.reduce((p,[a,d])=>c21Rotate(p,a,d),v),acNow=c21Add(L.sc,rot(c21Sub(L.ac,L.sc),clOps)),ghNow=c21Add(acNow,rot(c21Sub(L.gh,L.ac),scOps));
  const dot=Math.max(-1,Math.min(1,c21Dot(rest,target))),cross=c21Cross(rest,target),len=Math.hypot(...cross),alignAxis=len>1e-9?cross.map(x=>x/len):Math.abs(rest[0])<.9?c21Unit(c21Cross(rest,[1,0,0])):c21Unit(c21Cross(rest,[0,1,0])),alignAngle=Math.acos(dot)/c21Rad;
  return {L,rest,target,elev,restElev,plane,clOps,scOps,acNow,ghNow,alignAxis,alignAngle,axial:twist+side*autoTwist,angles:{scElev,scRetract,scSpin,stUp,stTilt,stYaw,autoTwist}};
 }
-window.anatomyShoulderMechanics=()=>({mode:c21ShoulderRuntime?'c21-preview':'legacy',experimental:c21ShoulderRuntime,flexCandidate:c21FlexCandidate,bendFallbacks:c21BendFallbacks,shoulders:[0,6].map(k=>{const p=c21ShoulderPlan(k),L=p.L,hum=k===0?77:172;const world=(id,v)=>{const f=frameNow(articularFrames.get(id));return f[0].map((x,i)=>x+f[1][i]*v[0]+f[2][i]*v[1]+f[3][i]*v[2]);};const gh=world(hum,L.gh),elbow=world(hum,joints[k+1].p),dir=c21Unit(c21Sub(elbow,gh));return {joint:k,command:joints[k].m.map(m=>m.value),gh,elbow,dir,acGap:Math.hypot(...c21Sub(world(L.cl,L.ac),world(L.scap,L.ac))),ghGap:Math.hypot(...c21Sub(gh,world(L.scap,L.gh))),elevation:Math.acos(Math.max(-1,Math.min(1,-dir[2])))/c21Rad,ikHand:ikHandles[k===0?0:4].a.now.slice()};})});
+window.anatomyShoulderMechanics=()=>({mode:c21ShoulderRuntime?'c21-preview':'legacy',experimental:c21ShoulderRuntime,flexCandidate:c21FlexCandidate,scCandidate:c21ScCandidate,bendFallbacks:c21BendFallbacks,shoulders:[0,6].map(k=>{const p=c21ShoulderPlan(k),L=p.L,hum=k===0?77:172;const world=(id,v)=>{const f=frameNow(articularFrames.get(id));return f[0].map((x,i)=>x+f[1][i]*v[0]+f[2][i]*v[1]+f[3][i]*v[2]);};const gh=world(hum,L.gh),elbow=world(hum,joints[k+1].p),dir=c21Unit(c21Sub(elbow,gh));return {joint:k,command:joints[k].m.map(m=>m.value),gh,elbow,dir,acGap:Math.hypot(...c21Sub(world(L.cl,L.ac),world(L.scap,L.ac))),ghGap:Math.hypot(...c21Sub(gh,world(L.scap,L.gh))),elevation:Math.acos(Math.max(-1,Math.min(1,-dir[2])))/c21Rad,ikHand:ikHandles[k===0?0:4].a.now.slice()};})});
 function c21ApplyShoulder(k){const p=c21ShoulderPlan(k),L=p.L,ids=joints[k].ids;for(const [axis,a] of p.clOps)moveBones([L.cl],L.sc,axis,a*c21Rad);for(const [axis,a] of p.scOps)moveBones([L.scap],L.ac,axis,a*c21Rad);moveBones([L.scap],L.ac,[1,0,0],0,c21Sub(p.acNow,L.ac));
  moveBones(ids,L.gh,p.rest,p.axial*c21Rad);moveBones(ids,L.gh,p.alignAxis,p.alignAngle*c21Rad);moveBones(ids,L.gh,[1,0,0],0,c21Sub(p.ghNow,L.gh));return p;}
 
