@@ -145,7 +145,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await page.locator('#joint').selectOption(String(joint));
    await page.locator('#motion').selectOption('0');
    const angles=[0,10,20,30,40,50,60,70,80,90,80,70,60,50,40,30,20,10,0].filter(a=>a>=initial.lo&&a<=initial.hi);
-   let previous=null;const firstVisit=new Map(),frames=[];
+   let previous=null,previousStable=null;const firstVisit=new Map(),frames=[];
    try{
     for(const angle of angles){
      await page.locator('#bend').fill(String(angle));
@@ -155,7 +155,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      const recovery=firstVisit.has(angle)?await page.evaluate(([a,b])=>window.anatomyLigamentMotionDelta(a,b),[firstVisit.get(angle),current]):null;
      for(const r of current.reports)assert(Number.isFinite(r.volumeMm3)&&Number.isFinite(r.pathLengthMm));
      for(const r of delta?.reports||[])assert(Number.isFinite(r.center.maxMm)&&Number.isFinite(r.surface.maxMm));
-     frames.push({angle,delta,recovery});
+     const stable=await page.evaluate(({group,previous})=>window.anatomyLigamentStabilizationPreview({group,previous}),{group,previous:previousStable});
+     assert(stable.previewOnly);
+     for(const r of stable.reports)assert(r.stabilization.afterStepMm<=r.stabilization.beforeStepMm+1e-8);
+     frames.push({angle,delta,recovery,stabilization:stable.reports.map(r=>({key:r.key,...r.stabilization}))});
+     previousStable=stable;
      if(!firstVisit.has(angle))firstVisit.set(angle,current);
      previous=current;
     }
@@ -166,6 +170,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    continuity.push({group,joint,frames});
    fs.writeFileSync('ligament-visual-audit/motion-continuity.json',JSON.stringify(continuity,null,2));
   }
+  console.log('LIGAMENT_STABILIZATION '+JSON.stringify(continuity.map(r=>({group:r.group,accepted:r.frames.flatMap(f=>f.stabilization).filter(x=>x.status==='stabilized').length,maxBeforeMm:Math.max(0,...r.frames.flatMap(f=>f.stabilization.map(x=>x.beforeStepMm))),maxAfterMm:Math.max(0,...r.frames.flatMap(f=>f.stabilization.map(x=>x.afterStepMm)))}))));
   console.log('LIGAMENT_CONTINUITY '+JSON.stringify(continuity.map(r=>({group:r.group,frames:r.frames.length,maxCenterStepMm:Math.max(0,...r.frames.flatMap(f=>(f.delta?.reports||[]).map(x=>x.center.maxMm))),maxSurfaceStepMm:Math.max(0,...r.frames.flatMap(f=>(f.delta?.reports||[]).map(x=>x.surface.maxMm))),maxRepeatOffsetMm:Math.max(0,...r.frames.flatMap(f=>(f.recovery?.reports||[]).map(x=>x.surface.maxMm)))}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
