@@ -103,6 +103,19 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  // Per-band calibration, kept separate from the assumed rest-pose geometry.
  // Limits are externally supplied diagnostic envelopes, not automatic joint locks.
+ // Published passive-flexion directional benchmark; NOT a slack-length calibration.
+ // PMID 26971234: 12 dissected lower limbs, end-to-end insertion distance, 0–120°.
+ // The simplified model has single bands, not the measured anatomical sub-bundles.
+ const kneeLengthEvidence=Object.freeze({
+  source:'https://pubmed.ncbi.nlm.nih.gov/26971234/',condition:'Passive cadaver knee flexion, 12 lower limbs, 0–120 degrees',
+  measurement:'attachment-chord',fromDeg:0,toDeg:120,expected:Object.freeze({ACL:'shorten',PCL:'lengthen',MCL:'shorten',LCL:'shorten'})
+ });
+ function kneeEvidenceComparison(id,from,to){
+  const expected=kneeLengthEvidence.expected[id];
+  if(!['ACL','PCL','MCL','LCL'].includes(id)||!Number.isFinite(from)||from<=0||!Number.isFinite(to)||to<=0)throw Error('Invalid knee reference observation');
+  const relativeChange=(to-from)/from,observed=Math.abs(relativeChange)<1e-6?'unchanged':relativeChange>0?'lengthen':'shorten';
+  return {id,source:kneeLengthEvidence.source,condition:kneeLengthEvidence.condition,measurement:kneeLengthEvidence.measurement,fromDeg:0,toDeg:120,fromMm:from,toMm:to,relativeChange,expected,observed,directionMatches:expected===observed,comparableLoading:false,subBundleMatched:false,slackLengthCalibrated:false,clinicalValidated:false};
+ }
  function validateLimit(p){
   if(!p||typeof p.source!=='string'||!p.source.trim()||typeof p.condition!=='string'||!p.condition.trim()||
    !Number.isFinite(p.slackLengthMm)||p.slackLengthMm<=0||
@@ -1085,6 +1098,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
