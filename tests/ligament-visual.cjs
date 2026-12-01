@@ -96,6 +96,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/attachment-exit-audit.json',JSON.stringify(attachmentReports,null,2));
   console.log('ATTACHMENT_EXIT_AUDIT '+JSON.stringify(attachmentReports.map(r=>({group:r.group,models:r.before.models,endpoints:r.before.endpoints,unknown:r.before.unknownEndpoints,soft:r.before.softEndpoints,insideBefore:r.before.insideExitEndpoints,insideAfter:r.after.insideExitEndpoints}))));
+  const tensionReports=[];
+  for(const group of ['knee','spine','thorax']){
+   const result=await page.evaluate(group=>({before:window.anatomyLigamentTension({group}),after:window.anatomyLigamentTension({group,corrected:true})}),group);
+   assert.equal(result.before.models,result.after.models);
+   for(const r of result.after.reports){
+    assert(Number.isFinite(r.pathLengthMm)&&Number.isFinite(r.pathStrain)&&Number.isFinite(r.tensionIndex));
+    assert(r.pathLengthMm+1e-6>=r.chordLengthMm);
+    assert.equal(r.measuredFromMesh,true);
+    assert.equal(r.limit.status,'uncalibrated');
+   }
+   tensionReports.push({group,...result});
+  }
+  fs.writeFileSync('ligament-visual-audit/measured-tension.json',JSON.stringify(tensionReports,null,2));
+  console.log('MEASURED_TENSION '+JSON.stringify(tensionReports.map(r=>({group:r.group,models:r.after.models,maxRouteDeltaMm:Math.max(...r.after.reports.map(x=>x.routeLengthDeltaMm)),maxRelativeStrain:Math.max(...r.after.reports.map(x=>x.pathStrain))}))));
   const focused=[];
   for(const group of ['knee','spine','thorax']){
    const result=await page.evaluate(group=>{
