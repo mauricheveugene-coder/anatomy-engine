@@ -57,7 +57,9 @@ const AnatomyNervousV100=(function nervousV100(base,digest,vascular){
    a('phrenic-neck',cervical[3],[side*26,-15,-5]);a('phrenic-chest',thoracic[4],[side*40,-44,0]);a('phrenic-end',thoracic.at(-1),[side*42,-45,35]);e('phrenic',m+' диафрагмальный нерв',['phrenic-neck','phrenic-chest','phrenic-end'],1.2,.9);
   }
   const brain={center:[sc[0],sc[1],lo[2]+sz[2]*.64],rx:clamp(sz[0]*.43,40,75),ry:clamp(sz[1]*.43,49,92),rz:clamp(sz[2]*.30,32,63),stem};
-  return {nodes,edges,brain,skull};
+  // V140: tested interior control point shifts, shared endpoints unchanged.
+ const corrections={"left-sciatic-mid":[-4,0,0],"right-median-forearm":[0,8,0],"left-median-forearm":[0,8,0]};for(const [id,d] of Object.entries(corrections)){const q=nodes[id];q.p=add(q.p,d);}
+ return {nodes,edges,brain,skull};
  }
  function brainMesh(id,B){const N=40,M=28,v=[],f=[];const side=id==='brain-left'?1:-1;function p(t,a){const z=Math.cos(t),s=Math.sin(t),x=s*Math.cos(a),y=s*Math.sin(a);
   if(id==='brainstem')return add(B.stem,[9*x,10*y,20*z]);
