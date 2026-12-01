@@ -35,7 +35,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     console.log('C20_SHOULDER_RENDER '+JSON.stringify({name,...pair}));}
    const motion=await page.evaluate(()=>window.anatomyC20ShoulderMotionAudit());
    assert.equal(motion.scenarios.length,10);for(const q of motion.scenarios)for(const p of q.pairs){assert(Number.isFinite(p.before.loss)&&Number.isFinite(p.candidate.loss));assert(p.candidate.lengthMm<=5);}
+   for(const q of motion.scenarios)for(const p of q.pairs){assert(p.guarded.loss<=p.before.loss+1e-8);assert(p.guarded.outerMaxMm<=p.before.outerMaxMm+1e-8);assert(p.guarded.baseMaxMm<=p.before.baseMaxMm+1e-8);assert(p.guarded.outerPenetrating<=p.before.outerPenetrating);assert(p.guarded.basePenetrating<=p.before.basePenetrating);}
+   assert(motion.worst);
+   for(const key of ['before','after']){const p=motion.worst[key];fs.writeFileSync('c20-report/shoulder-motion-worst-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
    fs.writeFileSync('c20-report/shoulder-motion-'+name+'.json',JSON.stringify(motion,null,2));
+   console.log('C20_SOCKET_MOTION '+JSON.stringify({name,worst:motion.worst,scenarios:motion.scenarios.map(q=>({name:q.name,pairs:q.pairs.map(p=>({side:p.side,original:p.before.outerMaxMm,world:p.candidate.outerMaxMm,socket:p.socketCandidate.outerMaxMm,guarded:p.guarded.outerMaxMm,worldWorsened:p.worsened,socketWorsened:p.socketWorsened,shift:p.guarded.shiftMm}))}))}));
    console.log('C20_SHOULDER_MOTION '+JSON.stringify({name,scenarios:motion.scenarios.map(q=>({name:q.name,posed:q.posed,pairs:q.pairs.map(p=>({side:p.side,before:p.before.outerPenetrating,after:p.candidate.outerPenetrating,depthBefore:p.before.outerMaxMm,depthAfter:p.candidate.outerMaxMm,worsened:p.worsened}))}))}));
    console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));

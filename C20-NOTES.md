@@ -32,3 +32,6 @@ Both browser C20.13 registration searches found shifts [4.5,-2,0.5] and [-4.5,-2
 
 ## C20.15 fixed correction motion gate
 C20.14 paired actual 732x1248 renders verified on Chromium and WebKit. New test sweeps 10 static shoulder configurations (initial, abduction 0–180 degrees, flexion 30/56/90, combined 90/56), records actual constrained joint angles, and compares the exact same fixed correction vectors against unmodified pose. Marks worsening loss/base/outer depth; does not force a pass or integrate the shift into the rig. The current correction is not yet a validated motion model.
+
+## C20.16 socket-relative correction audit
+Compare the previous fixed-world shift with a shift transported in the current scapular frame. For every sampled pose, independently reject candidates that worsen base/outer penetration counts, maximum depths, per-shell depths or total squared penetration. Keep zero correction as fallback. Save a genuine paired render of the worst remaining guarded pose and assert all joint angles restored. This is diagnostic candidate selection, not a smooth runtime correction, nor proof that socket clearance, bone collision, attachments or real anatomical joint translation are acceptable.

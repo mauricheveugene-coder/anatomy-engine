@@ -339,9 +339,20 @@ if(c20TestMode)window.anatomyC20ShoulderMotionAudit=()=>{
  const shifts={left:[4.5,-2,.5],right:[-4.5,-2,.5]};
  const scenarios=[{name:'initial',l:original,r:other},...([0,45,90,135,180].map(a=>({name:'abduction-'+a,l:[0,a,0],r:[0,a,0]}))),...([30,56,90].map(a=>({name:'flexion-'+a,l:[a,0,0],r:[a,0,0]}))),{name:'combined-90-56',l:[56,90,0],r:[56,90,0]}];
  const set=(k,values)=>{const j=joints[k];j.m[0].value=0;j.m[1].value=values[1];j.m[0].value=values[0];j.m[2].value=values[2];};
- try{for(const scenario of scenarios){set(0,scenario.l);set(6,scenario.r);applyPose();draw();const before=window.anatomyC20ShoulderRegistration(shifts);const posed={left:joints[0].m.map(m=>m.value),right:joints[6].m.map(m=>m.value)};const pairs=before.results.map(r=>({side:r.side,before:r.before,candidate:r.candidate,worsened:r.candidate.loss>r.before.loss+1e-8||r.candidate.outerMaxMm>r.before.outerMaxMm+1e-8||r.candidate.baseMaxMm>r.before.baseMaxMm+1e-8}));report.push({name:scenario.name,posed,pairs});}
+ // A direction belongs to the socket, not to the camera or world axes.
+ const socketIds={left:92,right:186},sides=['left','right'];
+ const local=Object.fromEntries(sides.map(side=>{const f=frameNow(articularFrames.get(socketIds[side]));return [side,[1,2,3].map(i=>f[i].reduce((s,x,k)=>s+x*shifts[side][k],0))];}));
+ const transport=()=>Object.fromEntries(sides.map(side=>{const f=frameNow(articularFrames.get(socketIds[side])),v=local[side],w=[0,1,2].map(k=>f[1][k]*v[0]+f[2][k]*v[1]+f[3][k]*v[2]),len=Math.hypot(...w);if(!Number.isFinite(len)||len<1e-8)throw Error('Invalid socket frame');return [side,w.map(x=>x*Math.hypot(...shifts[side])/len)];}));
+ const safe=(a,b)=>b.loss<=a.loss+1e-8&&b.basePenetrating<=a.basePenetrating&&b.outerPenetrating<=a.outerPenetrating&&b.baseMaxMm<=a.baseMaxMm+1e-8&&b.outerMaxMm<=a.outerMaxMm+1e-8&&b.rows.every((r,i)=>r.baseMaxMm<=a.rows[i].baseMaxMm+1e-8&&r.outerMaxMm<=a.rows[i].outerMaxMm+1e-8);
+ const shoulderOriginal=JSON.stringify(saved);
+ let worst=null;
+ try{for(const scenario of scenarios){set(0,scenario.l);set(6,scenario.r);applyPose();draw();const before=window.anatomyC20ShoulderRegistration(shifts);const posed={left:joints[0].m.map(m=>m.value),right:joints[6].m.map(m=>m.value)};const transported=transport(),socket=window.anatomyC20ShoulderRegistration(transported);
+ const pairs=before.results.map((r,i)=>{const localCandidate=socket.results[i].candidate,options=[r.before,r.candidate,localCandidate].filter(c=>safe(r.before,c)).sort((a,b)=>a.loss-b.loss||a.lengthMm-b.lengthMm);const chosen=options[0];return {side:r.side,before:r.before,candidate:r.candidate,socketCandidate:localCandidate,guarded:chosen,worsened:!safe(r.before,r.candidate),socketWorsened:!safe(r.before,localCandidate)};});
+ report.push({name:scenario.name,posed,pairs});
+ for(const p of pairs){if(!worst||p.guarded.outerMaxMm>worst.residual)worst={scenario:scenario.name,posed,side:p.side,residual:p.guarded.outerMaxMm,before:window.anatomyC20ShoulderPreview(p.side,[0,0,0]),after:window.anatomyC20ShoulderPreview(p.side,p.guarded.shiftMm)};}}
  }finally{set(0,saved[0]);set(6,saved[6]);applyPose();render();}
- return {scope:'fixed world-space candidate, sampled static poses; no runtime joint correction or swept-volume guarantee',scenarios:report};
+ if(JSON.stringify(joints.map(j=>j.m.map(m=>m.value)))!==shoulderOriginal)throw Error('Diagnostic changed joint state');
+ return {scope:'fixed world and socket-relative candidate comparison; per-pose safety selection only, not a continuous runtime correction; no swept-volume guarantee',scenarios:report,worst};
 };
 // Actual isolated LOD0 shoulder render, including attached cartilage, from
 // the same posed mesh and fixed orthographic camera for both comparisons.
