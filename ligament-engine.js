@@ -610,6 +610,25 @@ function createPackedCache(){
  }
  return {update,stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
 }
- return {createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+
+// Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
+function auditTopology(data){
+ if(!data||data.length%18)throw Error('Invalid ligament triangle data');
+ const edges=new Map(),vertices=new Map();let invalid=0,degenerate=0,nonUnitNormals=0,reversedNormals=0,normalSamples=0,minAreaMm2=null;
+ const id=p=>{const key=p.map(x=>Math.round(x*1e5)).join(',');if(!vertices.has(key))vertices.set(key,vertices.size);return vertices.get(key);};
+ for(let i=0;i<data.length;i+=18){
+  const tri=Array.from(data.slice(i,i+18));if(!tri.every(Number.isFinite)){invalid++;continue;}
+  const ps=[tri.slice(0,3),tri.slice(6,9),tri.slice(12,15)],ns=[tri.slice(3,6),tri.slice(9,12),tri.slice(15,18)],face=cross(sub(ps[1],ps[0]),sub(ps[2],ps[0])),area=length(face)*.5,ids=ps.map(id);
+  minAreaMm2=minAreaMm2===null?area:Math.min(minAreaMm2,area);
+  if(area<1e-8||new Set(ids).size<3)degenerate++;
+  else{const n=unit(face);for(const q of ns){normalSamples++;if(dot(q,n)<-1e-5)reversedNormals++;}}
+  for(const q of ns)if(Math.abs(length(q)-1)>1e-3)nonUnitNormals++;
+  for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3];if(a===b)continue;const key=Math.min(a,b)+':'+Math.max(a,b),e=edges.get(key)||{n:0,dir:0};e.n++;e.dir+=a<b?1:-1;edges.set(key,e);}
+ }
+ let boundaryEdges=0,nonmanifoldEdges=0,inconsistentEdges=0;
+ for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
+ return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
+}
+ return {auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
