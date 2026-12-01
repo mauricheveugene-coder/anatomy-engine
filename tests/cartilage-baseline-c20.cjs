@@ -1,5 +1,15 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
+
+// Support both the original controls and the collapsible assembly/filter/tools UI.
+async function reveal(page,selector){
+ const control=page.locator(selector);
+ const panel=await control.evaluate(el=>{const p=el.closest('.ae-panel');return p?.id&&p.getAttribute('aria-hidden')==='true'?p.id:null;});
+ if(panel){const button=page.locator('[aria-controls="'+panel+'"]');await button.click();await control.waitFor({state:'visible'});}
+ return control;
+}
+async function clickControl(page,selector){await (await reveal(page,selector)).click();}
+async function chooseControl(page,selector,value){await (await reveal(page,selector)).selectOption(value);}
 (async()=>{
  const results=[];
  for(const [name,type] of Object.entries({chromium,webkit})){
@@ -8,9 +18,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
- await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await page.locator('#organLayer').click();
+ await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'#organLayer');
    await page.waitForFunction(()=>typeof window.anatomyCartilage==='function');
-   await page.locator('#cartilageLayer').click();
+   await clickControl(page,'#cartilageLayer');
    await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===626&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
    const snapshot=await page.evaluate(()=>{
     const c=window.anatomyCartilage(),d=window.anatomyDiscs(),m=window.anatomyMenisci(),l=window.anatomyLabra(),n=window.anatomyNasal(),p=window.anatomyPubicDisc(),j=window.anatomyC16Discs();
@@ -23,7 +33,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    // not GPU time or device FPS. No absolute CI timing gate.
    async function trial(on){
     const visible=await page.evaluate(()=>window.anatomyCartilage().visible);
-    if(visible!==on)await page.locator('#cartilageLayer').click();
+    if(visible!==on)await clickControl(page,'#cartilageLayer');
     await page.locator('#joint').selectOption('12');
     await page.locator('#motion').selectOption('0');
     return page.evaluate(async()=>{
@@ -44,10 +54,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    assert(profile.length>0,'missing opt-in articular profile');
    const options=await page.locator('#cartilageSelect option').evaluateAll(a=>a.map(o=>o.value));
    for(const filter of options){
-    await page.locator('#cartilageSelect').selectOption(filter);
+    await chooseControl(page,'#cartilageSelect',filter);
     assert.equal(await page.evaluate(()=>window.anatomyCartilage().filter),filter);
    }
-   await page.locator('#cartilageSelect').selectOption('all');
+   await chooseControl(page,'#cartilageSelect','all');
    assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),626);
    assert.deepEqual(errors,[]);
    results.push({browser:name,snapshot,disabled,enabled,profile,filters:options});
