@@ -286,6 +286,58 @@ function createShoulders(bones,vertices,anchor){
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders};
+
+// Stage 8: segmental proxies of the long spinal ligaments, not continuous anatomical sheets.
+// Ordered C2..L5,S1. C0-C2 and ligamentum nuchae require separate geometry.
+function createSpine(bones,vertices,anchor,chain){
+ const bands=[],errors=[],bounds=new Map();
+ if(chain.length!==24||!/axis/i.test(bones[chain[0]]?.[0]||'')||!/sacrum/i.test(bones[chain[23]]?.[0]||''))return {bands,errors:[{message:'Spinal level mapping'}]};
+ for(const id of chain){
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],pts=[];
+  const first=bones[id][6]*6,last=(bones[id+1]?.[6]??vertices.length/6)*6;
+  for(let i=first;i<last;i+=6){
+   const p=[vertices[i],vertices[i+1],vertices[i+2]];
+   // S1 only, not the inferior sacrum or sacral alae as a whole.
+   if(id===chain[23]&&p[2]<bones[id][3][2]-28)continue;
+   pts.push(p);for(let k=0;k<3;k++){min[k]=Math.min(min[k],p[k]);max[k]=Math.max(max[k],p[k]);}
+  }
+  bounds.set(id,{min,max,pts});
+ }
+ // Select actual vertex within a local region; separate anterior body, arch and posterior processes.
+ function landmark(id,kind,side,lower){
+  const {min:a,max:b,pts}=bounds.get(id),dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],cx=(a[0]+b[0])/2;
+  const x=kind==='LF'?cx+side*dx*.19:kind==='ITL'?cx+side*dx*.44:cx;
+  const y=a[1]+dy*({ALL:.04,PLL:.35,LF:.69,ISL:.85,SSL:.97,ITL:.54}[kind]);
+  const z=a[2]+dz*(lower?.17:.83);
+  let p=null,best=Infinity;
+  for(const q of pts){
+   const d=((q[0]-x)/Math.max(3,dx*.23))**2+((q[1]-y)/Math.max(3,dy*.20))**2+((q[2]-z)/Math.max(3,dz*.26))**2;
+   if(d<best){best=d;p=q;}
+  }
+  if(!p||!p.every(Number.isFinite))throw Error('Missing spinal landmark '+id);
+  return {point:p,distance:length(sub(p,[x,y,z]))};
+ }
+ function emit(i,kind,name,side,width,depth,bow){
+  const aId=chain[i],bId=chain[i+1],id='SP'+(i+2)+'-'+kind+(side===0?'':side>0?'-L':'-R'),region=i<6?'cervical':i<18?'thoracic':'lumbar';
+  try{
+   const a=landmark(aId,kind,side,true),b=landmark(bId,kind,side,false),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100||a.distance>25||b.distance>25)throw Error('Spinal registration '+id+' '+restLength.toFixed(2)+' mm; residual '+a.distance.toFixed(1)+'/'+b.distance.toFixed(1));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
+   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({id,region,message:String(error.message||error)});}
+ }
+ for(let i=0;i<chain.length-1;i++){
+  const scale=i<6?.65:i<18?.85:1;
+  emit(i,'ALL','Передняя продольная связка',0,8*scale,1.3,1);
+  emit(i,'PLL','Задняя продольная связка',0,4.2*scale,1.05,.5);
+  emit(i,'ISL','Межостистая связка',0,2.4*scale,1.8*scale,.5);
+  for(const s of [-1,1])emit(i,'LF','Жёлтая связка',s,4*scale,1.45*scale,.5);
+  if(i>=5&&i<22)emit(i,'SSL','Надостистая связка',0,2.2*scale,1.05,.6);
+  if(i>=6&&i<22)for(const s of [-1,1])emit(i,'ITL','Межпоперечная связка',s,1.9*scale,.85,.7);
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
