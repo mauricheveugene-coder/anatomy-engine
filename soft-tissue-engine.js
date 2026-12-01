@@ -29,6 +29,13 @@ const AnatomySoftTissue=(()=>{
 // M27: illustrative closure linked to M26 lift; no airway seal/flow claim.
 // Reference anatomy: NCBI NBK538307, NBK535342, NBK545265.
  function larynxState(lift){const u=Math.max(0,Math.min(1,Number.isFinite(lift)?lift:0));return {lift:u,closure:smooth(u/.8),epiglottis:smooth((u-.15)/.85),revision:u};}
+ // M28: normalized demonstration timeline, not measured swallowing timing.
+ function swallowPhase(value){
+  const t=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
+  const pulse=(a,b,c,d)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
+  const lift=pulse(.25,.49,.65,.95),closure=pulse(.24,.43,.69,.93),epiglottis=pulse(.36,.56,.67,.91);
+  return {phase:t,lift,closure,epiglottis,tongue:pulse(.03,.24,.46,.74),palate:pulse(.10,.30,.68,.94),upper:pulse(.30,.46,.51,.73),middle:pulse(.40,.56,.61,.83),lower:pulse(.50,.66,.72,.96),revision:'phase:'+t};
+ }
  function foldMesh(side,state){const v=[],tri=[],R=17,N=16,sign=side==='left'?1:-1;
   for(let i=0;i<R;i++){const t=i/(R-1),y=-13+14.5*t,c=1.15+(3.8-1.15)*t*(1-state.closure),z=17.2+.65*t,rx=.65+.35*Math.sin(Math.PI*t),rz=.55+.65*Math.sin(Math.PI*t);for(let j=0;j<N;j++){const a=j*2*Math.PI/N;v.push(sign*(c+rx*Math.cos(a)),y,z+rz*Math.sin(a));}}
   for(let i=0;i<R-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;tri.push(a,b,c,b,d,c);}
@@ -123,5 +130,5 @@ const AnatomySoftTissue=(()=>{
   function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'M27 illustrative larynx motion; no clinical airway seal or flow calibration'};}
   return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,diagnostics,setGaze,getGaze,setLids,getLids};
  }
- return {create,larynx,check,larynxState,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
+ return {create,larynx,check,larynxState,swallowPhase,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
 })();
