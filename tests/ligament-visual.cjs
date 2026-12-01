@@ -160,6 +160,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       })};
      },{joint,side});
      assert.equal(sample.models.length,4);
+     sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side}),side);
+     assert.equal(sample.pclCandidates.models+sample.pclCandidates.errors.length*2,2);
+     for(const r of sample.pclCandidates.reports)assert(r.topology.closed&&Number.isFinite(r.pathLengthMm));
+
      if(angle===120){
       sample.rotationSensitivity=await page.evaluate(side=>{
        const before=JSON.stringify(window.anatomyLigaments());
@@ -181,7 +185,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     const rotationScenarios=samples[samples.length-1].rotationSensitivity.scenarios;
     const rotationEvidence=comparisons.map(r=>require('../ligament-engine.js').kneeRotationEvidence(r.id,r.fromMm,rotationScenarios.map(q=>q.reports.find(x=>x.id===r.id))));
     assert.equal(rotationEvidence.length,4);
-    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
+    const pclCandidates=samples[0].pclCandidates.reports.map(r=>({
+     id:r.id,registrationMm:r.registrationMm,separationMm:r.separationMm,areaShare:r.areaShare,
+     samples:samples.map(s=>{const b=s.pclCandidates.reports.find(x=>x.id===r.id);return {angle:s.angle,chordMm:b.lengthMm,pathMm:b.pathLengthMm};})
+    }));
+    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
@@ -191,6 +199,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   fs.writeFileSync('ligament-visual-audit/knee-evidence.json',JSON.stringify(evidenceReports,null,2));
   console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,comparisons:r.comparisons?.map(({id,fromMm,toMm,expected,observed,directionMatches,registrationMm})=>({id,fromMm,toMm,expected,observed,directionMatches,registrationMm}))}))));
   console.log('KNEE_ROTATION_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,rotationEvidence:r.rotationEvidence}))));
+  console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,pclCandidates:r.pclCandidates,errors:r.pclRegistrationErrors}))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
