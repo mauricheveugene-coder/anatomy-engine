@@ -42,6 +42,20 @@ const {chromium,webkit}=require('playwright');
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0&c20test=1');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
  await page.waitForFunction(()=>window.anatomyC20Render().lodReady||window.anatomyC20Render().lodError);const far=await page.evaluate(()=>window.anatomyC20Render());assert(far.lodReady,JSON.stringify(far));assert(far.lodCounts.slice(1).some(Boolean));assert(far.submittedBoneTriangles<far.visibleFullTriangles);assert.equal(far.renderScale,.75);assert(far.renderPixels/far.fullPixels<.58);assert(far.visibleBones>0);
+ // LOD quality at identical resolution: distinguish silhouette coverage from color differences.
+ const lodCases=[];
+ for(const view of [{mag:1,a:0},{mag:1,a:1.57},{mag:1,a:3.14},{mag:1.4,a:.7,pitch:.1}]){
+   const ref=await page.evaluate(view=>window.anatomyC20Capture({view,fullLod:true}),view),lod=await page.evaluate(view=>window.anatomyC20Capture({view}),view);
+   assert.equal(ref.width,lod.width);assert.equal(ref.height,lod.height);assert.equal(ref.stats.submittedBoneTriangles,ref.stats.visibleFullTriangles);
+   const A=Buffer.from(ref.pixels,'base64'),B=Buffer.from(lod.pixels,'base64');assert.equal(A.length,B.length);
+   const bg=[27,27,30];let foreground=0,lost=0,gained=0,absError=0,changed=0;
+   const body=(x,i)=>Math.max(...bg.map((v,k)=>Math.abs(x[i+k]-v)))>12;
+   for(let i=0;i<A.length;i+=4){const a=body(A,i),b=body(B,i);if(a)foreground++;if(a&&!b)lost++;if(b&&!a)gained++;if(a||b){const d=Math.abs(A[i]-B[i])+Math.abs(A[i+1]-B[i+1])+Math.abs(A[i+2]-B[i+2]);absError+=d;if(d>0)changed++;}}
+   assert(foreground>1000,'empty frame');const silhouetteError=(lost+gained)/foreground,meanColorError=absError/(3*Math.max(1,foreground+gained));
+   assert(silhouetteError<.01&&meanColorError<2,JSON.stringify({view,lost,gained,foreground,silhouetteError,meanColorError}));
+   lodCases.push({view,referenceTriangles:ref.stats.submittedBoneTriangles,lodTriangles:lod.stats.submittedBoneTriangles,silhouetteError,meanColorError,changed,lost,gained});
+ }
+ fs.writeFileSync('c20-render-audit/lod-visual-'+name+'.json',JSON.stringify(lodCases,null,2));console.log('C20_LOD_VISUAL '+JSON.stringify({name,cases:lodCases}));
  // Compare actual RGBA output at identical camera/pose and resolution.
  const occlusionCases=[];
  for(const view of [{mag:4,a:0,pitch:0},{mag:4,a:1.05,pitch:.1},{mag:3,a:2.1,pitch:-.15,panY:-180}]){
