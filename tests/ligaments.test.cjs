@@ -628,3 +628,16 @@ for(const pair of tibialReview.pairs){
 }
 assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
 console.log('PCL_TIBIAL_SURFACE_REVIEW '+JSON.stringify({pairs:tibialReview.pairs,reports:tibialReview.reports.map(({id,side,originalPointMm,originalPasses,screenedVertices})=>({id,side,originalPointMm,originalPasses,screenedVertices})),references:tibialReview.references}));
+
+// Stage 39: combine reviewed footprints without mutating original candidate anchors.
+const reviewedPcl=A.createReviewedPclCandidates(bones,pclSurfaceVertices,pclCandidate.bands,{left:[82,-82,373],right:[-82,-82,373]},anchor);
+assert.equal(reviewedPcl.bands.length+reviewedPcl.errors.length*2,4);
+for(const b of reviewedPcl.bands){
+ const original=pclCandidate.bands.find(r=>r.id===b.id&&r.side===b.side);
+ assert.notEqual(b.A,original.A);assert.notEqual(b.B,original.B);
+ assert(b.reviewedCandidate&&b.reviewShiftMm.every(Number.isFinite));
+ assert(A.auditTopology(A.mesh(b)).closed);
+}
+assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
+assert.equal(l.length,8);
+console.log('PCL_REVIEWED_REGISTRATION '+JSON.stringify({models:reviewedPcl.bands.length,errors:reviewedPcl.errors,reports:reviewedPcl.bands.map(b=>({side:b.side,id:b.id,shiftMm:b.reviewShiftMm,separationMm:b.separationMm}))}));
