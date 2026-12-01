@@ -449,3 +449,17 @@ const blockedBase=A.mesh(volumeFixture,12,10,blockedVolume,false),blockedAdjuste
 assert(blockedAdjusted.every(Number.isFinite));assert(A.auditTopology(blockedAdjusted).closed);
 assert.deepEqual(volumeFixture.B.now,[0,0,36]);
 console.log('PASS routed volume correction, fixed caps and centerline',JSON.stringify({before:v0.volumeRatio,after:v1.volumeRatio}));
+
+// Stage 27: surface distance detects a face even when every vertex is outside the radius.
+const tissueTriangle={points:[[-10,-10,0],[10,-10,0],[0,10,0]],kind:'mixed-region',mesh:'test-tissue'};
+const tissueSurface=A.triangleProximityIndex([tissueTriangle],2);
+const tissueVertices=A.proximityIndex(tissueTriangle.points.map(point=>({point,kind:'muscle',mesh:'test-tissue'})),2);
+assert.equal(tissueVertices.nearest([0,0,1]),null);
+assert.equal(tissueSurface.nearest([0,0,1]).distanceMm,1);
+assert.equal(tissueSurface.nearest([0,0,1]).kind,'mixed-region');
+assert.equal(tissueSurface.nearest([0,0,3]),null);
+assert.equal(A.pointTriangleDistance([1,1,0],[0,0,0],[2,0,0],[4,0,0]),1);
+assert.equal(A.triangleProximityIndex([{...tissueTriangle,points:[[-100,-100,0],[100,-100,0],[0,100,0]]}],2).nearest([0,0,1]).distanceMm,1);
+const faceContact=A.bandProximity(probe,A.triangleProximityIndex([{points:[[-50,-50,12],[50,-50,12],[0,50,12]],kind:'mixed-region',mesh:'fixture'}],2));
+assert(faceContact.nearMixed>0);assert.equal(faceContact.vertexProximityOnly,false);
+console.log('PASS triangle surface proximity, mixed regions, degenerate edges and large face fallback');
