@@ -170,7 +170,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      // Compare both system states on the same captured pose and same assets.
      const system=await page.evaluate(async({side,angle})=>{
       const before=JSON.stringify(window.anatomyLigaments());
-      const report=await window.anatomyKneeSystemAudit({side,includeGeometry:angle===120});
+      // Compare the actual prior and corrected application poses, not an endpoint-only preview.
+      const current=await window.anatomyKneeSystemAudit({side,includeGeometry:angle===120,includeCoupled:false});
+      let prior;
+      try{window.anatomyKneeGeometryMode(false);prior=await window.anatomyKneeSystemAudit({side,includeGeometry:angle===120,includeCoupled:false});}
+      finally{window.anatomyKneeGeometryMode(true);}
+      const report={...current,baseline:prior.baseline,coupled:current.baseline,comparison:'legacy-versus-corrected-live-axes'};
+      if(current.status!=='compared'||prior.status!=='compared')throw Error('Knee geometry comparison unavailable');
       const images=[];
       if(report.status==='compared'&&angle===120){
        // Use the application's own WebGL shader on cropped, actual model triangles.
@@ -185,13 +191,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
        gl.uniform2f(u('tilt'),1,0);gl.uniform2f(u('twist'),1,0);
        gl.uniform3f(u('camera'),1,0,.88-853.375*scale);
        gl.uniform1f(u('fibreStrength'),0);
-       for(const [name,state] of [['baseline',report.baseline],['coupled',report.coupled]]){
+       for(const [name,state] of [['before',report.baseline],['after',report.coupled]]){
         for(const [view,rot,hideBone] of [['side',Math.PI/2,false],['soft-tissues',Math.PI/2,true],['front',0,false]]){
          gl.clearColor(.106,.106,.118,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform2f(u('rot'),Math.cos(rot),Math.sin(rot));
          for(const surface of state.surfaces){
           if(hideBone&&surface.kind==='bone')continue;
           const data=Float32Array.from(surface.data);
-          for(let i=0;i<data.length;i+=6){data[i]-=report.pivot[0];data[i+1]-=report.pivot[1]+100;data[i+2]+=782.895-report.pivot[2];}
+          for(let i=0;i<data.length;i+=6){data[i]-=report.renderPivot[0];data[i+1]-=report.renderPivot[1]+100;data[i+2]+=782.895-report.renderPivot[2];}
           gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW);
           for(const [attr,offset] of [['pos',0],['norm',12]]){const loc=gl.getAttribLocation(program,attr);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,24,offset);}
           gl.uniform3fv(u('tint'),colors[surface.kind]);gl.drawArrays(gl.TRIANGLES,0,data.length/6);
@@ -214,6 +220,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       assert(scenario.menisci.every(x=>x.complete&&Number.isFinite(x.residualMm)));
       assert(scenario.ligaments.every(x=>x.bone.sampled===1400&&x.bone.unknown===0&&x.topology.closed));
      }
+     // The actual engine's corrected femur/tibia and femur/patella poses must pass
+     // the same sampled SDF check as the exhaustive offline calibration.
+     assert(system.report.coupled.boneContacts.every(x=>x.maxDepthMm<=.5+1e-6),JSON.stringify({side,angle,bones:system.report.coupled.boneContacts}));
      if(angle===0){
       assert.deepEqual(system.report.baseline.boneContacts,system.report.coupled.boneContacts);
       assert.deepEqual(system.report.baseline.cartilage,system.report.coupled.cartilage);
@@ -309,7 +318,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('PCL_GRAPH_ROUTE '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.graphReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.graphReview.status,states:s.graphReview.states,evaluated:s.graphReview.evaluated,depthBefore:s.graphReview.before.maxDepthMm,depthAfter:s.graphReview.after.maxDepthMm,samplesBefore:s.graphReview.before.penetrating,samplesAfter:s.graphReview.after.penetrating}))))));
   console.log('KNEE_COUPLED_SENSITIVITY '+JSON.stringify(evidenceReports.flatMap(r=>(r.coupledKnee||[]).map(s=>({side:r.side,angle:s.angle,reports:s.reports.map(({id,baselineChordMm,rotatedChordMm,combinedChordMm})=>({id,baselineChordMm,rotatedChordMm,combinedChordMm}))})))));
   fs.writeFileSync('ligament-visual-audit/knee-system.json',JSON.stringify(evidenceReports.flatMap(r=>r.kneeSystem||[]),null,2));
-  console.log('KNEE_SYSTEM_COMPARISON '+JSON.stringify(evidenceReports.flatMap(r=>(r.kneeSystem||[]).map(s=>({side:r.side,angle:s.angle,baseline:{boneDepth:Math.max(...s.baseline.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.baseline.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.baseline.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.baseline.ligaments.map(x=>x.bone.maxDepthMm))},coupled:{boneDepth:Math.max(...s.coupled.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.coupled.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.coupled.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.coupled.ligaments.map(x=>x.bone.maxDepthMm))}})))));
+  console.log('KNEE_AXES_BEFORE_AFTER '+JSON.stringify(evidenceReports.flatMap(r=>(r.kneeSystem||[]).map(s=>({side:r.side,angle:s.angle,baseline:{boneDepth:Math.max(...s.baseline.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.baseline.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.baseline.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.baseline.ligaments.map(x=>x.bone.maxDepthMm))},coupled:{boneDepth:Math.max(...s.coupled.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.coupled.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.coupled.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.coupled.ligaments.map(x=>x.bone.maxDepthMm))}})))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){

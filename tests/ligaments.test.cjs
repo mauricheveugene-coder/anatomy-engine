@@ -702,3 +702,52 @@ const kneeNear=A.kneeSurfaceProximity(denseBase,tissueIndex);
 assert(kneeNear.near>0&&kneeNear.nearby.includes('synthetic-meniscus'));
 assert.equal(kneeNear.signed,false);assert.equal(kneeNear.sampled,100);
 console.log('PASS shared knee rigid map, inverse consistency and packed tissue proximity');
+
+// Stage 44: exhaustive actual-mesh validation of the corrected rendered knee axes.
+// Original rest vertices and built-in SDFs are used, not synthetic capsule geometry.
+{
+ const lower=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../lower-body-field-data.js'),'utf8')+'\n;lowerBodyFieldData');
+ const sample=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../colliders.js'),'utf8')+'\n;sdfSample');
+ const ids=[74,95,88,75,169,189,183,170];
+ const fields=new Map(lower.filter(x=>ids.includes(x[0])).map(([id,o,n,data])=>{const b=Buffer.from(data,'base64'),d=new Int16Array(b.length/2);for(let i=0;i<d.length;i++)d[i]=b.readInt16LE(i*2);return [id,{id,o,n,d}];}));
+ const summaries=[];
+ for(const [side,F,T,P,Fi] of [['left',74,95,88,75],['right',169,189,183,170]]){
+  const pivot=[side==='left'?82:-82,-82,373],points=new Map([F,T,P,Fi].map(id=>{
+   const out=[];for(let i=bones[id][6]*3;i<(bones[id+1]?.[6]??bytes.length/6)*3;i+=3){
+    const p=[bytes.readInt16LE(i*2)/10,bytes.readInt16LE((i+1)*2)/10,bytes.readInt16LE((i+2)*2)/10];
+    if(Math.hypot(...p.map((x,k)=>x-pivot[k]))<=65)out.push(p);
+   }return [id,out];
+  }));
+  const pairs=[[F,T],[F,P],[F,Fi],[T,P],[T,Fi],[P,Fi]];
+  function audit(deg,corrected){
+   const g=A.kneeGeometryPose(side,pivot,deg,corrected),transforms=new Map([F,T,P,Fi].map(id=>{
+    const t=id===F?0:id===P?g.patellaAngle:g.tibiaAngle,c=Math.cos(t),s=Math.sin(t),[,y0,z0]=id===P?g.patellaPivot:g.tibiaPivot;
+    return [id,{to:([x,y,z])=>[x,y0+c*(y-y0)-s*(z-z0),z0+s*(y-y0)+c*(z-z0)],from:([x,y,z])=>[x,y0+c*(y-y0)+s*(z-z0),z0-s*(y-y0)+c*(z-z0)]}];
+   }));
+   return pairs.map(([a,b])=>{
+    let min=Infinity,depth=0,count=0,n=0;
+    for(const [i,j] of [[a,b],[b,a]])for(const p of points.get(i)){
+     const q=transforms.get(j).from(transforms.get(i).to(p)),d=sample(fields.get(j),...q);assert(Number.isFinite(d));
+     min=Math.min(min,d);if(d<-.5){depth=Math.max(depth,-d);count++;}n++;
+    }return {pair:a+'-'+b,depth,count,n,gap:min===100?null:Math.max(0,min)};
+   });
+  }
+  let checks=0,maxBefore=0,maxAfter=0,restResidual=0,maxTibiaGap=0,maxPatellaGap=0;const rows=[];
+  for(let deg=0;deg<=125;deg++){
+   const before=audit(deg,false),after=audit(deg,true);
+   if(deg===0)assert.deepEqual(before,after);
+   for(let i=0;i<after.length;i++){
+    checks+=after[i].n;
+    if(deg===0){restResidual=Math.max(restResidual,after[i].depth);assert(after[i].depth<=.51);}
+    else assert.equal(after[i].count,0,JSON.stringify({side,deg,report:after[i]}));
+    maxBefore=Math.max(maxBefore,before[i].depth);maxAfter=Math.max(maxAfter,after[i].depth);
+   }
+   assert(after[0].gap!==null&&after[0].gap<=2.1);
+   assert(after[1].gap!==null&&after[1].gap<=2.1);
+   maxTibiaGap=Math.max(maxTibiaGap,after[0].gap);maxPatellaGap=Math.max(maxPatellaGap,after[1].gap);
+   if([0,30,60,90,120,125].includes(deg))rows.push({deg,before:before[0],after:after[0],patella:after[1]});
+  }
+  summaries.push({side,angles:126,checks,maxBefore,maxAfter,restResidual,maxTibiaGap,maxPatellaGap,rows});
+ }
+ console.log('KNEE_GEOMETRY_EXHAUSTIVE '+JSON.stringify(summaries));
+}

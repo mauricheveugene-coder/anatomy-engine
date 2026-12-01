@@ -387,6 +387,19 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Actual GCA midpoint/axis and cartilage contact are NOT reconstructed.
  // A single rigid map is shared by every virtual tibial/fibular attachment,
  // bone distance query and soft-tissue frame in one isolated knee scenario.
+ // Fixed rotation axes calibrated to the current skeleton and its 2 mm SDF grid.
+ // The UI's joint marker remains at its original anatomical position.
+ // All child bones and anchors share the tibial transform; patella has its own.
+ // This is a geometric fit, not a population-wide biomechanical model.
+ const kneeGeometryProfiles=Object.freeze({
+  left:Object.freeze({tibia:Object.freeze([0,9.375,17]),patella:Object.freeze([0,-8,20]),patellaRatio:.35}),
+  right:Object.freeze({tibia:Object.freeze([0,9.25,17.375]),patella:Object.freeze([0,-14.25,16]),patellaRatio:.425})
+ });
+ function kneeGeometryPose(side,pivot,angle,corrected=true){
+  if(!Object.prototype.hasOwnProperty.call(kneeGeometryProfiles,side)||!Array.isArray(pivot)||pivot.length!==3||!pivot.every(Number.isFinite)||!Number.isFinite(angle)||angle<0||angle>125||typeof corrected!=='boolean')throw Error('Invalid knee geometry pose');
+  const g=kneeGeometryProfiles[side],t=angle*Math.PI/180;
+  return {tibiaPivot:corrected?add(pivot,g.tibia):pivot.slice(),patellaPivot:corrected?add(pivot,g.patella):pivot.slice(),tibiaAngle:t,patellaAngle:t*(corrected?g.patellaRatio:.45),corrected,clinicalValidated:false};
+ }
  function kneeCoupledTransform(side,pivot,distal,anterior,angle){
   if(!['left','right'].includes(side)||![pivot,distal,anterior].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))throw Error('Invalid knee frame');
   const reference=kneeCoupledReference(angle),d=sub(distal,pivot);
@@ -1434,6 +1447,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
