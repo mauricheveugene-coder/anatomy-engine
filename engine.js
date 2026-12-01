@@ -150,31 +150,41 @@ function resolveCollision(m){const pos=m.pos,near=sdfCandidates(pos);for(let i=0
 let showCollision=false, sdfVisualCount=0;
 const sdfVisualBuf=gl.createBuffer(), sdfSurfaceCache=new Map();
 const collisionToggle=document.getElementById('collisionLayer');
-collisionToggle.onclick=()=>{showCollision=!showCollision;collisionToggle.setAttribute('aria-pressed',String(showCollision));document.getElementById('collisionLegend').hidden=!showCollision;if(showCollision)preloadSdf();render();};
+collisionToggle.onclick=()=>{showCollision=!showCollision;collisionToggle.setAttribute('aria-pressed',String(showCollision));document.getElementById('collisionLegend').hidden=!showCollision;if(showCollision)preloadSdf();else if(c20Enabled){sdfSurfaceCache.clear();gl.bindBuffer(gl.ARRAY_BUFFER,sdfVisualBuf);gl.bufferData(gl.ARRAY_BUFFER,0,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);sdfVisualCount=0;collisionVisualDirty=true;}render();};
 // Sample zero crossings of the actual signed field, not its bounding box.
 function sdfSurface(f){
  if(sdfSurfaceCache.has(f))return sdfSurfaceCache.get(f);
- const points=[],[nx,ny,nz]=f.n,at=(i,j,k)=>f.d[(i*ny+j)*nz+k];
+ // Store packed double precision local coordinates, preserving the original
+ // interpolation before final Float32 GPU conversion.
+ let points=new Float64Array(3072),used=0;
+ const [nx,ny,nz]=f.n,at=(i,j,k)=>f.d[(i*ny+j)*nz+k];
  for(let i=0;i<nx-1;i+=2)for(let j=0;j<ny-1;j+=2)for(let k=0;k<nz-1;k+=2){
   const a=[i,j,k],d=at(i,j,k);
   for(let axis=0;axis<3;axis++){const b=a.slice();b[axis]++;const q=at(...b);if((d<0)===(q<0)||d===q)continue;
-   const p=a.map((v,l)=>f.o[l]+(f.step||2)*v);p[axis]+=(f.step||2)*d/(d-q);points.push(p);
+   if(used+3>points.length){const next=new Float64Array(points.length*2);next.set(points);points=next;}
+   const step=f.step||2;for(let l=0;l<3;l++)points[used+l]=f.o[l]+step*a[l];points[used+axis]+=step*d/(d-q);used+=3;
   }
  }
- sdfSurfaceCache.set(f,points);return points;
+ const packed=points.slice(0,used);sdfSurfaceCache.set(f,packed);return packed;
 }
 function drawCollision(){
  if(collisionVisualDirty||!sdfVisualCount){
-  const green=[];
   prepareSdfContact();
-  for(const f of shoulderFields)for(const p of sdfSurface(f)){const xyz=f.contactOrigin.map((v,k)=>v+f.contactAxes.reduce((sum,a,l)=>sum+a[k]*p[l],0));green.push(...xyz,0,0,1,xyz[0]+Math.min(.8,(f.step||2)*.4),xyz[1],xyz[2],0,0,1);}
-  gl.bindBuffer(gl.ARRAY_BUFFER,sdfVisualBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(green),gl.DYNAMIC_DRAW);sdfVisualCount=green.length/6;collisionVisualDirty=false;
+  const surfaces=shoulderFields.map(f=>[f,sdfSurface(f)]);
+  const green=new Float32Array(surfaces.reduce((n,[,points])=>n+points.length*4,0));let o=0;
+  for(const [f,points] of surfaces){const origin=f.contactOrigin,axes=f.contactAxes,step=Math.min(.8,(f.step||2)*.4);
+   for(let i=0;i<points.length;i+=3){const px=points[i],py=points[i+1],pz=points[i+2];
+    const x=origin[0]+((axes[0][0]*px+axes[1][0]*py)+axes[2][0]*pz),y=origin[1]+((axes[0][1]*px+axes[1][1]*py)+axes[2][1]*pz),z=origin[2]+((axes[0][2]*px+axes[1][2]*py)+axes[2][2]*pz);
+    green[o++]=x;green[o++]=y;green[o++]=z;green[o++]=0;green[o++]=0;green[o++]=1;green[o++]=x+step;green[o++]=y;green[o++]=z;green[o++]=0;green[o++]=0;green[o++]=1;
+   }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,sdfVisualBuf);gl.bufferData(gl.ARRAY_BUFFER,green,gl.DYNAMIC_DRAW);sdfVisualCount=green.length/6;collisionVisualDirty=false;
  }
  gl.disable(gl.DEPTH_TEST);
  try{gl.bindBuffer(gl.ARRAY_BUFFER,sdfVisualBuf);bindOffset(0);gl.uniform3f(tint,.1,1,.25);gl.drawArrays(gl.LINES,0,sdfVisualCount);}
  finally{gl.enable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 }
-window.anatomyCollisionVisual=()=>({enabled:showCollision,red:0,green:sdfVisualCount,fieldIds:shoulderFields.map(f=>f.id),resolutions:shoulderFields.map(f=>[f.id,f.step||2])});
+window.anatomyCollisionVisual=()=>({enabled:showCollision,red:0,green:sdfVisualCount,surfaceCacheBytes:[...sdfSurfaceCache.values()].reduce((n,p)=>n+p.byteLength,0),visualBufferBytes:sdfVisualCount*24,fieldIds:shoulderFields.map(f=>f.id),resolutions:shoulderFields.map(f=>[f.id,f.step||2])});
 const tendonMaskLoc=gl.getAttribLocation(p,'tendonMask');const muscleGroups=AnatomyMuscleGroups.create(anatomyMeshes);const v6MeshOrder=muscleGroups.flatMap(g=>g.segments);window.anatomyMuscleGroups=()=>AnatomyMuscleGroups.describe(muscleGroups);const muscleSelect=document.getElementById("muscleSelect");let muscleFilter="all";const visibleMuscle=m=>muscleFilter==="all"||muscleGroups.some(g=>g.role===muscleFilter&&g.segments.includes(m));const computedMuscle=m=>visibleMuscle(m)||(muscleFilter==="triceps"&&m.del);let lastComputed=[];window.anatomyMuscleSelection=()=>({filter:muscleFilter,computed:lastComputed.slice(),visible:v6MeshOrder.filter(visibleMuscle).map(m=>m.name)});muscleSelect.onchange=()=>{muscleFilter=muscleSelect.value;muscleDirty=true;showMuscles=true;layerUI();};
 const tendonMaskBuffer=gl.createBuffer();const tendonMaskData=new Float32Array(anatomyMeshes.reduce((n,m)=>n+m.faces.length,0));function updateTendonMask(){let off=0;for(const m of v6MeshOrder){if(!visibleMuscle(m))continue;for(const i of m.faces){const w=Math.max(0,Math.min(1,m.points[i*4+3])),d=Math.min(w,1-w),width=m.del?(w<.5?.009:.075):.23,t=Math.max(0,Math.min(1,(width-d)/(width-(m.del?.001:.055))));tendonMaskData[off++]=t*t*t*(10+t*(-15+6*t));}}gl.bindBuffer(gl.ARRAY_BUFFER,tendonMaskBuffer);gl.bufferData(gl.ARRAY_BUFFER,tendonMaskData.subarray(0,off),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,buf);}
 const muscleData=new Float32Array(anatomyMeshes.reduce((n,m)=>n+m.faces.length*6,0));
