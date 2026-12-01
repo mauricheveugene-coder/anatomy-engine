@@ -526,3 +526,15 @@ assert.equal(A.motionDelta(motion1,motion0).pathChangeMm,-motionChange.pathChang
 assert.equal(A.motionDelta(motion0,A.motionSnapshot(probe,motionBase,A.mesh(probe))).center.maxMm,0);
 assert.throws(()=>A.motionDelta(motion0,{...motion1,centerOffsets:[]}));
 console.log('PASS motion offset diagnostics, volume deltas and exact deterministic recovery');
+
+// Stage 32: optional stabilization never worsens sampled bone contacts or moves caps.
+const stabilization=A.stabilizeMotion(probe,motionBase,motionBent,motion0,()=>0);
+assert(stabilization.afterStepMm<=stabilization.beforeStepMm);
+assert.deepEqual(stabilization.data.slice(-360),motionBent.slice(-360));
+assert(A.auditTopology(stabilization.data).closed);
+assert(Math.abs(A.bandVolume(stabilization.data)-A.bandVolume(motionBent))<=A.bandVolume(motionBent)*.01+1e-8);
+const deniedStabilization=A.stabilizeMotion(probe,motionBase,motionBent,motion0,()=>null);
+assert.equal(deniedStabilization.status,'unavailable-fields');
+assert.deepEqual(deniedStabilization.data,motionBent);
+assert.equal(A.stabilizeMotion(probe,motionBase,motionBent,null,()=>0).status,'no-history');
+console.log('PASS guarded motion stabilization',JSON.stringify({status:stabilization.status,before:stabilization.beforeStepMm,after:stabilization.afterStepMm}));
