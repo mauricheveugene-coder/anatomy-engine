@@ -13,7 +13,7 @@ function sample(f,p){
  if(q.some((x,k)=>!Number.isFinite(x)||x<0||x>f.n[k]-1))return null;
  const i=q.map((x,k)=>Math.min(Math.floor(x),f.n[k]-2)),t=q.map((x,k)=>x-i[k]);let v=0;
  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){
-  const k=(i[2]+z)*f.n[0]*f.n[1]+(i[1]+y)*f.n[0]+i[0]+x;
+  const k=((i[0]+x)*f.n[1]+i[1]+y)*f.n[2]+i[2]+z; // engine storage: z fastest
   v+=f.d[k]*f.quant*(x?t[0]:1-t[0])*(y?t[1]:1-t[1])*(z?t[2]:1-t[2]);
  }return v;
 }
