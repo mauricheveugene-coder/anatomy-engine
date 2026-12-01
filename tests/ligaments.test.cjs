@@ -660,3 +660,13 @@ assert(denseResult.after.sum<denseResult.before.sum);
 assert.deepEqual(denseResult.data.slice(-360),denseBase.slice(-360));
 assert(A.auditTopology(denseResult.data).closed);
 console.log('PASS dense PCL triangle sampling and strict bounded route improvement');
+
+// Stage 41: coupled path search, fixed caps and strict geometric non-regression.
+const graphResult=A.graphPclRoute(denseProbe,denseBase,denseBase,densePush);
+assert(graphResult.states>100&&graphResult.evaluated>0);
+assert.equal(graphResult.status,'refined');
+assert(A.pclAuditNonRegression(denseInitial,A.pclPackedAudit(graphResult.data,densePlane)));
+assert(graphResult.after.sum<graphResult.before.sum);
+assert.deepEqual(graphResult.data.slice(-360),denseBase.slice(-360));
+assert(A.auditTopology(graphResult.data).closed);
+console.log('PASS layered PCL route search, fixed caps and dense collision non-regression');

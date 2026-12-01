@@ -161,10 +161,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      },{joint,side});
      assert.equal(sample.models.length,4);
      sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
-     sample.reviewedPcl=await page.evaluate(({side,angle})=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true,dense:angle>=90}),{side,angle});
+     sample.reviewedPcl=await page.evaluate(({side,angle})=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true,dense:angle>=90,graph:angle>=90}),{side,angle});
      assert.equal(sample.reviewedPcl.models+sample.reviewedPcl.errors.length*2,2);
      for(const r of sample.reviewedPcl.reports){
       assert(r.topology.closed&&r.contacts.anchorsFixed);
+      if(r.graphReview){
+       const g=r.graphReview;assert(g.anchorsFixed&&g.topology.closed);
+       assert(g.after.maxDepthMm<=g.before.maxDepthMm+1e-6);
+       assert(g.after.penetrating<=g.before.penetrating);
+       assert(g.after.sum<=g.before.sum+1e-6);
+      }
       if(r.denseReview){
        const d=r.denseReview;
        assert(d.anchorsFixed&&d.topology.closed);
@@ -219,7 +225,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      id:r.id,shiftMm:r.reviewShiftMm,separationMm:r.separationMm,
      samples:samples.map(s=>{
       const b=s.reviewedPcl.reports.find(x=>x.id===r.id),old=s.pclCandidates.reports.find(x=>x.id===r.id);
-      return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm,denseReview:b.denseReview};
+      return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm,denseReview:b.denseReview,graphReview:b.graphReview};
      })
     }));
     evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
@@ -235,6 +241,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,errors:r.pclRegistrationErrors,pclCandidates:r.pclCandidates?.map(b=>({id:b.id,registrationMm:b.registrationMm,separationMm:b.separationMm,samples:b.samples.map(s=>({angle:s.angle,chordMm:s.chordMm,pathMm:s.pathMm,depthBefore:s.contacts.before.maxDepthMm,depthAfter:s.contacts.after?.maxDepthMm??null,anchorsFixed:s.contacts.anchorsFixed,correctedPathMm:s.contacts.correctedPathMm}))}))}))));
   console.log('PCL_REVIEWED_COMPARISON '+JSON.stringify(evidenceReports.map(r=>({side:r.side,reviewed:r.reviewedPcl,errors:r.reviewedErrors}))));
   console.log('PCL_DENSE_REFINEMENT '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.denseReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.denseReview.status,evaluated:s.denseReview.evaluated,depthBefore:s.denseReview.standard.maxDepthMm,depthAfter:s.denseReview.after.maxDepthMm,samplesBefore:s.denseReview.standard.penetrating,samplesAfter:s.denseReview.after.penetrating}))))));
+  console.log('PCL_GRAPH_ROUTE '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.graphReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.graphReview.status,states:s.graphReview.states,evaluated:s.graphReview.evaluated,depthBefore:s.graphReview.before.maxDepthMm,depthAfter:s.graphReview.after.maxDepthMm,samplesBefore:s.graphReview.before.penetrating,samplesAfter:s.graphReview.after.penetrating}))))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
