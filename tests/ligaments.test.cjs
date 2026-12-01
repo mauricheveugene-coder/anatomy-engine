@@ -47,3 +47,28 @@ for(let angle=-20;angle<=110;angle+=5){
  assert(A.vertices(hips.bands).every(Number.isFinite));
 }
 console.log('PASS 12 hip bands, femoral sweep, pelvis-fixed TAL, independent sides');
+
+const footIds=[[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187]];
+const ankles=A.createAnkles(bones,v,anchor,footIds);assert.deepEqual(ankles.errors,[]);
+const ad=A.diagnostics(ankles.bands);assert.equal(ad.length,30);
+assert.equal(new Set(ad.map(x=>x.side+x.id)).size,30);
+assert(ad.every(x=>x.restLengthMm>2&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(ankles.bands).length,30*260*18);
+const close=(a,b)=>a.every((x,k)=>Math.abs(x-b[k])<1e-7);
+for(const [axis,lo,hi] of [[[1,0,0],-35,20],[[0,1,0],-15,20]]){
+ for(let angle=lo;angle<=hi;angle+=5){
+  const q={axis,pivot:[70,-79,-3],angle,shift:[0,0,0]};
+  for(const id of footIds[0])for(const a of byBone.get(id)||[])a.now=rot(a.rest,q);
+  const d=A.diagnostics(ankles.bands);
+  assert.deepEqual(d.filter(x=>x.side==='right'),ad.filter(x=>x.side==='right'));
+  for(const x of d.filter(x=>x.side==='left')){
+   const b=ad.find(y=>y.side===x.side&&y.id===x.id);
+   assert(close(x.from,footIds[0].includes(x.bones[0])?rot(b.from,q):b.from));
+   assert(close(x.to,footIds[0].includes(x.bones[1])?rot(b.to,q):b.to));
+   if(footIds[0].includes(x.bones[0])===footIds[0].includes(x.bones[1]))assert(Math.abs(x.lengthMm-b.lengthMm)<1e-7);
+   assert(Number.isFinite(x.strain));
+  }
+  assert(A.vertices(ankles.bands).every(Number.isFinite));
+ }
+}
+console.log('PASS 30 ankle/hindfoot bands, two-axis sweep, fixed syndesmosis and rigid-foot invariants');
