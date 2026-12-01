@@ -23,6 +23,20 @@ const assert=require('node:assert/strict');
     await page.locator('#filterList-ligament input[value="thorax:right:R12-RAD"]').check();
     await page.waitForFunction(()=>window.anatomyLigaments().triangles===520);
     assert.deepEqual((await page.evaluate(()=>window.anatomyLigaments().selected)).sort(),['knee:left:ACL','thorax:right:R12-RAD']);
+    // Exercise opt-in correction on the selected knee band and retain anchor coordinates.
+    const preview=await page.evaluate(()=>{
+     const anchors=window.anatomyLigaments().knees;
+     const before=window.anatomyLigamentCollisionAudit({group:'knee'});
+     const on=window.anatomyLigamentCorrection('knee');
+     const after=window.anatomyLigamentCollisionAudit({group:'knee',corrected:true});
+     const unchanged=JSON.stringify(anchors)===JSON.stringify(window.anatomyLigaments().knees);
+     const off=window.anatomyLigamentCorrection(null);
+     return {before,after,on,off,unchanged};
+    });
+    assert.equal(preview.before.models,8);assert.equal(preview.after.models,8);
+    assert.equal(preview.on.enabled,true);assert.equal(preview.off.enabled,false);assert(preview.unchanged);
+    assert(preview.after.reports.every(x=>Number.isFinite(x.maxDepthMm)));
+    console.log(name+': ligament preview SDF audit '+JSON.stringify({before:preview.before.flaggedModels,after:preview.after.flaggedModels,loaded:preview.after.loadedBoneFields,total:preview.after.totalBones,unknown:preview.after.unknownSamples}));
     await page.locator('#filterReset').click();
     await page.waitForFunction(()=>window.anatomyLigaments().selected.length===0&&window.anatomyLigaments().triangles>=483*260);
     await page.locator('#assemblyToggle').click();await page.locator('#jointLayer').click();
