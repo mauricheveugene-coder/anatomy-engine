@@ -76,7 +76,46 @@ function digitsExtra(){for(const g of toeGroups){if(!g.m.value)continue;for(let 
 function thoraxPose(){for(const m of [...thorax.m].reverse()){if(!m.value)continue;for(let n=0;n<12;n++){const id=thoracic[n],below=thoracic[n+1]??4,p=center(id).map((x,i)=>(x+center(below)[i])/2);const ribs=bones.map((_,i)=>i).filter(i=>ribLevel(i)>=0&&ribLevel(i)<=n);const ids=[...thoraxUpper,...thoracic.slice(0,n+1),...ribs];if(n>=5)ids.push(bones.findIndex(b=>b[0]==='Sternum'));moveBones([...new Set(ids)],p,m.axis,m.value*Math.PI/2160);}}}
 
 function shoulderMotionAngle(k,mi){const j=joints[k],a=j.m[1].value; if(mi===0){const u=Math.max(0,Math.min(1,(a-90)/90));return j.m[0].value*(1-u*u*(3-2*u))*Math.PI/180;}const d=sub(joints[k+1].p,j.p),restTilt=Math.atan2(Math.abs(d[0]),-d[2])*180/Math.PI;return (a>0?a*(180-restTilt)/180:a)*Math.PI/180;}
-let pelvisShift=[0,0,0];let ikProbe=false;let c20PoseRevision=0;function applyPose(){airway?.invalidatePose();c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(k===12){for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
+// C21: research-informed experimental shoulder chain. All angular curves
+// are our approximations, not published regression coefficients. The rest
+// joint positions are estimated from the current cartilage base meshes.
+// Coordinates: +x subject left, +y posterior, +z superior. Degrees internally.
+const c21ShoulderRuntime=!c20TestMode&&new URLSearchParams(location.search).get('shoulder')==='c21';
+const c21ShoulderLandmarks={
+ 0:{sc:[16.248106,-137.494545,1315.639015],ac:[136.345173,-66.520636,1344.380716],gh:[161.524431388,-75.536859788,1314.723021611],cl:60,scap:92,side:1},
+ 6:{sc:[-16.68355,-137.675108,1316.043128],ac:[-136.191144,-66.634750,1344.155815],gh:[-161.502832514,-75.638242220,1314.758034137],cl:167,scap:186,side:-1}
+};
+const c21Rad=Math.PI/180;
+const c21Add=(a,b)=>a.map((x,k)=>x+b[k]),c21Sub=(a,b)=>a.map((x,k)=>x-b[k]),c21Dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),c21Cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],c21Unit=a=>{const n=Math.hypot(...a);if(n<1e-10)throw Error('C21 zero vector');return a.map(x=>x/n);};
+function c21Rotate(v,axis,deg){const t=deg*c21Rad,c=Math.cos(t),s=Math.sin(t),d=c21Dot(axis,v)*(1-c),x=c21Cross(axis,v);return v.map((a,k)=>a*c+x[k]*s+axis[k]*d);}
+function c21Curve(x,ys){const xs=[0,30,60,90,120,150,180];x=Math.max(0,Math.min(180,x));let i=Math.min(5,Math.floor(x/30));const u=(x-xs[i])/30,d=(ys[i+1]-ys[i])/30;const slope=j=>{if(j===0)return (ys[1]-ys[0])/30;if(j===6)return (ys[6]-ys[5])/30;const a=(ys[j]-ys[j-1])/30,b=(ys[j+1]-ys[j])/30;return a*b<=0?0:2*a*b/(a+b);};return (2*u*u*u-3*u*u+1)*ys[i]+(u*u*u-2*u*u+u)*30*slope(i)+(-2*u*u*u+3*u*u)*ys[i+1]+(u*u*u-u*u)*30*slope(i+1);}
+function c21ShoulderPlan(k,values=null){const L=c21ShoulderLandmarks[k],j=joints[k],side=L.side,[flex,abd,twist]=values||j.m.map(m=>m.value),rest=c21Unit(c21Sub(joints[k+1].p,L.gh)),restElev=Math.acos(Math.max(-1,Math.min(1,-rest[2])))/c21Rad;
+ // Respect existing combined-motion envelope; the pure abduction endpoint
+ // is explicitly vertical. Build one target direction before moving any bone.
+ const yAxis=[0,-side,0],xAxis=[-1,0,0],u=Math.max(0,Math.min(1,(abd-90)/90)),f=flex*(1-u*u*(3-2*u)),tilt=Math.atan2(Math.abs(rest[0]),-rest[2])/c21Rad,ab=abd>0?abd*(180-tilt)/180:abd;
+ // Smoothly approach the vertical endpoint, including the small anterior
+ // component of the original bone axis. No discontinuous last-frame snap.
+ let target=c21Rotate(c21Rotate(rest,xAxis,f),yAxis,ab);
+ const end=Math.max(0,Math.min(1,(abd-150)/30)),blend=end*end*(3-2*end);
+ target=c21Unit(target.map((v,k)=>(1-blend)*v+(k===2?blend:0)));
+ // Near vertical, transverse projection has no stable azimuth. Preserve the
+ // commanded elevation plane instead of dividing by its vanishing projection.
+ const elev=Math.acos(Math.max(-1,Math.min(1,-target[2])))/c21Rad,plane=Math.max(0,f)/(Math.abs(abd)+Math.abs(f)+1e-10);
+ // Approximate increments from healthy shoulder studies; last 60 degrees
+ // extrapolated toward a 60-degree total scapular upward rotation.
+ const delta=ys=>c21Curve(elev,ys)-c21Curve(restElev,ys),stUp=delta([0,1,12,20,36,49,60]),stTilt=delta([0,2,7,13,20,25,30]),stYaw=delta([0,1,1,0,-2,-5,-8])*(1-2*plane)+plane*delta([0,1,3,6,9,10,10]),scElev=delta([0,1,2.5,4,6,9,12]),scRetract=delta([0,2,5,8,12,15,16])*(1-.8*plane),scSpin=delta([0,3,9,17,25,31,34]),autoTwist=delta([0,2,8,15,23,29,32])*(1-.6*plane);
+ // Rotate the clavicle around its medial SC landmark. The AC point is
+ // transported with the clavicle, then used as the scapular attachment.
+ const clAxis=c21Unit(c21Sub(L.ac,L.sc)),clOps=[[clAxis,-side*scSpin],[yAxis,scElev],[[0,0,side],scRetract]],scOps=[[yAxis,stUp],[[0,0,side],stYaw],[xAxis,stTilt]];
+ const rot=(v,ops)=>ops.reduce((p,[a,d])=>c21Rotate(p,a,d),v),acNow=c21Add(L.sc,rot(c21Sub(L.ac,L.sc),clOps)),ghNow=c21Add(acNow,rot(c21Sub(L.gh,L.ac),scOps));
+ const dot=Math.max(-1,Math.min(1,c21Dot(rest,target))),cross=c21Cross(rest,target),len=Math.hypot(...cross),alignAxis=len>1e-9?cross.map(x=>x/len):Math.abs(rest[0])<.9?c21Unit(c21Cross(rest,[1,0,0])):c21Unit(c21Cross(rest,[0,1,0])),alignAngle=Math.acos(dot)/c21Rad;
+ return {L,rest,target,elev,restElev,plane,clOps,scOps,acNow,ghNow,alignAxis,alignAngle,axial:twist+side*autoTwist,angles:{scElev,scRetract,scSpin,stUp,stTilt,stYaw,autoTwist}};
+}
+window.anatomyShoulderMechanics=()=>({mode:c21ShoulderRuntime?'c21-preview':'legacy',experimental:c21ShoulderRuntime,bendFallbacks:c21BendFallbacks,shoulders:[0,6].map(k=>{const p=c21ShoulderPlan(k),L=p.L,hum=k===0?77:172;const world=(id,v)=>{const f=frameNow(articularFrames.get(id));return f[0].map((x,i)=>x+f[1][i]*v[0]+f[2][i]*v[1]+f[3][i]*v[2]);};const gh=world(hum,L.gh),elbow=world(hum,joints[k+1].p),dir=c21Unit(c21Sub(elbow,gh));return {joint:k,command:joints[k].m.map(m=>m.value),gh,elbow,dir,acGap:Math.hypot(...c21Sub(world(L.cl,L.ac),world(L.scap,L.ac))),ghGap:Math.hypot(...c21Sub(gh,world(L.scap,L.gh))),elevation:Math.acos(Math.max(-1,Math.min(1,-dir[2])))/c21Rad,ikHand:ikHandles[k===0?0:4].a.now.slice()};})});
+function c21ApplyShoulder(k){const p=c21ShoulderPlan(k),L=p.L,ids=joints[k].ids;for(const [axis,a] of p.clOps)moveBones([L.cl],L.sc,axis,a*c21Rad);for(const [axis,a] of p.scOps)moveBones([L.scap],L.ac,axis,a*c21Rad);moveBones([L.scap],L.ac,[1,0,0],0,c21Sub(p.acNow,L.ac));
+ moveBones(ids,L.gh,p.rest,p.axial*c21Rad);moveBones(ids,L.gh,p.alignAxis,p.alignAngle*c21Rad);moveBones(ids,L.gh,[1,0,0],0,c21Sub(p.ghNow,L.gh));return p;}
+
+let pelvisShift=[0,0,0];let ikProbe=false;let c20PoseRevision=0;function applyPose(){airway?.invalidatePose();c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(c21ShoulderRuntime&&(k===0||k===6)){c21ApplyShoulder(k);continue;}if(k===12){for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
 for(const mi of ((k===0||k===6)?[2,0,1]:Array.from({length:j.m.length},(_,i)=>j.m.length-1-i))){const m=j.m[mi];let t=m.value*Math.PI/180;if((k===0||k===6)&&mi<2)t=shoulderMotionAngle(k,mi);if(!t)continue;const p=m.p||j.p,ids=m.ids||j.ids;if(k===13){const q=AnatomyJaw.pose(m.value);moveBones(ids,q.pivot,q.axis,t,q.shift);moveBones([47],q.pivot,q.axis,t*.12);continue;}if((k===0||k===6)&&mi<2&&m.value>0){const side=k===0?1:-1,sc=k===0?92:186,cl=k===0?60:167,cp=[side*13,-139,1320],ac=[side*139,-65,1332];const share=Math.max(0,t-20*Math.PI/180)*(mi===0?.20:.30);const elevation=share*.35,scAngle=share-elevation;const elevAxis=[0,-side,0];moveBones(ids,p,m.axis,t-(mi===0?0:share));moveBones([...ids,sc],ac,elevAxis,scAngle);if(mi===0){const pro=Math.min(1,t/(150*Math.PI/180))*.12;moveBones([...ids,sc,cl],cp,[0,0,-side],pro);}moveBones([...ids,sc,cl],cp,elevAxis,elevation);continue;}if((k===1||k===7)&&mi===1){moveBones(ids,p,m.axis,t);moveBones([m.ulna],m.ulnaPivot,m.axis,t*.10);continue;}const pat=k===4?88:k===10?183:-1;moveBones(ids.filter(id=>id!==pat),p,m.axis,t);if(pat>=0)moveBones([pat],p,m.axis,t*.45);}}
 thoraxPose();const l=joints[14];for(let mi=l.m.length-1;mi>=0;mi--)distributed(upper,lumbar,l.m[mi],[.2,.2,.2,.2,.2]);for(const m of [...pelvis.m].reverse()){const t=m.value*Math.PI/180;if(!t)continue;for(let n=0;n<lumbar.length;n++){const id=lumbar[n],below=lumbar[n+1]??195,p=center(id).map((x,i)=>(x+center(below)[i])/2);moveBones([...upper,...lumbar.slice(0,n+1)],p,m.axis,-t*.16);}moveBones(bones.map((_,i)=>i),pelvis.p,m.axis,t);}if(pelvisShift.some(Boolean))moveBones(allBoneIds,[0,0,0],[1,0,0],0,pelvisShift);if(!ikProbe){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pose);c20Bounds=null;render()}}
 
@@ -337,6 +376,31 @@ function refreshCartilage(){airway.setVisible(showCartilage&&cartilageHas('airwa
 cartilageToggle.onclick=()=>{showCartilage=!showCartilage;refreshCartilage()};
 const cartilageSelect=document.getElementById('cartilageSelect');cartilageSelect.onchange=()=>setStructureSelection('cartilage',cartilageSelect.value==='all'?[]:[cartilageSelect.value]);
 window.anatomyCartilage=()=>({visible:showCartilage,filter:cartilageFilter,meshes:cartilageMeshes.length+articularMeshes.length+discs.length+menisci.length+labra.length+(pubic?1:0)+c16Discs.length+nasalMeshes.length+earMeshes.length+airway.diagnostics().meshes.length+7,airwayMeshes:airway.diagnostics().meshes.length+7,laryngealExtraMeshes:7,earMeshes:earMeshes.length,nasalMeshes:nasalMeshes.length,labrumMeshes:labra.length,costalMeshes:cartilageMeshes.length,articularMeshes:articularMeshes.length,vertices:cartilageCount+articularCount+discCount+meniscusCount+labrumCount+pubicCount+c16Count+nasalCount+earMeshes.reduce((n,m)=>n+m.rest.length/3,0),error:articularError||nasalError||earError||airway.diagnostics().error,contacts:articularMeshes.map(m=>({id:m.state.mesh.id,...m.status}))});
+// Read-only, opt-in shoulder contact audit. Missing SDF coverage is never
+// treated as a measured positive gap. Rest-shell geometry is deterministic;
+// this is discrete vertex sampling, not continuous triangle collision proof.
+if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21ContactAudit=()=>{
+ if(!showCartilage||articularMeshes.length!==546||cartilageFilter!=='all'||!window.anatomyRegionalSdf().ready)throw Error('Load all cartilage and regional SDF first');
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length).map(f=>[f.id,f]));
+ const bounds=AnatomyRenderer.posedBounds(pose,bones),mobile=new Set([60,77,92,167,172,186]),rows=[],frames=new Map();
+ const inside=(p,b)=>p.every((v,k)=>v>=b.lo[k]-.1&&v<=b.hi[k]+.1),overlap=(a,b)=>a.lo.every((x,k)=>x<=b.hi[k]+1&&b.lo[k]<=a.hi[k]+1);
+ const range=id=>[bones[id][6]*6,id+1<bones.length?bones[id+1][6]*6:pose.length];
+ function checkFrame(id){if(frames.has(id))return frames.get(id);const f=fields.get(id);if(!f)return null;const o=f.contactOrigin,u=f.contactAxes;let maxError=0,maxOrth=0;for(let i=0;i<3;i++)for(let j=0;j<3;j++)maxOrth=Math.max(maxOrth,Math.abs(c21Dot(u[i],u[j])-(i===j?1:0)));const [start,end]=range(id);for(let i=start;i<end;i+=6){const q=o.map((x,k)=>x+u[0][k]*rest[i]+u[1][k]*rest[i+1]+u[2][k]*rest[i+2]);maxError=Math.max(maxError,Math.hypot(q[0]-pose[i],q[1]-pose[i+1],q[2]-pose[i+2]));}const r={id,maxErrorMm:maxError,maxOrth,det:c21Dot(c21Cross(u[0],u[1]),u[2])};frames.set(id,r);if(!Number.isFinite(maxError)||maxError>.02||maxOrth>1e-5||Math.abs(r.det-1)>1e-5)throw Error('C21 SDF frame mismatch '+JSON.stringify(r));return r;}
+ function row(kind,id,opponent,part,thresholdMm){const f=fields.get(opponent);if(f)checkFrame(opponent);return {kind,id,opponent,part,thresholdMm,stepMm:f?(f.step||2):null,sampled:0,inGrid:0,unknown:0,outsideBounds:0,contradictory:0,penetrating:0,maxMm:0,loss:0,point:null};}
+ function sample(r,p){r.sampled++;const f=fields.get(r.opponent),contained=inside(p,bounds[r.opponent]);let d=null;if(f&&sdfContainsWorld(f,...p)){const q=f.contactAxes.map(a=>c21Dot(a,p.map((x,k)=>x-f.contactOrigin[k]))),step=f.step||2;if(q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){const value=sdfSample(f,...q);if(Number.isFinite(value))d=value;}}
+ if(d===null){if(contained)r.unknown++;else r.outsideBounds++;return;}
+ r.inGrid++;if(d< -r.thresholdMm&&!contained){r.contradictory++;return;}
+ const depth=Math.max(0,-d);if(depth>r.maxMm){r.maxMm=depth;r.point=p.slice();}if(depth>r.thresholdMm){r.penetrating++;r.loss+=depth*depth;}
+ }
+ for(let id=0;id<bones.length;id++)for(let opp=0;opp<bones.length;opp++){if(id===opp||!(mobile.has(id)||mobile.has(opp))||!overlap(bounds[id],bounds[opp]))continue;const r=row('bone',id,opp,'surface',1),[start,end]=range(id);for(let i=start;i<end;i+=6)sample(r,[pose[i],pose[i+1],pose[i+2]]);rows.push(r);}
+ const cart=articularMeshes.filter(x=>['shoulder','acromioclavicular','sternoclavicular'].includes(x.state.mesh.joint));
+ for(const entry of cart){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone));for(const opp of m.opponents)for(const part of ['base','outer']){const r=row('cartilage',m.id,opp,part,.1);for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*m.v[j]+f[2][k]*m.v[j+1]+f[3][k]*m.v[j+2]);sample(r,p);}rows.push(r);}}
+ for(const r of rows)if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds)throw Error('C21 contact accounting');
+ const sum=kind=>{const a=rows.filter(r=>r.kind===kind);return {rows:a.length,sampled:a.reduce((s,r)=>s+r.sampled,0),inGrid:a.reduce((s,r)=>s+r.inGrid,0),unknown:a.reduce((s,r)=>s+r.unknown,0),contradictory:a.reduce((s,r)=>s+r.contradictory,0),penetrating:a.reduce((s,r)=>s+r.penetrating,0),maxMm:Math.max(0,...a.map(r=>r.maxMm)),loss:a.reduce((s,r)=>s+r.loss,0)};};
+ const bone=sum('bone'),cartilage=sum('cartilage'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,frames:[...frames.values()],rows};
+};
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
 function articularVertices(){const profile=window.anatomyC20Profile===true?{start:performance.now(),updated:0,reused:0,contactMs:0,packingMs:0,combineMs:0}:null;const now=performance.now(),dt=articularTime?Math.min(.1,(now-articularTime)/1000):.016;articularTime=now;
@@ -375,9 +439,16 @@ function drawCartilage(){if(cartilageHas('airway')){airway.draw();softTissue.dra
 function layerUI(){document.getElementById('layer').setAttribute('aria-pressed',String(showMuscles));document.getElementById('skeletal').setAttribute('aria-pressed',String(showSkeleton));render();}
 document.getElementById('layer').onclick=()=>{showMuscles=!showMuscles;if(showMuscles)musclePreview?.loadDefault();layerUI()};document.getElementById('skeletal').onclick=()=>{showSkeleton=!showSkeleton;layerUI()};
 
-js.onchange=()=>syncJoint();motion.onchange=()=>syncJoint(false);let bendFrame=0,bendTarget=null,bendPointer=null;
+js.onchange=()=>syncJoint();motion.onchange=()=>syncJoint(false);let bendFrame=0,bendTarget=null,bendPointer=null,c21BendFallbacks=0;
 function cancelBend(){if(bendFrame)cancelAnimationFrame(bendFrame);bendFrame=0;bendTarget=null;bendPointer=null;}
-function bendStep(){bendFrame=0;if(!bendTarget)return;const {m,value}=bendTarget;bendTarget=null;if(m!==joints[+js.value].m[+motion.value])return;const old=m.value;const target=Math.max(m.lo,Math.min(m.hi,value));m.value=target;if(window.anatomyHybrid&&Math.abs(target-old)>.25){try{m.value=window.anatomyHybrid.step(old,target,m.lo,m.hi,+js.value,+motion.value,window.anatomyDeltoidLoads());if(Math.abs(target-m.value)>.25){bendTarget={m,value:target};bendFrame=requestAnimationFrame(bendStep);}else m.value=target;}catch(e){console.error(e);m.value=target;}}if(old===m.value)return;if(pelvis.m.includes(m))constrainPelvisRotation(m,old);syncJoint(false);applyPose();if(footLocks.some(f=>f.m.includes(m)))captureFeet();}
+function bendStep(){bendFrame=0;if(!bendTarget)return;const {m,value,steps=0}=bendTarget;bendTarget=null;if(m!==joints[+js.value].m[+motion.value])return;const old=m.value;const target=Math.max(m.lo,Math.min(m.hi,value));m.value=target;if(window.anatomyHybrid&&Math.abs(target-old)>.25){try{m.value=window.anatomyHybrid.step(old,target,m.lo,m.hi,+js.value,+motion.value,window.anatomyDeltoidLoads());if(Math.abs(target-m.value)>.25){
+ // In the experimental shoulder mode the bounded hybrid controller must
+ // not spin forever at a passive-force equilibrium. Finish the requested
+ // kinematic command only if the preview solver stalls or exceeds budget.
+ const shoulderPreview=c21ShoulderRuntime&&(+js.value===0||+js.value===6),progress=Math.abs(target-old)-Math.abs(target-m.value);
+ if(shoulderPreview&&(steps>=119||progress<1e-5)){m.value=target;c21BendFallbacks++;}
+ else{bendTarget={m,value:target,steps:steps+1};bendFrame=requestAnimationFrame(bendStep);}
+ }else m.value=target;}catch(e){console.error(e);m.value=target;}}if(old===m.value)return;if(pelvis.m.includes(m))constrainPelvisRotation(m,old);syncJoint(false);applyPose();if(footLocks.some(f=>f.m.includes(m)))captureFeet();}
 function targetBend(v){const m=joints[+js.value].m[+motion.value];bendTarget={m,value:v};if(!bendFrame)bendFrame=requestAnimationFrame(bendStep);}
 function pointerBend(e){const r=bend.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-8.5)/Math.max(1,r.width-17))),m=joints[+js.value].m[+motion.value];targetBend(m.lo+f*(m.hi-m.lo));}
 bend.oninput=()=>targetBend(Number(bend.value)||0);
