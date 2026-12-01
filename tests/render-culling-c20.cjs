@@ -90,6 +90,8 @@ const {chromium,webkit}=require('playwright');
  await page.locator('#cartilageLayer').click();await page.waitForFunction(()=>{const x=window.anatomyCartilage();return x.meshes===601&&x.contacts.length===546&&x.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
  await page.locator('#layer').click();
  await page.waitForFunction(()=>window.anatomyC20Render().dynamic?.muscles.fullTriangles>0,{},{timeout:120000});
+ const cache=await page.evaluate(()=>window.anatomyC20CacheCheck());assert.equal(cache.after.pose,cache.before.pose);assert.equal(cache.after.fields,cache.before.fields);assert.equal(cache.after.sdfRebuilds,cache.before.sdfRebuilds);if(!cache.before.articularActive)assert(cache.after.articularIdleHits>cache.before.articularIdleHits);
+ console.log('C20_POSE_CACHE '+JSON.stringify({name,...cache}));
  const fullDynamic=await page.evaluate(()=>window.anatomyC20Render().dynamic);
  assert(fullDynamic.cartilage.fullTriangles>0&&fullDynamic.muscles.fullTriangles>0&&fullDynamic.dental.fullTriangles>0);
  for(const d of Object.values(fullDynamic)){assert.equal(d.fullTriangles,d.submittedTriangles);assert.equal(d.culledTriangles,0);}
