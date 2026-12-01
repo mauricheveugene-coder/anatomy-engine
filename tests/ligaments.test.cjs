@@ -356,3 +356,19 @@ const safeAfter=A.auditBand(safeProbe,p=>p[0]-1.5,false,.5,opposed);
 assert(safeAfter.maxDepthMm<=safeBefore.maxDepthMm+1e-8);
 assert.deepEqual(safeMesh.slice(-360),A.mesh(safeProbe).slice(-360));
 console.log('PASS topology-safe correction, non-regression for clear meshes and fixed attachments');
+
+// Stage 22: short axial correction must preserve topology and the attachment caps.
+for(const id of ['SP8-LF-L','R5-CT']){
+ const b={...probe,id,B:{now:[0,0,8]},restLength:8,width:1.5,depth:.8,bow:.4};
+ const base=A.mesh(b);
+ const surface=p=>p[2]>1&&p[2]<7?p[0]-1.2:2;
+ const push=p=>surface(p)<-.5?[-surface(p),0,0]:null;
+ push.penetration=p=>Math.max(0,-surface(p)-.5);
+ const corrected=A.mesh(b,12,10,push);
+ const before=A.auditTopology(base),after=A.auditTopology(corrected);
+ for(const key of ['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'])assert(after[key]<=before[key],id+':'+key);
+ assert.deepEqual(corrected.slice(-360),base.slice(-360));
+ assert(A.auditBand(b,surface,false,.5,push).maxDepthMm<=A.auditBand(b,surface).maxDepthMm+1e-8);
+ assert.deepEqual(b.A.now,[0,0,0]);assert.deepEqual(b.B.now,[0,0,8]);
+}
+console.log('PASS short spinal and rib ligament correction safety and fixed attachments');
