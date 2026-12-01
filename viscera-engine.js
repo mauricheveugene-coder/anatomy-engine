@@ -1,20 +1,70 @@
 // Original lightweight educational organ mesh layer. Draft, not CT registered.
 const AnatomyViscera=Object.freeze((()=>{
+
+// V9: surface-only solid envelopes. End caps close the outer mesh; no lumen
+// or interior triangles. Flexible rings use local axial stretch compensation.
+const vSub=(a,b)=>a.map((x,k)=>x-b[k]),vDot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),vCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],vUnit=a=>{const l=Math.hypot(...a);return l>1e-8?a.map(x=>x/l):null;};
+const vClamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function vesselRings(m,n){
+ const count=(m.v.length/3-2)/n;
+ if(!Number.isInteger(count)||count<2||m.tri.length!==count*n*6)throw Error('Invalid exterior vessel '+m.id);
+ const centers=[],radii=[],directions=[],distances=[];
+ for(let j=0;j<count;j++){
+  const c=[0,0,0];for(let q=0;q<n;q++)for(let k=0;k<3;k++)c[k]+=m.v[(j*n+q)*3+k]/n;
+  let radius=0;for(let q=0;q<n;q++)radius+=Math.hypot(...vSub(m.v.slice((j*n+q)*3,(j*n+q)*3+3),c))/n;
+  const dir=vUnit(vSub(m.v.slice(j*n*3,j*n*3+3),c));if(!dir||radius<.1)throw Error('Invalid vessel ring');
+  centers.push(c);radii.push(radius);directions.push(dir);if(j){const dist=Math.hypot(...vSub(c,centers[j-1]));if(dist<.01)throw Error('Invalid vessel segment');distances.push(dist);}
+ }
+ return {n,count,centers,radii,directions,distances};
+}
+function frameData(f){const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}
+function blendPoint(q,skin,fs,anchor,normal=false,z=q[2]+anchor[2]){
+ let j=0;while(j<skin.length-2&&z<skin[j+1][1])j++;
+ const w=vClamp((skin[j][1]-z)/(skin[j][1]-skin[j+1][1]),0,1);
+ const calc=f=>f.o.map((x,k)=>(normal?0:x)+q[0]*f.axes[0][k]+q[1]*f.axes[1][k]+q[2]*f.axes[2][k]);
+ const a=calc(fs[j]),b=calc(fs[j+1]);return a.map((x,k)=>x+(b[k]-x)*w);
+}
+function deformVessel(p,fs,out){
+ const R=p.vessel,{n,count,centers,radii,directions,distances}=R;
+ const posed=centers.map(c=>blendPoint(c,p.skin,fs,p.anchor));
+ // Pose matrices include uniform body-height scaling. Do not treat growth as stretch.
+ const scale=fs.reduce((s,f)=>s+f.axes.reduce((a,x)=>a+Math.hypot(...x),0)/3,0)/fs.length;
+ if(!Number.isFinite(scale)||scale<.0001)throw Error('Invalid vessel scale');
+ const ratio=distances.map((d,i)=>Math.hypot(...vSub(posed[i+1],posed[i]))/(d*scale));
+ let minStretch=Infinity,maxStretch=0,limited=0,previous=null;
+ for(let j=0;j<count;j++){
+  const tangent=vUnit(vSub(posed[Math.min(count-1,j+1)],posed[Math.max(0,j-1)]))||previous?.t;
+  if(!tangent)throw Error('Collapsed vessel tangent');
+  let u=blendPoint(directions[j],p.skin,fs,p.anchor,true,centers[j][2]+p.anchor[2]);
+  u=vUnit(u.map((x,k)=>x-vDot(u,tangent)*tangent[k]));
+  if(!u&&previous)u=vUnit(previous.u.map((x,k)=>x-vDot(previous.u,tangent)*tangent[k]));
+  if(!u){const ref=Math.abs(tangent[0])<.9?[1,0,0]:[0,1,0];u=vUnit(ref.map((x,k)=>x-vDot(ref,tangent)*tangent[k]));}
+  if(!u)throw Error('Invalid vessel frame');const v=vCross(tangent,u);previous={t:tangent,u};
+  const lambda=j===0?ratio[0]:j===count-1?ratio[count-2]:(ratio[j-1]+ratio[j])/2;
+  minStretch=Math.min(minStretch,lambda);maxStretch=Math.max(maxStretch,lambda);
+  const correction=1/Math.sqrt(Math.max(.05,lambda)),factor=vClamp(correction,.75,1.3);if(factor!==correction)limited++;
+  const radius=radii[j]*scale*factor;
+  for(let k=0;k<n;k++){const a=2*Math.PI*k/n,normal=u.map((x,i)=>x*Math.cos(a)+v[i]*Math.sin(a));const i=(p.base+j*n+k)*6;for(let t=0;t<3;t++){out[i+t]=posed[j][t]+radius*normal[t];out[i+3+t]=normal[t];}}
+  if(j===0||j===count-1){const i=(p.base+count*n+(j===0?0:1))*6;for(let k=0;k<3;k++){out[i+k]=posed[j][k];out[i+3+k]=tangent[k]*(j===0?-1:1);}}
+ }
+ return {minStretch,maxStretch,limited};
+}
+
 function prepare(d){if(d.format!=='anatomy-sculpt-mesh-v1'||d.units!=='mm'||!Array.isArray(d.meshes)||d.meshes.length!==110)throw Error('Organ inventory');
 const ids=new Set(),parts=[];let nv=0,nt=0;
 for(const m of d.meshes){if(ids.has(m.id)||!Array.isArray(m.v)||m.v.length%3||!Array.isArray(m.tri)||m.tri.length%3||!m.v.every(Number.isFinite)||!m.tri.every(i=>Number.isInteger(i)&&i>=0&&i<m.v.length/3)||!Array.isArray(m.anchor)||m.anchor.length!==3||!m.anchor.every(Number.isFinite)||!Array.isArray(m.color)||m.color.length!==3||!m.color.every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw Error('Invalid organ mesh '+m.id);ids.add(m.id);nv+=m.v.length/3;nt+=m.tri.length/3;}
 if(nv>65535||nt>80000)throw Error('Organ budget');const rest=new Float32Array(nv*6),idx=new Uint16Array(nt*3);let base=0,offset=0;
 for(const m of d.meshes){for(let i=0;i<m.v.length/3;i++)rest.set(m.v.slice(i*3,i*3+3),(base+i)*6);for(let i=0;i<m.tri.length;i+=3){const [a,b,c]=m.tri.slice(i,i+3);idx.set([a+base,b+base,c+base],offset+i);const A=(a+base)*6,B=(b+base)*6,C=(c+base)*6;const x=rest[B]-rest[A],y=rest[B+1]-rest[A+1],z=rest[B+2]-rest[A+2],u=rest[C]-rest[A],v=rest[C+1]-rest[A+1],w=rest[C+2]-rest[A+2];const n=[y*w-z*v,z*u-x*w,x*v-y*u];if(Math.hypot(...n)<1e-8)throw Error('Degenerate organ face');for(const j of [A,B,C])for(let k=0;k<3;k++)rest[j+3+k]+=n[k];}
 for(let i=base*6;i<(base+m.v.length/3)*6;i+=6){const len=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);if(!len)throw Error('Invalid organ normal');for(let k=3;k<6;k++)rest[i+k]/=len;}
-if(m.skin&&(!Array.isArray(m.skin)||m.skin.length<2||m.skin.some((k,i)=>!Array.isArray(k)||k.length!==2||!Number.isInteger(k[0])||!Number.isFinite(k[1])||(i&&k[1]>=m.skin[i-1][1]))))throw Error('Invalid spinal weights');parts.push({id:m.id,bone:m.bone,anchor:m.anchor,color:m.color,base,nv:m.v.length/3,offset,count:m.tri.length,skin:m.skin||null});base+=m.v.length/3;offset+=m.tri.length;}return {rest,idx,parts,nv,nt};}
-function create({gl,frames,bindOffset,restore,tint,render,button,status}){let visible=button.getAttribute('aria-pressed')==='true',g=null,loading=null,error='',dirty=true,vb=null,ib=null,world=null,uploads=0,drawCalls=0,fetches=0;
+if(m.skin&&(!Array.isArray(m.skin)||m.skin.length<2||m.skin.some((k,i)=>!Array.isArray(k)||k.length!==2||!Number.isInteger(k[0])||!Number.isFinite(k[1])||(i&&k[1]>=m.skin[i-1][1]))))throw Error('Invalid spinal weights');parts.push({id:m.id,bone:m.bone,anchor:m.anchor,color:m.color,base,nv:m.v.length/3,offset,count:m.tri.length,skin:m.skin||null,vessel:m.skin&&["carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)?vesselRings(m,10):null,exterior:["aorta-thoracic","aorta-abdominal","vena-cava-superior","vena-cava-inferior","pulmonary-trunk","pulmonary-artery-right","pulmonary-artery-left","pulmonary-vein-right-superior","pulmonary-vein-right-inferior","pulmonary-vein-left-superior","pulmonary-vein-left-inferior","brachiocephalic-artery","common-carotid-left","subclavian-left","common-iliac-right","common-iliac-left","carotid-main-right","carotid-external-right","jugular-deep-right","arm-artery-main-right","arm-vein-main-right","ulnar-artery-right","leg-artery-main-right","leg-vein-main-right","anterior-tibial-artery-right","carotid-main-left","carotid-external-left","jugular-deep-left","arm-artery-main-left","arm-vein-main-left","ulnar-artery-left","leg-artery-main-left","leg-vein-main-left","anterior-tibial-artery-left"].includes(m.id)});base+=m.v.length/3;offset+=m.tri.length;}return {rest,idx,parts,nv,nt};}
+function create({gl,frames,bindOffset,restore,tint,render,button,status}){let visible=button.getAttribute('aria-pressed')==='true',g=null,loading=null,error='',dirty=true,vb=null,ib=null,world=null,uploads=0,drawCalls=0,fetches=0,vesselStats=null;
 function ui(){button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-busy',String(!!loading));status.hidden=!error;status.textContent=error?'Органы: '+error:'';}
 function load(){if(g||loading)return loading;error='';fetches++;loading=Promise.all(['./sculpt-organs-lite-v4.json','./sculpt-organs-lite-v5-extra.json','./sculpt-organs-lite-v6-glands.json','./sculpt-organs-lite-v7-vessels.json','./sculpt-organs-lite-v8-peripheral.json'].map(p=>fetch(p).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}))).then(([a,b,c,d,e])=>({...a,meshes:[...a.meshes,...b.meshes,...c.meshes,...d.meshes,...e.meshes]})).then(d=>{const next=prepare(d);for(const p of next.parts){const f=frames[p.id];if(!f||f[0].rest.some((x,i)=>x!==p.anchor[i]))throw Error('Invalid organ frame '+p.id);}for(const p of next.parts)if(p.skin&&frames[p.id+':skin']?.length!==p.skin.length)throw Error('Invalid spinal frames');g=next;dirty=true;}).catch(e=>{error=String(e.message||e);visible=false;}).finally(()=>{loading=null;ui();render();});ui();return loading;}
 function setVisible(v){visible=!!v;drawCalls=0;if(visible)load();ui();render();}
 button.onclick=()=>setVisible(!visible);ui();
 function draw(){drawCalls=0;if(!visible||!g)return;try{if(!vb){vb=gl.createBuffer();ib=gl.createBuffer();if(!vb||!ib)throw Error('WebGL buffer');world=new Float32Array(g.rest.length);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.idx,gl.STATIC_DRAW);}
-gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);if(dirty){for(const p of g.parts){const f=frames[p.id],o=f[0].now,axes=f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10));const skin=p.skin,fs=skin?frames[p.id+':skin'].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}):null;for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6){const r=g.rest;let A={o,axes},B=A,w=0;if(skin){const z=r[i+2]+p.anchor[2];let j=0;while(j<skin.length-2&&z<skin[j+1][1])j++;A=fs[j];B=fs[j+1];w=Math.max(0,Math.min(1,(skin[j][1]-z)/(skin[j][1]-skin[j+1][1])));}for(let k=0;k<3;k++){const pos=t=>t.o[k]+r[i]*t.axes[0][k]+r[i+1]*t.axes[1][k]+r[i+2]*t.axes[2][k],norm=t=>r[i+3]*t.axes[0][k]+r[i+4]*t.axes[1][k]+r[i+5]*t.axes[2][k];world[i+k]=(1-w)*pos(A)+w*pos(B);world[i+3+k]=(1-w)*norm(A)+w*norm(B);}const len=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=len;}}if(uploads)gl.bufferSubData(gl.ARRAY_BUFFER,0,world);else gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);uploads++;dirty=false;}
+gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);if(dirty){vesselStats={flexible:0,minStretch:Infinity,maxStretch:0,limitedRings:0};for(const p of g.parts){const f=frames[p.id],o=f[0].now,axes=f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10));const skin=p.skin,fs=skin?frames[p.id+':skin'].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}):null;if(p.vessel){const z=deformVessel(p,fs,world);vesselStats.flexible++;vesselStats.minStretch=Math.min(vesselStats.minStretch,z.minStretch);vesselStats.maxStretch=Math.max(vesselStats.maxStretch,z.maxStretch);vesselStats.limitedRings+=z.limited;continue;}for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6){const r=g.rest;let A={o,axes},B=A,w=0;if(skin){const z=r[i+2]+p.anchor[2];let j=0;while(j<skin.length-2&&z<skin[j+1][1])j++;A=fs[j];B=fs[j+1];w=Math.max(0,Math.min(1,(skin[j][1]-z)/(skin[j][1]-skin[j+1][1])));}for(let k=0;k<3;k++){const pos=t=>t.o[k]+r[i]*t.axes[0][k]+r[i+1]*t.axes[1][k]+r[i+2]*t.axes[2][k],norm=t=>r[i+3]*t.axes[0][k]+r[i+4]*t.axes[1][k]+r[i+5]*t.axes[2][k];world[i+k]=(1-w)*pos(A)+w*pos(B);world[i+3+k]=(1-w)*norm(A)+w*norm(B);}const len=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=len;}}if(uploads)gl.bufferSubData(gl.ARRAY_BUFFER,0,world);else gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);uploads++;dirty=false;}
 bindOffset(0);for(const p of g.parts){gl.uniform3f(tint,...p.color);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;ui();}finally{restore();}}
-return {draw,setVisible,load,invalidatePose(){dirty=true;},diagnostics(){return {visible,loaded:!!g,loading:!!loading,error,meshes:g?.parts.map(p=>p.id)||[],vertices:g?.nv||0,triangles:g?.nt||0,uploads,drawCalls,fetches,rig:'provisional rigid organ anchors; spinal cord and V8 vessels blended across skeletal frames'};}};}
-return {prepare,create};})());
+return {draw,setVisible,load,invalidatePose(){dirty=true;},diagnostics(){return {visible,loaded:!!g,loading:!!loading,error,meshes:g?.parts.map(p=>p.id)||[],vertices:g?.nv||0,triangles:g?.nt||0,uploads,drawCalls,fetches,vesselSurface:'outer envelope only; closed ends, no lumen or internal wall',vesselStats,rig:'provisional rigid organ anchors; spinal cord blended; V9 peripheral vessel rings rebuilt with approximate volume compensation'};}};}
+return {prepare,create,deformVessel};})());
 if(typeof module!=='undefined')module.exports=AnatomyViscera;
