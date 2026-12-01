@@ -7,19 +7,25 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.goto(url);await page.waitForFunction(()=>window.anatomyShoulderMechanics?.().mode==='legacy');
  await page.goto(url+'?shoulder=c21');await page.waitForFunction(()=>window.anatomyShoulderMechanics?.().mode==='c21-preview');
  await page.locator('#resetView').click();
- const rows=[];
+ const rows=[];let phase='initial';
+ const command=async(k,mi,a)=>{phase='joint '+k+' axis '+mi+' target '+a;await page.locator('#bend').evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));},a);try{await page.waitForFunction(({k,mi,a})=>Math.abs(window.anatomyJointValue(k,mi)-a)<1e-6,{k,mi,a},{timeout:60000});}catch(err){const info=await page.evaluate(()=>({selected:document.getElementById('joint').value,axis:document.getElementById('motion').value,slider:document.getElementById('bend').value,min:document.getElementById('bend').min,max:document.getElementById('bend').max,hybrid:document.getElementById('hybridStatus').textContent,mechanics:window.anatomyShoulderMechanics(),joints:window.anatomyJointSpec()}));fs.writeFileSync('c21-preview-report/failure-'+name+'.json',JSON.stringify({phase,info,errors},null,2));throw Error(phase+' '+JSON.stringify(info.mechanics)+' '+err.message);}};
  for(const k of [0,6]){
-  await page.locator('#joint').selectOption(String(k));await page.locator('#motion').selectOption('0');await page.locator('#bend').fill('0');await page.waitForFunction(k=>window.anatomyJointValue(k,0)===0,k);
+  await page.locator('#joint').selectOption(String(k));await page.locator('#motion').selectOption('0');await command(k,0,0);
   await page.locator('#motion').selectOption('1');
-  for(const a of [0,45,90,135,180]){await page.locator('#bend').fill(String(a));await page.waitForFunction(({k,a})=>window.anatomyJointValue(k,1)===a,{k,a});const row=await page.evaluate(k=>window.anatomyShoulderMechanics().shoulders.find(x=>x.joint===k),k);assert(row.acGap<.001&&row.ghGap<.001,JSON.stringify(row));assert(row.ikHand.every(Number.isFinite));if(a===180)assert(Math.abs(row.elevation-180)<.01,JSON.stringify(row));rows.push(row);}
+  for(const a of [0,45,90,135,180]){await command(k,1,a);const row=await page.evaluate(k=>window.anatomyShoulderMechanics().shoulders.find(x=>x.joint===k),k);assert(row.acGap<.001&&row.ghGap<.001,JSON.stringify(row));assert(row.ikHand.every(Number.isFinite));if(a===180)assert(Math.abs(row.elevation-180)<.01,JSON.stringify(row));rows.push(row);}
   await page.locator('#resetView').click();
  }
+ // Exercise the actual range's pointer path at both endpoints as well as input events.
+ await page.locator('#joint').selectOption('0');await page.locator('#motion').selectOption('1');const box=await page.locator('#bend').boundingBox();assert(box&&box.width>17);
+ await page.mouse.click(box.x+box.width-1,box.y+box.height/2);await page.waitForFunction(()=>Math.abs(window.anatomyJointValue(0,1)-180)<1e-6,{},{timeout:60000});
+ await page.mouse.click(box.x+1,box.y+box.height/2);await page.waitForFunction(()=>Math.abs(window.anatomyJointValue(0,1)-window.anatomyJointSpec()[0].m[1].lo)<1e-6,{},{timeout:60000});
+ await page.locator('#resetView').click();
  // Verify ordinary muscle drawing and finite outputs under new mechanics.
  await page.locator('#layer').click();await page.waitForFunction(()=>typeof window.anatomyMuscleDiagnostics==='function',{},{timeout:120000});
- await page.locator('#joint').selectOption('0');await page.locator('#motion').selectOption('1');await page.locator('#bend').fill('120');await page.waitForFunction(()=>window.anatomyJointValue(0,1)===120);
+ await page.locator('#joint').selectOption('0');await page.locator('#motion').selectOption('1');await command(0,1,120);
  await page.waitForFunction(()=>window.anatomyMuscleDiagnostics().every(m=>Number.isFinite(m.volumeRatio))&&document.getElementById('muscleRenderError').hidden);
  await page.screenshot({path:'c21-preview-report/muscle-'+name+'.png'});
  await page.locator('#layer').click();await page.locator('#resetView').click();await page.locator('#jointLayer').click();await page.waitForFunction(()=>window.anatomyLigaments().visible&&window.anatomyLigaments().triangles>0);
- assert.deepEqual(errors,[]);fs.writeFileSync('c21-preview-report/'+name+'.json',JSON.stringify({name,rows},null,2));console.log('C21_RUNTIME_PREVIEW '+JSON.stringify({name,rows}));
+ assert.deepEqual(errors,[]);fs.writeFileSync('c21-preview-report/'+name+'.json',JSON.stringify({name,rows,mechanics:await page.evaluate(()=>window.anatomyShoulderMechanics())},null,2));console.log('C21_RUNTIME_PREVIEW '+JSON.stringify({name,rows}));
  }finally{await browser.close();}
 }})().catch(e=>{console.error(e);process.exitCode=1;});
