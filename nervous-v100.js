@@ -15,7 +15,7 @@ const AnatomyNervousV100=(function nervousV100(base,digest,vascular){
   const rootLevels=[...Array.from({length:8},(_,j)=>({name:'C'+(j+1),bone:cervical[Math.min(j,6)],index:Math.min(j,6)})),...thoracic.map((bone,j)=>({name:'T'+(j+1),bone,index:7+j})),...lumbar.map((bone,j)=>({name:'L'+(j+1),bone,index:Math.min(20,19+j)})),...Array.from({length:5},(_,j)=>({name:'S'+(j+1),bone:sacrum,index:20,sac:j})),{name:'Co1',bone:sacrum,index:20,sac:5}];
   for(const side of [-1,1]){
    const k=side<0?'right':'left',m=side<0?'Правый':'Левый',f=side<0?'Правая':'Левая',j=side<0?6:0;
-   const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?183:88,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
+   const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?170:75,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
    const [shoulder,elbow,wrist,hip,knee,ankle]=joints.slice(j,j+6).map(x=>x.p);
    const n=(id,bone,p)=>point(k+'-'+id,bone,p),a=(id,bone,d)=>at(k+'-'+id,bone,d),e=(id,name,route,r0,r1,kind)=>edge(k+'-'+id,name,route.map(x=>x.startsWith('@')?x.slice(1):k+'-'+x),r0,r1,kind);
    const limb=(id,bone,p,q,t,off)=>n(id,bone,add(mix(p,q,t),off));
