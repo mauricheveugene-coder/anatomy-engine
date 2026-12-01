@@ -1,0 +1,3 @@
+# Anatomy Engine 2.3.16 — C20 stage 1
+
+Import the previously verified C20.10 runtime optimization snapshot (7f252cc90e7256d921d73058abc21e685524989b) onto current main fd5944579347cc8393a1ccdf080ad825745e81f4, without C21/C22 experimental joint changes. Preserve all Sculpt airway, ear and bronchial assets. Cache the new LOD asset for offline use. All six relevant checks passed on the source snapshot; integration branch needs its own checks before merge. No anatomy, joint limits or asset license changes. CPU occlusion remains opt-in. Actual iPhone FPS gains are not established. Rollback reference: fd5944579347cc8393a1ccdf080ad825745e81f4.

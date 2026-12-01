@@ -10,3 +10,21 @@ for(let i=0;i<200;i++)status=C.update(c,{toWorld,sample:()=>2,dt:.05});assert(s.
 status=C.update(c,{toWorld,sample:()=>null});assert(!status.complete&&status.missing.includes(2));
 const f=field(.9);assert(Math.abs(sdfSample(f,-1.5,-1.5,.75)-.15)<.001);
 console.log('Contact compression, saturation, recovery, missing fields, sampled SDF passed');
+
+// Cached targets must be identical to recomputation, including missing SDF
+// fields, margin changes, relaxation and a changed pose/field revision.
+const pair={ref:A.create(m),fast:A.create(m)},ref=C.create(pair.ref),fast=C.create(pair.fast);
+let refCalls=0,fastCalls=0;
+for(let i=0;i<180;i++){
+ const phase=Math.floor(i/45),limit=[.9,.4,2,.75][phase],margin=phase===3?.08:.05;
+ const get=(id,p)=>phase===2?null:limit-p[2];
+ const dt=[.016,.03,.1][i%3];
+ const expected=C.update(ref,{toWorld,sample:(id,p)=>{refCalls++;return get(id,p);},dt,margin});
+ const actual=C.update(fast,{toWorld,sample:(id,p)=>{fastCalls++;return get(id,p);},dt,margin,loadKey:phase});
+ assert.deepEqual(actual,expected);assert.deepEqual(pair.fast.pos,pair.ref.pos);assert.deepEqual(pair.fast.strain,pair.ref.strain);assert.deepEqual(fast.load,ref.load);
+}
+assert.equal(fast.loadBuilds,4);assert.equal(fast.loadHits,176);assert(fastCalls<refCalls);
+const marginRef=C.update(ref,{toWorld,sample:(id,p)=>.75-p[2],margin:.01});
+const marginFast=C.update(fast,{toWorld,sample:(id,p)=>.75-p[2],margin:.01,loadKey:3});assert.deepEqual(marginFast,marginRef);assert.equal(fast.loadBuilds,5);
+C.update(fast,{toWorld,sample:()=>null});assert.equal(fast.loadBuilds,6);
+console.log('C20_CONTACT_CACHE '+JSON.stringify({steps:180,referenceSamples:refCalls,cachedSamples:fastCalls,exact:true}));
