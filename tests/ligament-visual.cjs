@@ -13,6 +13,27 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   fs.writeFileSync('ligament-visual-audit/knee-collisions.json',JSON.stringify(kneeCollision,null,2));
   console.log('KNEE_REMAINING '+JSON.stringify(kneeCollision.after.reports.filter(r=>r.penetrating>0)));
 
+  // Sweep both knees without changing anatomy or claiming clinical joint limits.
+  const kneeSweep=[];
+  for(const joint of [4,10]){
+   const original=await page.evaluate(j=>window.anatomyJointSpec()[j].m[0],joint);
+   await page.locator('#joint').selectOption(String(joint));
+   try{
+    for(const angle of [0,30,60,90]){
+     if(angle<original.lo||angle>original.hi)continue;
+     await page.locator('#bend').fill(String(angle));
+     await page.waitForFunction(({joint,angle})=>Math.abs(window.anatomyJointValue(joint,0)-angle)<.01,{joint,angle});
+     const result=await page.evaluate(()=>({before:window.anatomyLigamentCollisionAudit({group:'knee'}),after:window.anatomyLigamentCollisionAudit({group:'knee',corrected:true}),geometry:window.anatomyLigamentGeometryAudit({group:'knee',corrected:true})}));
+     assert.equal(result.after.models,8);assert(result.geometry.reports.every(r=>r.invalid===0));
+     kneeSweep.push({joint,angle,...result});
+    }
+   }finally{
+    await page.locator('#bend').fill(String(original.value));
+    await page.waitForFunction(({joint,value})=>Math.abs(window.anatomyJointValue(joint,0)-value)<.01,{joint,value:original.value});
+   }
+  }
+  fs.writeFileSync('ligament-visual-audit/knee-pose-sweep.json',JSON.stringify(kneeSweep,null,2));
+  console.log('KNEE_SWEEP '+JSON.stringify(kneeSweep.map(r=>({joint:r.joint,angle:r.angle,before:r.before.flaggedModels,after:r.after.flaggedModels,geometryFlagged:r.geometry.flagged,remaining:r.after.reports.filter(x=>x.penetrating>0).map(x=>({id:x.id,side:x.side,depth:x.maxDepthMm}))}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
    assert(audit.models>0);
