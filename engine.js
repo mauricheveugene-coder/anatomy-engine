@@ -154,13 +154,13 @@ const ligamentGroups=[
 const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
 // Opt-in preview only: limit the experiment to one anatomical group at a time.
-let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
+let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;const ligamentIndividualKeys=new Set();
 function ligamentOwnerDistance(field,p){
  if(!field||!sdfContainsWorld(field,...p))return null;
  const q=p.map((x,k)=>x-field.contactOrigin[k]),d=sdfSample(field,...field.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
  return Number.isFinite(d)?d:null;
 }
-function ligamentPushFor(b){
+function ligamentPushFor(b,individual=false){
  const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL'].includes(b.id)?14:8);
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
  const push=p=>{
@@ -192,6 +192,7 @@ function ligamentPushFor(b){
   }
   const n=Math.hypot(...gradient);return n>1e-8?gradient.map(x=>x/n):null;
  };
+ push.individual=individual;
  return push;
 }
 window.anatomyLigamentCorrection=(group=null)=>{
@@ -207,6 +208,12 @@ window.anatomyLigamentMechanics=(group=null)=>{
 // Session-only individual calibration; does not mutate skeleton, anchors or joint ranges.
 const ligamentLimitProfiles=new Map();
 const ligamentLimitModels=new Map(ligamentGroups.flatMap(([group,,g])=>g.bands.map(b=>[ligamentKey(group,b),{group,b}])));
+window.anatomyLigamentIndividualCorrection=(keys=[])=>{
+ if(!Array.isArray(keys)||keys.length>4||keys.some(k=>!ligamentLimitModels.has(k)))throw Error('Select up to four supported ligament bands');
+ ligamentIndividualKeys.clear();for(const key of keys)ligamentIndividualKeys.add(key);
+ jointDirty=true;render();
+ return {keys:[...ligamentIndividualKeys],sessionOnly:true,anchorsFixed:true,clinicalValidated:false};
+};
 window.anatomyLigamentSetLimit=(key,profile=null)=>{
  if(!ligamentLimitModels.has(key))throw Error('Unknown or unsupported ligament model');
  if(profile===null)ligamentLimitProfiles.delete(key);
@@ -279,14 +286,15 @@ let ligamentGpuReady=false;
 window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),triangles:jointCount/3});
 function drawJoints(){
  if(jointDirty){
-  if(ligamentCorrectionGroup!==null)prepareSdfContact();
+  if(ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)prepareSdfContact();
   const entries=[];
   for(const [key,,g] of ligamentGroups){
-   const correction=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
+   const groupCorrection=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
    for(const b of g.bands){
     if(!ligamentVisible(key,b))continue;
-    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,mechanics,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
-    entries.push({key:ligamentKey(key,b),size:260*18,signature,build:()=>AnatomyLigaments.mesh(b,12,10,correction?ligamentPushFor(b):null,mechanics)});
+    const individual=ligamentIndividualKeys.has(ligamentKey(key,b)),correction=groupCorrection||individual;
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,mechanics,individual,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
+    entries.push({key:ligamentKey(key,b),size:260*18,signature,build:()=>AnatomyLigaments.mesh(b,12,10,correction?ligamentPushFor(b,individual):null,mechanics)});
    }
    for(const b of g.rings||[]){
     if(!ligamentVisible(key,b))continue;
@@ -316,7 +324,9 @@ function drawJoints(){
 }
 window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),elbows:AnatomyLigaments.elbowDiagnostics(elbowLigaments),elbowErrors:elbowLigaments.errors,jaw:AnatomyLigaments.diagnostics(jawLigaments.bands),jawErrors:jawLigaments.errors,hips:AnatomyLigaments.diagnostics(hipLigaments.bands),hipErrors:hipLigaments.errors,ankles:AnatomyLigaments.diagnostics(ankleLigaments.bands),ankleErrors:ankleLigaments.errors,hands:AnatomyLigaments.diagnostics(handLigaments.bands),handErrors:handLigaments.errors,shoulders:AnatomyLigaments.diagnostics(shoulderLigaments.bands),shoulderErrors:shoulderLigaments.errors,spine:AnatomyLigaments.diagnostics(spineLigaments.bands),spineErrors:spineLigaments.errors,axialEnds:AnatomyLigaments.diagnostics(axialEndLigaments.bands),axialEndErrors:axialEndLigaments.errors,thorax:AnatomyLigaments.diagnostics(thoraxLigaments.bands),thoraxErrors:thoraxLigaments.errors,legacyShoulderBands:v6Bands.length,selected:[...ligamentSelections],clinicalValidated:false});
 // Explicit, read-only audit of current posed ligament surfaces against loaded bone SDFs.
-window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=false,mechanics=false}={})=>{
+window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=false,mechanics=false,individualKeys=[]}={})=>{
+ if(!Array.isArray(individualKeys)||individualKeys.length>4||individualKeys.some(k=>!ligamentLimitModels.has(k)))throw Error('Select up to four supported ligament bands');
+ const selected=new Set(individualKeys);
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  prepareSdfContact();
  const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length);
@@ -335,7 +345,8 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  for(const [key,,g] of ligamentGroups){
   if(group!==null&&key!==group)continue;
   for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
-   reports.push({group:key,...AnatomyLigaments.auditBand(b,sample,ring,toleranceMm,corrected&&!ring?ligamentPushFor(b):null,mechanics&&!ring),missingAnchorFields:[...new Set(b.bones)].filter(id=>!fieldIds.has(id))});
+   const modelKey=ligamentKey(key,b);if(selected.size&&!selected.has(modelKey))continue;
+   reports.push({key:modelKey,group:key,...AnatomyLigaments.auditBand(b,sample,ring,toleranceMm,!ring&&(corrected||selected.size)?ligamentPushFor(b,selected.has(modelKey)):null,mechanics&&!ring),missingAnchorFields:[...new Set(b.bones)].filter(id=>!fieldIds.has(id))});
   }
  }
  return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
@@ -353,7 +364,7 @@ const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyField
 shoulderFields.push(...dental.fields);
 const baseSdfCount=shoulderFields.length,regionIds={"cervical":[8,11,14,17,19,23,24],"thoracic":[1,2,3,5,7,10,13,16,18,20,21,22],"lumbar":[4,6,9,12,15],"ribsLeft":[48,49,50,51,52,53,54,55,56,57,58,59],"ribsRight":[142,143,144,145,146,147,148,149,150,151,152,153],"sternum":[198],"sacral":[195,199],"handLeft":[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],"handRight":[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192],"footLeft":[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],"footRight":[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187],"cranial":[45,46,78,80,83,85,86,87,94,100,121,173,175,178,180,181,182,188,194,196,197],"mandible":[102],"ossicles":[200,201,202,203,204,205],"hyoid":[47],"clavicles":[60,167]},regionalFrames=new Map(Object.values(regionIds).flat().map(id=>[id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))]));
 let regionError='',regionalTask=null,regionalFetches=0,c20FieldRevision=0;
-const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(ligamentCorrectionGroup!==null)jointDirty=true;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
+const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)jointDirty=true;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
 function updateSdfStatus(){const count=new Set(shoulderFields.map(f=>f.id)).size,el=document.getElementById('collisionLegend');el.textContent=regionError?'SDF · ошибка загрузки': 'SDF · '+count+'/'+(bones.length+dental.teeth.length);el.style.color='#49e879';}
 function preloadSdf(){if(regionalTask)return regionalTask;regionError='';const priority=['clavicles','sternum','cervical','thoracic','lumbar','sacral',...Object.keys(regionIds)];regionalTask=(async()=>{for(const key of new Set(priority)){if(regionalLoader.loaded().includes(key))continue;try{regionalFetches++;await regionalLoader.load(key);await new Promise(r=>setTimeout(r,0));}catch(e){regionError=String(e.message||e);console.warn('SDF load:',regionError);break;}}})().finally(()=>{regionalTask=null;updateSdfStatus();render();});updateSdfStatus();return regionalTask;}
 window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regionalLoader.bytes(),error:regionError,fieldIds:shoulderFields.slice(baseSdfCount).map(f=>f.id),ready:new Set(shoulderFields.map(f=>f.id)).size===bones.length+dental.teeth.length,fetches:regionalFetches});
