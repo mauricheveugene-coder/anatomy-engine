@@ -1,0 +1,31 @@
+name: C19 proximal bronchial prototype
+on:
+  pull_request:
+    paths: ['tools/build-bronchial-rings-c19.py','tools/audit-combined-airways-c19.py','.github/workflows/bronchial-rings-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-tracheal-candidates
+          run-id: 46457699528
+          github-token: ${{ github.token }}
+          path: c19-tracheal-candidates
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx manifold3d
+          python3 tools/build-bronchial-rings-c19.py
+          python3 tools/audit-combined-airways-c19.py
+          node tools/audit-tracheal-sdf-c19.cjs c19-combined-airways
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-bronchial-candidates
+          path: |
+            c19-bronchial-candidates/
+            c19-combined-airways/
