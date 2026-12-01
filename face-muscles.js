@@ -17,18 +17,18 @@ const AnatomyFaceMuscles=(()=>{
  const frame=(F,p)=>F[0].map((x,k)=>x+p[0]*F[1][k]+p[1]*F[2][k]+p[2]*F[3][k]);
  const identity=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
  // Modiolus and lip landmarks shared between strips and perioral ring.
- function landmarks(H,J,smile){
-  const u=clamp(smile),nodes={};for(const [side,sign] of defs){
-   const make=(x,y,z,jaw,dx=0,dz=0)=>{const p=[sign*(x+dx*u),y-u*.6,z+dz*u];return mix(frame(H,p),frame(J,p),jaw);};
+ function landmarks(H,J,smile,pucker=0){
+  const u=clamp(smile),q=clamp(pucker),nodes={};for(const [side,sign] of defs){
+   const make=(x,y,z,jaw,dx=0,dz=0)=>{const p=[sign*(x+dx*u-x*.19*q),y-u*.6-3.5*q,z+dz*u];return mix(frame(H,p),frame(J,p),jaw);};
    nodes[side]={corner:make(25,-183,1461,.40,4,5), 'upper-lateral':make(16,-185,1465,.08,2,2.4),'upper-medial':make(8,-187,1465,.03,.7,1.8)};
   }
-  nodes.top=frame(H,[0,-188,1466+1.5*u]);nodes.bottom=frame(J,[0,-186,1457]);return nodes;
+  nodes.top=frame(H,[0,-188-3.5*q,1466+1.5*u+q]);nodes.bottom=frame(J,[0,-186-3.5*q,1457-q]);return nodes;
  }
  function pack(p,f){const n=new Float32Array(p.length),out=new Float32Array(p.length*2);let volume=0;for(let i=0;i<f.length;i+=3){const a=f[i]*3,b=f[i+1]*3,c=f[i+2]*3,pa=Array.from(p.subarray(a,a+3)),v=cross(sub(Array.from(p.subarray(b,b+3)),pa),sub(Array.from(p.subarray(c,c+3)),pa));volume+=pa.reduce((s,x,k)=>s+x*v[k],0)/6;for(const j of [a,b,c])for(let k=0;k<3;k++)n[j+k]+=v[k];}const sign=volume<0?-1:1;for(let i=0;i<p.length;i+=3){out.set(p.subarray(i,i+3),i*2);out.set(scale(unit(Array.from(n.subarray(i,i+3))),sign),i*2+3);}return {out,volume:Math.abs(volume)};}
  function indices(R,N,closed){const f=[];for(let i=0;i<(closed?R:R-1);i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=((i+1)%R)*N+j,d=((i+1)%R)*N+(j+1)%N;f.push(a,b,c,b,d,c);}if(!closed)for(let j=0;j<N;j++)f.push(R*N,(j+1)%N,j,R*N+1,(R-1)*N+j,(R-1)*N+(j+1)%N);return new Uint16Array(f);}
  const stripF=indices(13,10,false),ringF=indices(40,10,true);
  function strip(m,H,J,nodes){const a=frame(m.jaw?J:H,m.A),b=nodes[m.side][m.target],axis=unit(sub(b,a)),u=unit(cross(scale(H[2],-1),axis)),v=unit(cross(axis,u)),p=new Float32Array(132*3),rest=landmarks(identity,identity,0)[m.side][m.target],ratio=length(sub(b,a))/Math.max(1,length(sub(rest,m.A))),gain=Math.max(.85,Math.min(1.18,1/Math.sqrt(Math.max(.5,ratio))));
-  for(let i=0;i<13;i++){const t=i/12,bulge=Math.sin(Math.PI*t),c=mix(a,b,t);c[1]-=1.5*bulge;const w=(.22+.78*bulge)*m.width*gain,d=(.40+.60*bulge)*m.depth*gain;
+  for(let i=0;i<13;i++){const t=i/12,bulge=Math.sin(Math.PI*t),c=add(mix(a,b,t),scale(H[2],-1.5*bulge));const w=(.22+.78*bulge)*m.width*gain,d=(.40+.60*bulge)*m.depth*gain;
    for(let j=0;j<10;j++){const q=j*2*Math.PI/10;p.set(add(c,add(scale(u,w*Math.cos(q)),scale(v,d*Math.sin(q)))),(i*10+j)*3);}}
   p.set(a,390);p.set(b,393);return {...pack(p,stripF),ratio,a,b};
  }
@@ -36,19 +36,69 @@ const AnatomyFaceMuscles=(()=>{
  // Interpolate four shared anchors with smooth tangents, no independent corner movement.
  function lipRing(nodes,H=identity){const a=[nodes.left.corner,nodes.top,nodes.right.corner,nodes.bottom],points=[];for(let i=0;i<40;i++){const q=i/10,k=Math.floor(q),t=q-k,p0=a[(k+3)%4],p1=a[k],p2=a[(k+1)%4],p3=a[(k+2)%4];points.push(p1.map((x,j)=>.5*((2*x)+(-p0[j]+p2[j])*t+(2*p0[j]-5*x+4*p2[j]-p3[j])*t*t+(-p0[j]+3*x-3*p2[j]+p3[j])*t*t*t)));}return ring(points,2.9,1.5,scale(H[2],-1));}
  function eyeRing(H,center,closure){const b=clamp(closure),points=Array.from({length:40},(_,i)=>{const q=i*2*Math.PI/40;return frame(H,[center[0]+(17-.8*b)*Math.cos(q),center[1]-10.2,center[2]+(13.2-2*b)*Math.sin(q)]);});return ring(points,3.0,1.25,scale(H[2],-1));}
+
+// M22: front-facing skin patch sampled at 5 mm from BodyParts3D FJ2810 (Skin).
+// Original mesh: DBCLS, BodyParts3D 4.0, CC BY 4.0. Modified: ray sampling,
+// quantization to 1 mm, cropped patch, omitted orbit gaps and approximate mouth aperture.
+// Not a full head, not an anatomically validated skin or elasticity solver.
+const skinSamples='/6mak46KhYB5TktJSEhISUtQe4GGi5CUnP////+ak46Jg1pPSkdFQ0NERUdLUX2Fio+VnP////+ak42HXFNNSEVDQkFCQ0ZJTlWAiY+UnP////+ZkoxgV1FNSUZDQkFCREZKTlNZhI2UnP////+ZkmdaVVBNSUZEQ0NDRUdKTlJWXIqUm/////+ZkF5YU1BMSUdFRENERUdKTVBUWWCTm/////+ZYltWUk5LR0RDQUFCQ0VITE9TV1xlm/////9oXlhTUE1KRkJAPz4/QUNHS05RVVlgbP///3NkW1ZRTk1MSENBPz8/QUVJTE1PUlddZ////21hWlRPTUtJRkI/PTw+QENHSkxNUFVcZHL//2pgWVNOS0lGQj48Ozs7PT9DR0lMT1RaYm7//2lfWFJOS0hFQj88Ozs7PT9CRklLT1RaYWz/eWheV1JOS0hGQkA9Ojo7PkBDRklLT1NZYGv/d2deV1FNSkhGQz45NDM3OkBER0hLTlNYYGr/dWddVlFNSkdGQjcyLi4uMzpDRkhLTlJYX2qBdGddVlFNSkhFQTcxLS0uMjlCRkhLTlJYYGp7dGdeV1JOS0lGQjs0Ly4vNj1DR0lMT1NZYGp5c2dfWVRQTUtIRD84MjEzOkFFSUtOUVVaYWp3cmdgWlZSUE5MSEI8NjU3PkNJTE5RU1dcYWp2cmhhXFlVUlFPTUU+ODc5QEhOUFFTV1pdYmp2c2hiXVr/////UUxBOzo8Q05S/////1teY2t2dGlhXVr/////VFBEPj0/R1FW/////1teY2t4dWhfWldVVVRUU05HQUBCSVBTVFVVVVdbYWt6d2ddV1NRUFBQTkxHQ0JDSE1PUFBQUVRYX2t8eGZbVE9NTEtLSkhGRENERklKS0tMTlBWXmp9eGZaUk1KSEdHRkVEQ0NDREVGR0dJS05UXWp+eGZaUkxJRkVERENDQ0NDQ0RERUVHSU1TXGp9eGdaU01JR0VERENDQkJCQ0NEREVHSk9VXWp9d2dcVU9LSEZFRENDQkJCQ0NERUdJTFFWXmp9eGhdV1FNSkhGRERDQ0NDQ0RFRkhLTlNYX2t9eGhfWFNPTElHRUREREREREVGSEpNUFVaYWx9eWpgWlVRTktJR0ZFRUVFRUZHSUxOUldcYm59emxiXFdTT01KSUhHR0dHR0hJS01QVFleZG9+fG9kXllVUU9MSklJSEhISUpLTU9SVlpgZ3J/fnFnYVxXVFFOTEtKSkpKS0tNT1FVWF1iaXSCgXRqY15aVlNQT01NTExMTU5PUVRXW19lbHeFhnhuZmFdWVZTUVBPT05PT1BRU1ZaXmJocHuL';
+function skinTopology(){
+ const abc='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',bytes=[];let acc=0,bits=0;
+ for(const c of skinSamples){const n=abc.indexOf(c);if(n<0)continue;acc=(acc<<6)|n;bits+=6;if(bits>=8){bits-=8;bytes.push((acc>>>bits)&255);}}
+ if(bytes.length!==27*37)throw Error('M22 skin sample length');
+ const f=[],v=[],map=new Map(),W=27,Z=37;
+ const point=i=>[-65+5*(i%W),bytes[i]-250,1415+5*Math.floor(i/W)];
+ function triangle(a,b,c){if([a,b,c].some(i=>bytes[i]===255))return;
+  const p=[a,b,c].map(point),x=p.reduce((n,a)=>n+a[0]/3,0),z=p.reduce((n,a)=>n+a[2]/3,0);
+  // Only a narrow artificial aperture, distinct from the original atlas orbit gaps.
+  if((x/24)**2+((z-1461)/4.5)**2<1)return;
+  if(Math.max(...p.map(a=>a[1]))-Math.min(...p.map(a=>a[1]))>35)return;
+  for(const i of [a,b,c]){if(!map.has(i)){map.set(i,v.length/3);v.push(...point(i));}f.push(map.get(i));}
+ }
+ for(let z=0;z<Z-1;z++)for(let x=0;x<W-1;x++){const a=z*W+x,b=a+1,c=a+W,d=c+1;triangle(a,b,c);triangle(b,d,c);}
+ return {v:new Float32Array(v),f:new Uint16Array(f),source:'BodyParts3D FJ2810'};
+}
+const jawWeight=p=>smooth(clamp((1490-p[2])/60));
+function skinControls(){
+ const n=landmarks(identity,identity,0),list=[];
+ for(const side of ['left','right'])for(const key of ['corner','upper-lateral','upper-medial'])list.push({side,key,p:n[side][key],radius:key==='corner'?34:22});
+ list.push({key:'top',p:n.top,radius:20},{key:'bottom',p:n.bottom,radius:25});
+ return list;
+}
+function prepareSkin(top){
+ const controls=skinControls(),weights=new Float32Array(top.v.length/3*controls.length),jaw=new Float32Array(top.v.length/3);
+ for(let i=0;i<top.v.length;i+=3){const p=Array.from(top.v.subarray(i,i+3));jaw[i/3]=jawWeight(p);let sum=0;
+  for(let k=0;k<controls.length;k++){const a=controls[k],d=Math.hypot((p[0]-a.p[0]),(p[1]-a.p[1])*.7,(p[2]-a.p[2]));const w=smooth(clamp(1-d/a.radius));weights[i/3*controls.length+k]=w;sum+=w;}
+  if(sum>1)for(let k=0;k<controls.length;k++)weights[i/3*controls.length+k]/=sum;
+ }
+ return {...top,controls,weights,jaw};
+}
+function skinBuild(top,H,J,nodes){
+ const delta=top.controls.map(a=>sub(a.side?nodes[a.side][a.key]:nodes[a.key],mix(frame(H,a.p),frame(J,a.p),jawWeight(a.p))));
+ const p=new Float32Array(top.v.length);
+ for(let i=0;i<p.length;i+=3){const a=Array.from(top.v.subarray(i,i+3)),q=mix(frame(H,a),frame(J,a),top.jaw[i/3]);for(let k=0;k<delta.length;k++){const w=top.weights[i/3*delta.length+k];for(let j=0;j<3;j++)q[j]+=w*delta[k][j];}p.set(q,i);}
+ const n=new Float32Array(p.length),out=new Float32Array(p.length*2);let minRatio=Infinity,maxRatio=0,degenerate=0;
+ for(let i=0;i<top.f.length;i+=3){const ix=[top.f[i]*3,top.f[i+1]*3,top.f[i+2]*3],a=ix.map(j=>Array.from(p.subarray(j,j+3))),r=ix.map(j=>Array.from(top.v.subarray(j,j+3))),c=cross(sub(a[1],a[0]),sub(a[2],a[0]));if(length(c)<1e-6)degenerate++;for(const j of ix)for(let k=0;k<3;k++)n[j+k]+=c[k];for(let j=0;j<3;j++){const k=(j+1)%3,ratio=length(sub(a[j],a[k]))/Math.max(1e-6,length(sub(r[j],r[k])));minRatio=Math.min(minRatio,ratio);maxRatio=Math.max(maxRatio,ratio);}}
+ for(let i=0;i<p.length;i+=3){out.set(p.subarray(i,i+3),i*2);out.set(unit(Array.from(n.subarray(i,i+3))),i*2+3);}
+ return {out,minRatio,maxRatio,degenerate};
+}
+
  function create({gl,anchor,bindOffset,tint,baseBuffer,baseIndex,revision,lidState,eyeCenter,render}){
   const make=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)),H=make(46),J=make(102),matrix=f=>[f[0].now,...f.slice(1).map(a=>sub(a.now,f[0].now))];
   const meshes=[...profiles.map(p=>({id:p.id,group:p.group,profile:p,f:stripF})),{id:'orbicularis-oris',group:'mouth',f:ringF},...['left','right'].map(side=>({id:side+'-orbicularis-oculi',side,group:'eyes',f:ringF}))];
-  let smile=0,localRev=0,last='',lastPose='',updates=0,eyeOnlyUpdates=0,lastNodes=null;
-  function setSmile(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==smile){smile=v;localRev++;render();}return true;}
+  let smile=0,pucker=0,localRev=0,last='',lastPose='',updates=0,eyeOnlyUpdates=0,lastNodes=null,skinVisible=false,skin=null,skinVB=null,skinIB=null,skinKey='',skinState=null,skinUpdates=0;
+  function setSmile(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==smile||(v>0&&pucker>0)){smile=v;if(v>0)pucker=0;localRev++;render();}return true;}
+  function setPucker(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==pucker||(v>0&&smile>0)){pucker=v;if(v>0)smile=0;localRev++;render();}return true;}
+  function setSkin(v){skinVisible=!!v;render();return true;}
+  function drawSkin(){if(!skinVisible)return;try{const key=revision()+'|'+localRev;if(!skin){skin=prepareSkin(skinTopology());skinVB=gl.createBuffer();skinIB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,skin.f,gl.STATIC_DRAW);}if(key!==skinKey){const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);skinState=skinBuild(skin,h,j,nodes);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);gl.bufferData(gl.ARRAY_BUFFER,skinState.out,gl.DYNAMIC_DRAW);skinKey=key;skinUpdates++;}gl.uniform3f(tint,.71,.50,.40);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.drawElements(gl.TRIANGLES,skin.f.length,gl.UNSIGNED_SHORT,0);}finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
   function draw(selection){const visible=meshes.filter(m=>!selection.size||selection.has('preview:head')||selection.has('face:'+m.group));if(!visible.length)return;try{
-   const lid=lidState(),pose=revision()+'|'+localRev,key=pose+'|'+lid.revision;if(key!==last){const eyeOnly=pose===lastPose;const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile);lastNodes=nodes;
+   const lid=lidState(),pose=revision()+'|'+localRev,key=pose+'|'+lid.revision;if(key!==last){const eyeOnly=pose===lastPose;const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);lastNodes=nodes;
     for(const m of meshes){if(eyeOnly&&m.group!=='eyes')continue;m.state=m.profile?strip(m.profile,h,j,nodes):m.group==='mouth'?lipRing(nodes,h):eyeRing(h,eyeCenter(m.side),lid.visible?lid.closure:0);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.f,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);}
     last=key;lastPose=pose;updates++;if(eyeOnly)eyeOnlyUpdates++;
    }
    gl.uniform3f(tint,.48,.30,.28);for(const m of visible){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.f.length,gl.UNSIGNED_SHORT,0);}
   }finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
-  return {draw,setSmile,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,updates,eyeOnlyUpdates,nodes:lastNodes,method:'shared virtual soft tissue landmarks; no skin simulation or contact audit'})};
+  return {draw,drawSkin,setSkin,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'weighted kinematic skin patch; no tissue constitutive model or collision audit'})};
  }
- return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,create};
+ return {profiles,landmarks,strip,lipRing,eyeRing,stripF,ringF,skinTopology,prepareSkin,skinBuild,create};
 })();
