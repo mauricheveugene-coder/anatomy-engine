@@ -110,6 +110,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/measured-tension.json',JSON.stringify(tensionReports,null,2));
   console.log('MEASURED_TENSION '+JSON.stringify(tensionReports.map(r=>({group:r.group,models:r.after.models,maxRouteDeltaMm:Math.max(...r.after.reports.map(x=>x.routeLengthDeltaMm)),maxRelativeStrain:Math.max(...r.after.reports.map(x=>x.pathStrain))}))));
+  const volumeReports=[];
+  for(const group of ['knee','spine','thorax']){
+   const result=await page.evaluate(group=>({before:window.anatomyLigamentTension({group,corrected:true}),after:window.anatomyLigamentTension({group,corrected:true,mechanics:true})}),group);
+   assert.equal(result.before.models,result.after.models);
+   for(const r of result.after.reports){assert(Number.isFinite(r.volumeRatio)&&r.volumeRatio>0);assert(r.volumeProxy);}
+   const summarize=r=>({models:r.models,meanAbsoluteVolumeError:r.reports.reduce((n,x)=>n+Math.abs(x.volumeRatio-1),0)/r.models,maxAbsoluteVolumeError:Math.max(...r.reports.map(x=>Math.abs(x.volumeRatio-1)))});
+   volumeReports.push({group,before:summarize(result.before),after:summarize(result.after),reports:result.after.reports});
+  }
+  fs.writeFileSync('ligament-visual-audit/volume-mechanics.json',JSON.stringify(volumeReports,null,2));
+  console.log('VOLUME_MECHANICS '+JSON.stringify(volumeReports.map(({group,before,after})=>({group,before,after}))));
   const focused=[];
   for(const group of ['knee','spine','thorax']){
    const result=await page.evaluate(group=>{
