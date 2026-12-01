@@ -448,5 +448,6 @@ bend.addEventListener('pointerdown',()=>stopPoseLoop(true),true);
 bend.addEventListener('input',()=>stopPoseLoop(true),true);
 document.getElementById('v6move')?.addEventListener('click',()=>stopPoseLoop(true),true);
 window.anatomyPosePlayback=()=>({selected:poseSelect.value,playing:poseLoop,phase:posePhase});
+window.anatomyUpdateBusy=()=>poseLoop||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
 poseUI();
 resetTPose();savePose();poseGround=footLocks.map(f=>f.h.a.now.slice());window.addEventListener('resize',render);info();draw();softTissue.setVisible(showOrgans);setTimeout(preloadSdf,0)}try{main()}catch(e){document.getElementById('info').textContent='Ошибка рендера: '+e.message};

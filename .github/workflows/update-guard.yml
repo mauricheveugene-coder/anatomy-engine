@@ -1,0 +1,12 @@
+name: Update guard tests
+on:
+  pull_request:
+    paths: ['update.js','engine.js','tests/update-guard.cjs','.github/workflows/update-guard.yml']
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check engine.js && node tests/update-guard.cjs
