@@ -14,3 +14,6 @@ Scope: C17 geometry baseline, 206 bones, 601 cartilage meshes, 546 articular con
 
 ## Release gate
 C20.8 MuJoCo changes pending latest CI at audit time. Merge latest Sculpt main into the C20 branch only, retain Sculpt assets and navigation, update service worker cache namespace to prevent stale runtime at eventual deployment. Main stays untouched until integration tests pass. Do not equate synthetic timings with device FPS.
+
+## C20.10 contact target reuse
+Cache only the rest-extrusion compression target when the full participating bone-frame signature and SDF revision are unchanged. Continue viscoelastic integration and residual sampling each step. Explicitly invalidate on field revision and margin changes. Exact reference-vs-cache test added (180 steps). No contact penetration correction or geometry changes in this patch.
