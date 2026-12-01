@@ -538,3 +538,13 @@ assert.equal(deniedStabilization.status,'unavailable-fields');
 assert.deepEqual(deniedStabilization.data,motionBent);
 assert.equal(A.stabilizeMotion(probe,motionBase,motionBent,null,()=>0).status,'no-history');
 console.log('PASS guarded motion stabilization',JSON.stringify({status:stabilization.status,before:stabilization.beforeStepMm,after:stabilization.afterStepMm}));
+
+// Stage 33: literature benchmark is directional only, not a clinical calibration.
+const evidence=A.kneeEvidenceComparison('ACL',30,24);
+assert.equal(evidence.expected,'shorten');assert(evidence.directionMatches);
+assert.equal(evidence.slackLengthCalibrated,false);assert.equal(evidence.comparableLoading,false);
+assert(A.kneeEvidenceComparison('PCL',30,36).directionMatches);
+assert.equal(A.kneeEvidenceComparison('MCL',30,36).directionMatches,false);
+assert.equal(A.kneeEvidenceComparison('LCL',30,30).observed,'unchanged');
+assert.throws(()=>A.kneeEvidenceComparison('ACL',0,30));
+console.log('PASS sourced knee directional benchmark without inferred slack length or clinical limits');
