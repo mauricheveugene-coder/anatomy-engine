@@ -288,7 +288,8 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
    const modelKey=ligamentKey(key,b);
    if(selected.size&&!selected.has(modelKey))continue;
    const useCorrection=corrected||selected.has(modelKey);
-   const m=useCorrection?AnatomyLigaments.measuredMechanics(b,AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b,selected.has(modelKey)),mechanics)):AnatomyLigaments.bandMechanics(b);
+   const data=useCorrection?AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b,selected.has(modelKey)),mechanics):null;
+   const m=data?{...AnatomyLigaments.measuredMechanics(b,data),...AnatomyLigaments.volumeMechanics(b,data)}:AnatomyLigaments.bandMechanics(b);
    reports.push({key:modelKey,group:key,id:b.id,side:b.side,...m,limit:AnatomyLigaments.limitState(b,ligamentLimitProfiles.get(modelKey)||null,m)});
   }
  }
