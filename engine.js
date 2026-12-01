@@ -158,7 +158,7 @@ let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
 function ligamentPushFor(b){
  const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+8;
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
- return p=>{
+ const push=p=>{
   let best=null,mag=0;
   for(const f of near){
    if(!sdfContainsWorld(f,...p))continue;
@@ -168,7 +168,16 @@ function ligamentPushFor(b){
    const n=Math.hypot(...v);if(n>mag){mag=n;best=Array.from(v);}
   }
   return best;
+ }; push.penetration=p=>{
+  let depth=0;
+  for(const f of near){
+   if(!sdfContainsWorld(f,...p))continue;
+   const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+   if(Number.isFinite(d))depth=Math.max(depth,-d-0.5);
+  }
+  return depth;
  };
+ return push;
 }
 window.anatomyLigamentCorrection=(group=null)=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
