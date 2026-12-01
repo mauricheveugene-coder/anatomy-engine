@@ -155,6 +155,11 @@ const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
 // Opt-in preview only: limit the experiment to one anatomical group at a time.
 let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
+function ligamentOwnerDistance(field,p){
+ if(!field||!sdfContainsWorld(field,...p))return null;
+ const q=p.map((x,k)=>x-field.contactOrigin[k]),d=sdfSample(field,...field.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+ return Number.isFinite(d)?d:null;
+}
 function ligamentPushFor(b){
  const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL'].includes(b.id)?14:8);
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
@@ -176,6 +181,16 @@ function ligamentPushFor(b){
    if(Number.isFinite(d))depth=Math.max(depth,-d-0.5);
   }
   return depth;
+ };
+ push.attachmentNormal=(id,p)=>{
+  const f=near.find(f=>f.id===id);if(!f)return null;
+  const gradient=[];
+  for(let k=0;k<3;k++){
+   const a=p.slice(),b=p.slice();a[k]+=.5;b[k]-=.5;
+   const x=ligamentOwnerDistance(f,a),y=ligamentOwnerDistance(f,b);
+   if(x===null||y===null)return null;gradient.push(x-y);
+  }
+  const n=Math.hypot(...gradient);return n>1e-8?gradient.map(x=>x/n):null;
  };
  return push;
 }
@@ -226,6 +241,20 @@ window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2}={})=>{
  return {group,radiusMm,coverage,reports,poseRevision:c20PoseRevision,vertexProximityOnly:true,forceCoupling:false,clinicalValidated:false};
 };
 // On-demand geometry audit; no mutation of the current pose or render buffers.
+window.anatomyLigamentAttachmentAudit=({group=null,corrected=false}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length).map(f=>[f.id,f]));
+ const sample=(id,p)=>ligamentOwnerDistance(fields.get(id),p),reports=[];
+ for(const [key,,g] of ligamentGroups){
+  if(group!==null&&key!==group)continue;
+  for(const b of g.bands){
+   reports.push({key:ligamentKey(key,b),group:key,...AnatomyLigaments.auditAttachment(b,sample,corrected?ligamentPushFor(b):null)});
+  }
+ }
+ const endpoints=reports.flatMap(r=>r.attachments);
+ return {models:reports.length,endpoints:endpoints.length,unknownEndpoints:endpoints.filter(a=>a.ownerFieldSampleMm===null).length,softEndpoints:endpoints.filter(a=>a.softTissueEndpoint).length,insideExitEndpoints:endpoints.filter(a=>a.insideSamples>0).length,corrected,reports,clinicalValidated:false};
+};
 window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  if(corrected)prepareSdfContact();
