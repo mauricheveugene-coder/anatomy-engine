@@ -485,6 +485,27 @@ if(c20TestMode)window.anatomyC22Case=(s,candidate=false)=>{
  const saved=joints.map(j=>j.m.map(m=>m.value));try{c22SetCase(s,candidate);const r=c22ContactSnapshot(s.full);return {...r,actual:s.k<0?null:joints[s.k].m[s.mi].value};}
  finally{c21ShoulderProbe=false;c22JointProbe=null;c22Restore(saved);applyPose();if(JSON.stringify(saved)!==JSON.stringify(joints.map(j=>j.m.map(m=>m.value))))throw Error('C22 joint state changed');}
 };
+// C22.2: pose-dependent hip adduction boundary experiment. Only opposite
+// lower limbs are compared for this constraint. The complete contact audit
+// remains a separate gate. No global ROM reduction or runtime change.
+if(c20TestMode)window.anatomyC22HipBoundary=()=>{
+ const saved=joints.map(j=>j.m.map(m=>m.value)),left=new Set(joints[3].ids),right=new Set(joints[9].ids),rows=[];
+ const across=r=>r.boneRows.filter(q=>(left.has(q.bone)&&right.has(q.opponent))||(right.has(q.bone)&&left.has(q.opponent)));
+ const summary=r=>{const a=across(r);return {maxMm:Math.max(0,...a.map(q=>q.maxMm)),loss:a.reduce((s,q)=>s+q.loss,0),penetrating:a.reduce((s,q)=>s+q.penetrating,0),unknown:a.reduce((s,q)=>s+q.unknown,0),outsideNegative:a.reduce((s,q)=>s+q.outsideNegative,0)};};
+ const safe=(a,b)=>b.maxMm<=Math.max(1,a.maxMm)+1e-8&&b.penetrating<=a.penetrating&&b.loss<=a.loss+1e-8&&b.unknown<=a.unknown&&b.outsideNegative<=a.outsideNegative;
+ try{
+ for(const k of [3,9])for(const flex of [0,30,60]){
+  c22Restore(saved);joints[k].m[0].value=flex;joints[k].m[1].value=0;applyPose();const base=summary(c22ContactSnapshot(true)),samples=[];let boundary=0,blocked=false;
+  // Sample the entire connected interval from neutral, never jump across
+  // a colliding angle into a later apparently feasible position.
+  for(let i=1;i<=20;i++){joints[k].m[1].value=-i;applyPose();const q=summary(c22ContactSnapshot(true)),ok=safe(base,q);samples.push({angle:-i,...q,safe:ok});if(!blocked&&ok)boundary=-i;else blocked=true;}
+  const commanded=samples.at(-1);joints[k].m[1].value=boundary;applyPose();const final=c22ContactSnapshot(true),corrected=summary(final);
+  rows.push({joint:k,flex,requested:-20,acceptedAngle:boundary,base,commanded,corrected,samples,global:{bone:final.bone,cartilage:final.cartilage},safe:safe(base,corrected)});
+ }
+ }finally{c22Restore(saved);applyPose();render();}
+ if(JSON.stringify(saved)!==JSON.stringify(joints.map(j=>j.m.map(m=>m.value))))throw Error('C22 hip boundary changed joint state');
+ return {scope:'one-degree full-vertex sampled adduction boundary, opposite limbs only, no continuous-time proof; experimental, not enabled',rows};
+};
 // Diagnostic reference buffer: render the same undeformed shell geometry
 // sampled by C22, not the time-dependent compressed layer.
 let c22Reference=null;
