@@ -1,0 +1,37 @@
+name: C19 edit thyroid in Anatomy Studio
+on:
+  push:
+    branches: [c19-studio-thyroid-review]
+    paths: ['tests/studio-thyroid-c19.cjs','.github/workflows/studio-thyroid-c19.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-thyroid
+          run-id: 46553683170
+          github-token: ${{ github.token }}
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-thyroid-proportions
+          run-id: 46611102985
+          github-token: ${{ github.token }}
+          path: correction
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/studio.log 2>&1 &
+          node tests/studio-thyroid-c19.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-studio-thyroid-edit
+          path: studio-review/
