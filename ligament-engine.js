@@ -383,11 +383,11 @@ function createAxialEnds(bones,vertices,anchor){
  const c7=c(19);emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,4,q=>q[2]<aC[2]+55);
  for(const s of [-1,1]){
   const side=s>0?'left':'right',hip=s>0?101:0,mirror=x=>s>0?x:1-x,P=(id,x,y,z)=>seed(id,mirror(x),y,z);
-  const a=P(sac,.81,.24,.78),p=P(sac,.79,.83,.76);
+  const a=P(sac,.81,.24,.78),p=P(sac,.79,.83,.76);const adjacent=(seed,s)=>add(nearestLocal(sac,seed,null).point,[s*8,0,0]);const inter=P(sac,.92,.55,.88);
   const specs=[
-   ['SI-A','Передняя крестцово-подвздошная',sac,hip,a,P(hip,.11,.44,.76),5,1.5,1],
+   ['SI-A','Передняя крестцово-подвздошная',sac,hip,a,adjacent(a,s),5,1.5,1],
    ['SI-P','Задняя крестцово-подвздошная',sac,hip,p,P(hip,.13,.89,.83),5.5,1.7,1],
-   ['SI-I','Межкостная крестцово-подвздошная',sac,hip,P(sac,.92,.55,.88),P(hip,.07,.70,.82),5,2,1],
+   ['SI-I','Межкостная крестцово-подвздошная',sac,hip,inter,adjacent(inter,s),5,2,1],
    ['ST','Крестцово-бугорная',sac,hip,P(sac,.74,.85,.32),P(hip,.37,.73,.08),5.8,1.8,4],
    ['SS','Крестцово-остистая',sac,hip,P(sac,.74,.63,.24),P(hip,.25,.82,.32),4.3,1.4,2],
    ['IL-A','Подвздошно-поясничная — передний пучок',L5,hip,P(L5,.95,.45,.5),P(hip,.34,.64,.96),5,1.5,2],
@@ -396,13 +396,76 @@ function createAxialEnds(bones,vertices,anchor){
   ];
   for(const [id,name,aId,bId,A,B,w,d,bow] of specs)emit(pelvis,side,id,name,aId,bId,A,B,w,d,bow);
  }
- emit(pelvis,mid,'SC-V','Передняя крестцово-копчиковая',sac,coc,seed(sac,.5,.18,.04),seed(coc,.5,.12,.87),3,1,1);
+ emit(pelvis,mid,'SC-V','Передняя крестцово-копчиковая',sac,coc,add(seed(coc,.5,.12,.87),[0,0,6]),seed(coc,.5,.12,.87),3,1,1);
  emit(pelvis,mid,'SC-D','Задняя крестцово-копчиковая',sac,coc,seed(sac,.5,.82,.04),seed(coc,.5,.88,.87),3,1,1);
  emit(pelvis,mid,'PUB-S','Верхняя лобковая',101,0,seed(101,.04,.22,.35),seed(0,.96,.22,.35),3.5,1.2,1);
  emit(pelvis,mid,'PUB-I','Нижняя лобковая',101,0,seed(101,.04,.22,.19),seed(0,.96,.22,.19),3.5,1.2,1);
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds};
+
+// Stage 10: thoracic bands registered in local rib/vertebral surface regions.
+// No direct bone-to-sternum shortcut: sternocostal bands use blended costal cartilage anchors.
+function createThorax(bones,vertices,anchor,thoracic,cartilageData){
+ const bands=[],errors=[],cache=new Map();
+ function pts(id){if(!cache.has(id)){const a=[];for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6)a.push([vertices[i],vertices[i+1],vertices[i+2]]);cache.set(id,a);}return cache.get(id);}
+ function nearestPoint(id,p,filter=()=>true){
+  let best=Infinity,point=null;for(const q of pts(id)){if(!filter(q))continue;const d=dot(sub(q,p),sub(q,p));if(d<best){best=d;point=q;}}
+  if(!point||Math.sqrt(best)>25)throw Error('Thorax landmark '+id+' residual '+Math.sqrt(best).toFixed(2));return {point,distance:Math.sqrt(best)};
+ }
+ const c=id=>mul(add(bones[id][2],bones[id][3]),.5);
+ const ord=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth'];
+ function addBand(id,name,side,aId,bId,a,b,width,depth,bow,customB=null){
+  const restLength=length(sub(b.point,a.point));if(restLength<.5||restLength>100)throw Error('Thorax length '+id+' '+restLength.toFixed(2));
+  const A=anchor(aId,a.point),B=customB||anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,0,10]));
+  bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+ }
+ for(const side of ['left','right']){
+  const sign=side==='left'?1:-1;
+  for(let n=0;n<12;n++){
+   const rib=bones.findIndex(b=>new RegExp('^'+side+' '+ord[n]+' rib','i').test(b[0])),v=thoracic[n];
+   if(rib<0||v==null){errors.push({side,n:n+1,message:'Rib/vertebra mapping'});continue;}
+   const C=c(v),rb=c(rib);
+   // Rib head and neck seeds stay in the posterior half of the rib.
+   const headSeed=[C[0]+sign*15,C[1]-10,C[2]+3],headFilter=p=>p[1]>=rb[1];
+   const r=(dx,dy,dz)=>add(headSeed,[sign*dx,dy,dz]);
+   const specs=[['RAD','Лучистая связка головки ребра',v,r(0,-5,2),[-sign*5,-3,-5],3.2,1.05,1]];
+   if(n>=1&&n<=8)specs.push(['RAD-S','Лучистая связка — верхний пучок',thoracic[n-1],r(0,-5,4),[-sign*4,-3,4],2.7,.9,1]);
+   if(n<10){
+    specs.push(['CT','Рёберно-поперечная',v,r(15,9,0),[-sign*8,5,0],3.2,1.2,1]);
+    specs.push(['CTL','Латеральная рёберно-поперечная',v,r(25,14,0),[-sign*8,5,3],2.8,1,1]);
+    if(n>0)specs.push(['CTS','Верхняя рёберно-поперечная',thoracic[n-1],r(16,7,5),[-sign*6,5,10],3.1,1,1.2]);
+   }
+   if(n===11)specs.push(['LC','Пояснично-рёберная',4,r(18,6,-3),[-sign*7,3,-15],3,1,1]);
+   for(const [code,name,target,rSeed,offset,w,d,bow] of specs){
+    const id='R'+(n+1)+'-'+code;
+    try{const a=nearestPoint(rib,rSeed,headFilter),b=nearestPoint(target,add(a.point,offset));addBand(id,name,side,rib,target,a,b,w,d,bow);}catch(error){errors.push({side,id,message:String(error.message||error)});}
+   }
+   // Ribs 2–7 have synovial sternocostal joints; first is synchondrosis.
+   if(n>=1&&n<=6){
+    const m=cartilageData.find(x=>x.bone===rib);
+    for(const dir of [-1,1]){
+     const id='R'+(n+1)+'-SC-'+(dir<0?'A':'P');
+     try{
+      if(!m)throw Error('Missing costal cartilage');
+      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.v.slice(i,i+3),w:m.v[i+3]});
+      if(!cp.length)throw Error('No medial cartilage vertices');
+      const mid=cp.reduce((a,q)=>add(a,q.p),[0,0,0]).map(x=>x/cp.length);
+      const target=add(mid,[sign*5,dir*5,0]);
+      const q=cp.reduce((best,p)=>!best||length(sub(p.p,target))<length(sub(best.p,target))?p:best,null);
+      const a=nearestPoint(198,add(q.p,[-sign*5,dir*2,0]));
+      const ribA=anchor(rib,q.p),sternA=anchor(198,q.p),w=q.w;
+      const B={rest:q.p.slice(),get now(){return add(mul(ribA.now,1-w),mul(sternA.now,w));}};
+      addBand(id,dir<0?'Передняя лучистая грудино-рёберная':'Задняя лучистая грудино-рёберная',side,198,rib,a,{point:q.p,distance:length(sub(q.p,target))},3.5,1.05,1,B);
+      bands[bands.length-1].cartilageWeight=w;
+     }catch(error){errors.push({side,id,message:String(error.message||error)});}
+    }
+   }
+  }
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
