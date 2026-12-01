@@ -7,8 +7,23 @@ const AnatomySoftTissue=(()=>{
  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
  function nerveWeight(z){return smooth((z+22)/10);}
 
- const palette={sclera:[.91,.86,.81],iris:[.28,.43,.36],cornea:[.80,.93,.97],lens:[.055,.046,.041],retina:[.52,.23,.16],'optic-nerve':[.79,.65,.43],cartilage:[.25,.68,.82]};
- const kinds={sclera:0,iris:1,cornea:2,'optic-nerve':3,lens:4,retina:5,cartilage:6};
+
+// M17: optional procedural eyelid shells. No skin atlas or clinical geometry is implied.
+ function lidMesh(side,upper,closure=0){
+  const v=[],tri=[],N=24,M=7,S=(N+1)*(M+1),b=Math.max(0,Math.min(1,closure));
+  for(let layer=0;layer<2;layer++)for(let i=0;i<=N;i++)for(let j=0;j<=M;j++){
+   const h=-1.24+2.48*i/N,r=13.55-layer*.48,edge=(upper?.40:-.48)*(1-b)*Math.cos(h),outer=upper?1.12:-1.12,p=edge+(outer-edge)*j/M;
+   v.push(r*Math.sin(h),r*Math.cos(h)*Math.sin(p),r*Math.cos(h)*Math.cos(p));
+  }
+  const f=(i,j)=>i*(M+1)+j;
+  for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=f(i,j),b=f(i+1,j),c=f(i,j+1),d=f(i+1,j+1);tri.push(a,b,c,b,d,c,a+S,c+S,b+S,b+S,c+S,d+S);}
+  const rim=[];for(let i=0;i<N;i++)rim.push(f(i,0));for(let j=0;j<M;j++)rim.push(f(N,j));for(let i=N;i>0;i--)rim.push(f(i,M));for(let j=M;j>0;j--)rim.push(f(0,j));
+  for(let i=0;i<rim.length;i++){const a=rim[i],b=rim[(i+1)%rim.length];tri.push(b,a,a+S,b,a+S,b+S);}
+  return {id:side+'-'+(upper?'upper':'lower')+'-lid',role:'eyelid',v,tri};
+ }
+
+ const palette={sclera:[.91,.86,.81],iris:[.28,.43,.36],cornea:[.80,.93,.97],lens:[.055,.046,.041],retina:[.52,.23,.16],'optic-nerve':[.79,.65,.43],cartilage:[.25,.68,.82],eyelid:[.66,.43,.38]};
+ const kinds={sclera:0,iris:1,cornea:2,'optic-nerve':3,lens:4,retina:5,cartilage:6,eyelid:7};
  // Closed cross-section loft. Rings are deliberately asymmetric, with independent widths, thicknesses and centerlines.
  function loft(id,profiles,shape,side=1){
   const v=[],tri=[],N=40;
@@ -40,7 +55,7 @@ const AnatomySoftTissue=(()=>{
   return {normal,tri,volume:Math.abs(volume)};
  }
  function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status}){
-  let gaze={yaw:0,pitch:0},gazeRevision=0;let program=null,eyes=[],loading=null,error='',showEyes=true,showNerves=false,eyeSelection=new Set(),nerveSelection=new Set(),eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
+  let gaze={yaw:0,pitch:0},gazeRevision=0,lids=[],lidVisible=false,closure=0;let program=null,eyes=[],loading=null,error='',showEyes=true,showNerves=false,eyeSelection=new Set(),nerveSelection=new Set(),eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
   const setup=(m,frame,center,eye)=>{const a=check(m);return {id:m.id,role:m.role,frame,center,eye,local:new Float32Array(m.v),normal:a.normal,tri:a.tri,out:new Float32Array(m.v.length*3),key:'',vbo:null,ebo:null};};
   const cart=larynx().map(m=>setup(m,larynxFrame,origin,false));
   const names=['rot','tilt','twist','scale','factor','camera'];
@@ -64,6 +79,8 @@ const AnatomySoftTissue=(()=>{
   function ui(){if(status){status.hidden=!error;status.textContent=error?'Глаза: '+error:'';}}
   function setVisible(v){showEyes=!!v;if(showEyes)load();render();}function setNervesVisible(v){showNerves=!!v;if(showNerves)load();render();}function setSelection(kind,ids){const set=kind==='nerve'?nerveSelection:eyeSelection;set.clear();for(const id of ids)set.add(id);render();}function isVisible(m){const side=m.id.startsWith('right-')?'right':'left';return m.role==='optic-nerve'?showNerves&&(!nerveSelection.size||nerveSelection.has(side)):showEyes&&(!eyeSelection.size||eyeSelection.has(side));}
   function setGaze(yaw,pitch){const g=boundedGaze(yaw,pitch);if(!g)return false;if(g.yaw!==gaze.yaw||g.pitch!==gaze.pitch){gaze=g;gazeRevision++;render();}return true;}function getGaze(){return {...gaze,revision:gazeRevision};}
+  function setLids(visible,value=closure){if(!Number.isFinite(value))return false;const next=Math.max(0,Math.min(1,value));lidVisible=!!visible;if(lidVisible&&(!lids.length||next!==closure)){const built=['right','left'].flatMap(side=>[true,false].map(upper=>{const mesh=lidMesh(side,upper,next);return setup(mesh,headFrame,eyeCenters[side==='left'?1:0],true);}));for(const m of lids){if(m.vbo)gl.deleteBuffer(m.vbo);if(m.ebo)gl.deleteBuffer(m.ebo);}lids=built;}else if(!lidVisible&&next!==closure){for(const m of lids){if(m.vbo)gl.deleteBuffer(m.vbo);if(m.ebo)gl.deleteBuffer(m.ebo);}lids=[];}closure=next;render();return true;}
+  function getLids(){return {visible:lidVisible,closure,meshes:lids.length};}
   function drawGroup(group,isEye){if(!group.length)return;
    try{init();const uniforms=names.map(n=>gl.getUniform(mainProgram,gl.getUniformLocation(mainProgram,n)));gl.useProgram(program);
     names.forEach((n,i)=>{const u=gl.getUniformLocation(program,n),v=uniforms[i];if(n==='factor')gl.uniform1f(u,v);else if(n==='camera')gl.uniform3fv(u,v);else gl.uniform2fv(u,v);});
@@ -72,7 +89,7 @@ const AnatomySoftTissue=(()=>{
     for(const m of order){if(!m.vbo){m.vbo=gl.createBuffer();m.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}
      const f=m.frame.map(a=>a.now),key=f.flat().join(',')+(m.eye?'|'+gazeRevision:''),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
      gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
-     if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];if(m.eye&&(gaze.yaw||gaze.pitch)){const w=m.role==='optic-nerve'?nerveWeight(z):1,local={yaw:gaze.yaw*w,pitch:gaze.pitch*w},q=rotateGaze(p,local),r=rotateGaze(n,local);for(let k=0;k<3;k++){p[k]=q[k];n[k]=r[k];}}for(let k=0;k<3;k++){m.out[j+k]=o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
+     if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];if(m.eye&&m.role!=='eyelid'&&(gaze.yaw||gaze.pitch)){const w=m.role==='optic-nerve'?nerveWeight(z):1,local={yaw:gaze.yaw*w,pitch:gaze.pitch*w},q=rotateGaze(p,local),r=rotateGaze(n,local);for(let k=0;k<3;k++){p[k]=q[k];n[k]=r[k];}}for(let k=0;k<3;k++){m.out[j+k]=o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
      attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.uniform3fv(base,palette[m.role]);gl.uniform1i(kind,kinds[m.role]);
      if(m.role==='cornea'){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
      gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);if(isEye)eyeDraws++;else cartDraws++;
@@ -80,10 +97,10 @@ const AnatomySoftTissue=(()=>{
     }attrs.forEach(a=>gl.disableVertexAttribArray(a));
    }catch(e){error=String(e.message||e);ui();}finally{gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(mainProgram);restore();}
   }
-  function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible),true);}
+  function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible).concat(showEyes&&lidVisible?lids.filter(isVisible):[]),true);}
   function drawLarynx(){cartDraws=0;drawGroup(cart,false);}
-  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),registration:'M16 atlas sclera center fit; procedural eye dimensions and gaze; no exact collision audit'};}
-  return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,diagnostics,setGaze,getGaze};
+  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'M16 atlas sclera center fit; procedural eye dimensions and gaze; no exact collision audit'};}
+  return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,diagnostics,setGaze,getGaze,setLids,getLids};
  }
- return {create,larynx,check,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
+ return {create,larynx,check,lidMesh,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
 })();
