@@ -1,0 +1,159 @@
+# Organs Lite V100
+
+129 new procedural structures including 4 cranial meshes, spinal cord, 31 bilateral schematic spinal nerve routes, plexus bundles and peripheral nerves. Cord terminates at the L2 landmark; lower nerve routes descend individually. Brain sulci, plexus trunks and spinal canal placement are approximations, not atlas registration. Existing optic nerve layer retained. Mock WebGL and synthetic bone boxes with production joint pivot coordinates; no real browser, clinical validation, tissue collision, self-intersection or iPhone FPS tests. Nerve endpoints share route nodes; not physiological conduction or continuous fused tissue.
+
+Anatomical references:
+- https://www.ncbi.nlm.nih.gov/books/NBK554335/
+- https://www.ncbi.nlm.nih.gov/books/NBK559056/
+- https://www.ncbi.nlm.nih.gov/books/NBK526133/
+- https://www.ncbi.nlm.nih.gov/books/NBK542218/
+
+Checks (148/148):
+- unique IDs
+- 31 bilateral spinal nerve routes
+- cord ends at L2 anchor
+- cord taper
+- brain-right closed finite mesh
+- brain-left closed finite mesh
+- cerebellum closed finite mesh
+- brainstem closed finite mesh
+- spinal-cord closed finite mesh
+- right-spinal-C1 closed finite mesh
+- right-spinal-C2 closed finite mesh
+- right-spinal-C3 closed finite mesh
+- right-spinal-C4 closed finite mesh
+- right-spinal-C5 closed finite mesh
+- right-spinal-C6 closed finite mesh
+- right-spinal-C7 closed finite mesh
+- right-spinal-C8 closed finite mesh
+- right-spinal-T1 closed finite mesh
+- right-spinal-T2 closed finite mesh
+- right-spinal-T3 closed finite mesh
+- right-spinal-T4 closed finite mesh
+- right-spinal-T5 closed finite mesh
+- right-spinal-T6 closed finite mesh
+- right-spinal-T7 closed finite mesh
+- right-spinal-T8 closed finite mesh
+- right-spinal-T9 closed finite mesh
+- right-spinal-T10 closed finite mesh
+- right-spinal-T11 closed finite mesh
+- right-spinal-T12 closed finite mesh
+- right-spinal-L1 closed finite mesh
+- right-spinal-L2 closed finite mesh
+- right-spinal-L3 closed finite mesh
+- right-spinal-L4 closed finite mesh
+- right-spinal-L5 closed finite mesh
+- right-spinal-S1 closed finite mesh
+- right-spinal-S2 closed finite mesh
+- right-spinal-S3 closed finite mesh
+- right-spinal-S4 closed finite mesh
+- right-spinal-S5 closed finite mesh
+- right-spinal-Co1 closed finite mesh
+- right-brachial-C5 closed finite mesh
+- right-brachial-C6 closed finite mesh
+- right-brachial-C7 closed finite mesh
+- right-brachial-C8 closed finite mesh
+- right-brachial-T1 closed finite mesh
+- right-brachial-upper-trunk closed finite mesh
+- right-brachial-lower-trunk closed finite mesh
+- right-median-nerve closed finite mesh
+- right-ulnar-nerve closed finite mesh
+- right-radial-nerve closed finite mesh
+- right-musculocutaneous closed finite mesh
+- right-axillary-nerve closed finite mesh
+- right-lumbar-plexus-L1 closed finite mesh
+- right-lumbar-plexus-L2 closed finite mesh
+- right-lumbar-plexus-L3 closed finite mesh
+- right-lumbar-plexus-L4 closed finite mesh
+- right-sacral-plexus-L4 closed finite mesh
+- right-sacral-plexus-L5 closed finite mesh
+- right-sacral-plexus-S1 closed finite mesh
+- right-sacral-plexus-S2 closed finite mesh
+- right-sacral-plexus-S3 closed finite mesh
+- right-sacral-plexus-S4 closed finite mesh
+- right-femoral-nerve closed finite mesh
+- right-obturator-nerve closed finite mesh
+- right-sciatic-nerve closed finite mesh
+- right-tibial-nerve closed finite mesh
+- right-common-fibular closed finite mesh
+- right-deep-fibular closed finite mesh
+- right-superficial-fibular closed finite mesh
+- right-vagus closed finite mesh
+- right-phrenic closed finite mesh
+- left-spinal-C1 closed finite mesh
+- left-spinal-C2 closed finite mesh
+- left-spinal-C3 closed finite mesh
+- left-spinal-C4 closed finite mesh
+- left-spinal-C5 closed finite mesh
+- left-spinal-C6 closed finite mesh
+- left-spinal-C7 closed finite mesh
+- left-spinal-C8 closed finite mesh
+- left-spinal-T1 closed finite mesh
+- left-spinal-T2 closed finite mesh
+- left-spinal-T3 closed finite mesh
+- left-spinal-T4 closed finite mesh
+- left-spinal-T5 closed finite mesh
+- left-spinal-T6 closed finite mesh
+- left-spinal-T7 closed finite mesh
+- left-spinal-T8 closed finite mesh
+- left-spinal-T9 closed finite mesh
+- left-spinal-T10 closed finite mesh
+- left-spinal-T11 closed finite mesh
+- left-spinal-T12 closed finite mesh
+- left-spinal-L1 closed finite mesh
+- left-spinal-L2 closed finite mesh
+- left-spinal-L3 closed finite mesh
+- left-spinal-L4 closed finite mesh
+- left-spinal-L5 closed finite mesh
+- left-spinal-S1 closed finite mesh
+- left-spinal-S2 closed finite mesh
+- left-spinal-S3 closed finite mesh
+- left-spinal-S4 closed finite mesh
+- left-spinal-S5 closed finite mesh
+- left-spinal-Co1 closed finite mesh
+- left-brachial-C5 closed finite mesh
+- left-brachial-C6 closed finite mesh
+- left-brachial-C7 closed finite mesh
+- left-brachial-C8 closed finite mesh
+- left-brachial-T1 closed finite mesh
+- left-brachial-upper-trunk closed finite mesh
+- left-brachial-lower-trunk closed finite mesh
+- left-median-nerve closed finite mesh
+- left-ulnar-nerve closed finite mesh
+- left-radial-nerve closed finite mesh
+- left-musculocutaneous closed finite mesh
+- left-axillary-nerve closed finite mesh
+- left-lumbar-plexus-L1 closed finite mesh
+- left-lumbar-plexus-L2 closed finite mesh
+- left-lumbar-plexus-L3 closed finite mesh
+- left-lumbar-plexus-L4 closed finite mesh
+- left-sacral-plexus-L4 closed finite mesh
+- left-sacral-plexus-L5 closed finite mesh
+- left-sacral-plexus-S1 closed finite mesh
+- left-sacral-plexus-S2 closed finite mesh
+- left-sacral-plexus-S3 closed finite mesh
+- left-sacral-plexus-S4 closed finite mesh
+- left-femoral-nerve closed finite mesh
+- left-obturator-nerve closed finite mesh
+- left-sciatic-nerve closed finite mesh
+- left-tibial-nerve closed finite mesh
+- left-common-fibular closed finite mesh
+- left-deep-fibular closed finite mesh
+- left-superficial-fibular closed finite mesh
+- left-vagus closed finite mesh
+- left-phrenic closed finite mesh
+- all hidden no draw
+- nervous full draw
+- vessels independent
+- idle mesh cache
+- elbow bend moves median nerve distal end
+- opposite arm stable
+- shared plexus anchor maintained
+- knee bend moves tibial nerve
+- sciatic branch shared endpoint
+- individual nerve filter
+- optic-only leaves new layer empty
+- filter reset
+- simultaneous vessels and nerves
+- independent hide
+- script syntax
