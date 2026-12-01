@@ -449,6 +449,7 @@ bend.addEventListener('pointerdown',()=>stopPoseLoop(true),true);
 bend.addEventListener('input',()=>stopPoseLoop(true),true);
 document.getElementById('v6move')?.addEventListener('click',()=>stopPoseLoop(true),true);
 window.anatomyPosePlayback=()=>({selected:poseSelect.value,playing:poseLoop,phase:posePhase});
+window.anatomyUpdateBusy=()=>poseLoop||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
 poseUI();
 
 const structureSelections={bone:selectedBones,muscle:muscleSelections,cartilage:cartilageSelections,ligament:ligamentSelections,organ:organSelections,nerve:nerveSelections};
