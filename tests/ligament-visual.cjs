@@ -160,9 +160,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       })};
      },{joint,side});
      assert.equal(sample.models.length,4);
-     sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side}),side);
+     sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
      assert.equal(sample.pclCandidates.models+sample.pclCandidates.errors.length*2,2);
-     for(const r of sample.pclCandidates.reports)assert(r.topology.closed&&Number.isFinite(r.pathLengthMm));
+     for(const r of sample.pclCandidates.reports){
+      assert(r.topology.closed&&Number.isFinite(r.pathLengthMm));
+      assert(r.contacts.anchorsFixed);
+      if(sample.pclCandidates.completeFieldCoverage){
+       assert(r.contacts.after);
+       assert.equal(r.contacts.after.unknown,0);
+       assert(r.contacts.after.maxDepthMm<=r.contacts.before.maxDepthMm+1e-6);
+       assert(r.contacts.correctedTopology.closed);
+      }else assert.equal(r.contacts.after,null);
+     }
 
      if(angle===120){
       sample.rotationSensitivity=await page.evaluate(side=>{
@@ -187,7 +196,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     assert.equal(rotationEvidence.length,4);
     const pclCandidates=samples[0].pclCandidates.reports.map(r=>({
      id:r.id,registrationMm:r.registrationMm,separationMm:r.separationMm,areaShare:r.areaShare,
-     samples:samples.map(s=>{const b=s.pclCandidates.reports.find(x=>x.id===r.id);return {angle:s.angle,chordMm:b.lengthMm,pathMm:b.pathLengthMm};})
+     samples:samples.map(s=>{const b=s.pclCandidates.reports.find(x=>x.id===r.id);return {angle:s.angle,chordMm:b.lengthMm,pathMm:b.pathLengthMm,contacts:b.contacts};})
     }));
     evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
@@ -199,7 +208,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   fs.writeFileSync('ligament-visual-audit/knee-evidence.json',JSON.stringify(evidenceReports,null,2));
   console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,comparisons:r.comparisons?.map(({id,fromMm,toMm,expected,observed,directionMatches,registrationMm})=>({id,fromMm,toMm,expected,observed,directionMatches,registrationMm}))}))));
   console.log('KNEE_ROTATION_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,rotationEvidence:r.rotationEvidence}))));
-  console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,pclCandidates:r.pclCandidates,errors:r.pclRegistrationErrors}))));
+  console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,errors:r.pclRegistrationErrors,pclCandidates:r.pclCandidates?.map(b=>({id:b.id,registrationMm:b.registrationMm,separationMm:b.separationMm,samples:b.samples.map(s=>({angle:s.angle,chordMm:s.chordMm,pathMm:s.pathMm,depthBefore:s.contacts.before.maxDepthMm,depthAfter:s.contacts.after?.maxDepthMm??null,anchorsFixed:s.contacts.anchorsFixed,correctedPathMm:s.contacts.correctedPathMm}))}))}))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
