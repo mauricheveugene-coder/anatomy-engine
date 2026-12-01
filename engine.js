@@ -125,7 +125,7 @@ const point=q=>j.p.map((x,i)=>x+q[i]*(i===0?side:1));const A=anchor(sc,point(a))
 function v6BandState(a,b,slack){const d=sub(b,a),L=Math.hypot(...d)/1000,e=Math.max(0,L-slack),tension=e<.005?1000*e*e/.01:1000*(e-.0025);return {L,tension};}
 // Slack bands use a curved centreline; taut bands straighten, with fixed bone anchors.
 function v6BandCurve(a,z,slack){const d=sub(z,a),L=Math.hypot(...d),u=unit(d),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]);const target=Math.max(L,slack*1000),N=12;const curve=h=>Array.from({length:N+1},(_,i)=>a.map((x,j)=>x+d[j]*i/N+v[j]*h*Math.sin(Math.PI*i/N)));const length=p=>p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(...sub(q,p[i])),0);let lo=0,hi=target;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(length(curve(m))<target)lo=m;else hi=m;}return {points:curve(target-L<1e-8?0:(lo+hi)/2),L,target};}
-function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
+function v6BandTriangles(data,bands=v6Bands){for(const b of bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
 // V6 experimental generalized-coordinate feedback; radians, metres, seconds.
@@ -219,20 +219,45 @@ window.anatomyLigamentTension=({group=null}={})=>{
  const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
  return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,annularAndLegacyExcluded:true,clinicalValidated:false};
 };
+const ligamentPackedCache=AnatomyLigaments.createPackedCache();
+const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
+let ligamentGpuReady=false;
+window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),triangles:jointCount/3});
 function drawJoints(){
  if(jointDirty){
   if(ligamentCorrectionGroup!==null)prepareSdfContact();
-  const chunks=ligamentGroups.map(([key,,g])=>{
-   const bands=g.bands.filter(b=>ligamentVisible(key,b));
-   const pushFor=key===ligamentCorrectionGroup?ligamentPushFor:null;
-   const mechanics=key===ligamentMechanicsGroup;
-   return key==='elbow'?AnatomyLigaments.elbowVertices({bands,rings:g.rings.filter(b=>ligamentVisible(key,b))},pushFor,mechanics):AnatomyLigaments.vertices(bands,pushFor,mechanics);
-  });
-  const legacy=[];v6BandTriangles(legacy);chunks.push(Float32Array.from(legacy));
-  const data=new Float32Array(chunks.reduce((n,x)=>n+x.length,0));let offset=0;
-  for(const x of chunks){data.set(x,offset);offset+=x.length;}
-  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;
- }
+  const entries=[];
+  for(const [key,,g] of ligamentGroups){
+   const correction=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
+   for(const b of g.bands){
+    if(!ligamentVisible(key,b))continue;
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,mechanics,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
+    entries.push({key:ligamentKey(key,b),size:260*18,signature,build:()=>AnatomyLigaments.mesh(b,12,10,correction?ligamentPushFor(b):null,mechanics)});
+   }
+   for(const b of g.rings||[]){
+    if(!ligamentVisible(key,b))continue;
+    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now]),build:()=>AnatomyLigaments.ringMesh(b)});
+   }
+  }
+  for(const b of v6Bands){
+   const key='shoulder:'+b.k+':'+b.name;
+   if(ligamentSelections.size&&!ligamentSelections.has(key))continue;
+   entries.push({key,size:192*18,signature:JSON.stringify([b.A.now,b.B.now]),build:()=>{const out=[];v6BandTriangles(out,[b]);return out;}});
+  }
+  const {data,full,ranges,rebuilt,reused}=ligamentPackedCache.update(entries);
+  const bytes=ranges.reduce((n,r)=>n+r.count*4,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);
+  let uploaded=0;
+  if(!ligamentGpuReady||full||ranges.length>32||bytes>data.byteLength*.6){
+   gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);ligamentGpuReady=true;uploaded=data.byteLength;ligamentTransfer.fullUploads++;ligamentTransfer.uploadCalls++;
+  }else if(ranges.length){
+   for(const r of ranges){gl.bufferSubData(gl.ARRAY_BUFFER,r.start*4,data.subarray(r.start,r.start+r.count));ligamentTransfer.uploadCalls++;}
+   ligamentTransfer.partialUploads++;uploaded=bytes;
+  }
+  ligamentTransfer.uploadedBytes+=uploaded;ligamentTransfer.avoidedBytes+=data.byteLength-uploaded;
+  ligamentTransfer.lastRebuilt=rebuilt;ligamentTransfer.lastReused=reused;
+  jointCount=data.length/6;jointDirty=false;
+ }else ligamentTransfer.idleDraws++;
  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.94,.91,.84);gl.drawArrays(gl.TRIANGLES,0,jointCount);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);
 }
 window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),elbows:AnatomyLigaments.elbowDiagnostics(elbowLigaments),elbowErrors:elbowLigaments.errors,jaw:AnatomyLigaments.diagnostics(jawLigaments.bands),jawErrors:jawLigaments.errors,hips:AnatomyLigaments.diagnostics(hipLigaments.bands),hipErrors:hipLigaments.errors,ankles:AnatomyLigaments.diagnostics(ankleLigaments.bands),ankleErrors:ankleLigaments.errors,hands:AnatomyLigaments.diagnostics(handLigaments.bands),handErrors:handLigaments.errors,shoulders:AnatomyLigaments.diagnostics(shoulderLigaments.bands),shoulderErrors:shoulderLigaments.errors,spine:AnatomyLigaments.diagnostics(spineLigaments.bands),spineErrors:spineLigaments.errors,axialEnds:AnatomyLigaments.diagnostics(axialEndLigaments.bands),axialEndErrors:axialEndLigaments.errors,thorax:AnatomyLigaments.diagnostics(thoraxLigaments.bands),thoraxErrors:thoraxLigaments.errors,legacyShoulderBands:v6Bands.length,selected:[...ligamentSelections],clinicalValidated:false});
