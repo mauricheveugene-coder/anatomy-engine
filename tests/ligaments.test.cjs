@@ -463,3 +463,19 @@ assert.equal(A.triangleProximityIndex([{...tissueTriangle,points:[[-100,-100,0],
 const faceContact=A.bandProximity(probe,A.triangleProximityIndex([{points:[[-50,-50,12],[50,-50,12],[0,50,12]],kind:'mixed-region',mesh:'fixture'}],2));
 assert(faceContact.nearMixed>0);assert.equal(faceContact.vertexProximityOnly,false);
 console.log('PASS triangle surface proximity, mixed regions, degenerate edges and large face fallback');
+
+// Stage 28: unsigned tissue clearance is bounded and subordinate to bone contact.
+const clearanceSurface=A.triangleProximityIndex([{points:[[-.2,-50,0],[-.2,50,0],[-.2,0,50]],kind:'muscle',mesh:'fixture'},{points:[[-.2,-50,0],[-.2,0,-50],[-.2,50,0]],kind:'muscle',mesh:'fixture'}],2);
+const clearanceData=A.mesh(probe);
+const clearance=A.tissueClearance(probe,clearanceData,clearanceSurface,()=>0,1);
+assert(clearance.before.count>0);
+assert(clearance.after.count<=clearance.before.count);
+assert(clearance.after.worst<=clearance.before.worst+1e-8);
+assert(clearance.after.sum<=clearance.before.sum+1e-8);
+assert.deepEqual(clearance.data.slice(-360),clearanceData.slice(-360));
+assert(A.auditTopology(clearance.data).closed);
+for(let i=0;i<clearance.data.length;i+=6)assert(Math.hypot(...clearance.data.slice(i,i+3).map((x,k)=>x-clearanceData[i+k]))<=2+1e-8);
+const unknownClearance=A.tissueClearance(probe,clearanceData,clearanceSurface,()=>null,1);
+assert.equal(unknownClearance.status,'unavailable');assert.deepEqual(unknownClearance.data,clearanceData);
+assert.throws(()=>A.tissueClearance(probe,clearanceData,clearanceSurface,()=>0,3));
+console.log('PASS tissue clearance preview, fixed caps, bounded displacement and missing bone fields');
