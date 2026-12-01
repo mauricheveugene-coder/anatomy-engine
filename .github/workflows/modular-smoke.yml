@@ -17,3 +17,4 @@ jobs:
       - run: node --check hybrid.mjs
       - run: node tests/modular-smoke.cjs
       - run: node tests/organs.test.js
+      - run: node tests/ligaments.test.cjs
