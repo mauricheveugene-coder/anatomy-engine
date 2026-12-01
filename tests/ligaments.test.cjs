@@ -287,3 +287,12 @@ const packed=actual.update(entries);
 assert.deepEqual(packed.data,A.vertices(mechanicalBands));
 assert.equal(actual.update(entries).rebuilt,0);
 console.log('PASS packed ligament cache parity, 481 bands, partial ranges, idle reuse, filter layout',JSON.stringify({bytes:packed.data.byteLength,models:entries.length}));
+
+// Stage 17: geometry diagnostics on all procedural ligament surfaces.
+const cleanTopo=A.auditTopology(A.mesh(probe));
+assert.equal(cleanTopo.triangles,260);assert.equal(cleanTopo.invalid,0);assert.equal(cleanTopo.degenerate,0);assert(cleanTopo.closed);assert.equal(cleanTopo.reversedNormals,0);
+const broken=A.mesh(probe).slice(18);
+assert(A.auditTopology(broken).boundaryEdges>0);
+const topologyReports=[...mechanicalBands.map(b=>({id:b.id,side:b.side,...A.auditTopology(A.mesh(b))})),...elbows.rings.map(b=>({id:b.id,side:b.side,...A.auditTopology(A.ringMesh(b))}))];
+assert.equal(topologyReports.length,483);assert(topologyReports.every(x=>x.invalid===0));
+console.log('LIGAMENT_TOPOLOGY '+JSON.stringify({models:topologyReports.length,closed:topologyReports.filter(x=>x.closed).length,flagged:topologyReports.filter(x=>!x.closed||x.reversedNormals||x.nonUnitNormals)}));
