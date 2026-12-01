@@ -1,0 +1,80 @@
+# Organs Lite V110
+
+31 representative node/cisterna meshes and 25 collector/duct segments. Original procedural geometry, no clinical registration or lymph flow. References: https://www.ncbi.nlm.nih.gov/books/NBK513227/ ; https://www.ncbi.nlm.nih.gov/books/NBK513247/ ; https://teachmeanatomy.info/upper-limb/vessels/lymphatics/ ; https://teachmeanatomy.info/LOWER-limb/vessels/lymphatics/ . AABB broad phase scans visible cached geometry from six module groups; candidates are not confirmed collisions; no automatic correction or bones/muscles audit. Direct pulse/breath getters avoid full diagnostics allocation. Tests mock WebGL and synthetic bone boxes with production joint pivot coordinates. No iPhone FPS or browser validation.
+
+Checks (75/75):
+- cisterna closed node mesh
+- mesenteric closed node mesh
+- celiac closed node mesh
+- right-cervical-upper closed node mesh
+- right-cervical-lower closed node mesh
+- right-supraclavicular closed node mesh
+- right-axillary-lateral closed node mesh
+- right-axillary-central closed node mesh
+- right-axillary-apical closed node mesh
+- right-cubital closed node mesh
+- right-bronchial closed node mesh
+- right-mediastinal closed node mesh
+- right-popliteal closed node mesh
+- right-inguinal-superficial closed node mesh
+- right-inguinal-deep closed node mesh
+- right-iliac closed node mesh
+- right-lumbar closed node mesh
+- left-cervical-upper closed node mesh
+- left-cervical-lower closed node mesh
+- left-supraclavicular closed node mesh
+- left-axillary-lateral closed node mesh
+- left-axillary-central closed node mesh
+- left-axillary-apical closed node mesh
+- left-cubital closed node mesh
+- left-bronchial closed node mesh
+- left-mediastinal closed node mesh
+- left-popliteal closed node mesh
+- left-inguinal-superficial closed node mesh
+- left-inguinal-deep closed node mesh
+- left-iliac closed node mesh
+- left-lumbar closed node mesh
+- thoracic-duct closed duct mesh
+- intestinal-trunk closed duct mesh
+- right-cervical closed duct mesh
+- right-forearm-lymph closed duct mesh
+- right-arm-lymph closed duct mesh
+- right-axillary closed duct mesh
+- right-bronchomediastinal closed duct mesh
+- right-jugular-trunk closed duct mesh
+- right-subclavian-trunk closed duct mesh
+- right-lymphatic-duct closed duct mesh
+- right-leg-deep closed duct mesh
+- right-thigh-deep closed duct mesh
+- right-inguinal closed duct mesh
+- right-lumbar-trunk closed duct mesh
+- left-cervical closed duct mesh
+- left-forearm-lymph closed duct mesh
+- left-arm-lymph closed duct mesh
+- left-axillary closed duct mesh
+- left-bronchomediastinal closed duct mesh
+- left-jugular-trunk closed duct mesh
+- left-subclavian-trunk closed duct mesh
+- left-leg-deep closed duct mesh
+- left-thigh-deep closed duct mesh
+- left-inguinal closed duct mesh
+- left-lumbar-trunk closed duct mesh
+- left termination
+- right termination
+- all hidden no draw
+- full lymph layer
+- idle mesh cache
+- elbow bend moves collector
+- shared node
+- filter
+- audit respects filter
+- reset
+- all systems draw
+- audit all meshes
+- candidates
+- cross system only
+- unique pairs
+- pulse getter
+- hide independent
+- hidden excluded
+- script syntax
