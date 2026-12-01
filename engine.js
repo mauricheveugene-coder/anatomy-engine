@@ -586,7 +586,7 @@ function drawJoints(){
     const individual=ligamentIndividualKeys.has(ligamentKey(key,b)),correction=groupCorrection||individual;
     const profile=key==='knee'&&typeof AnatomyLigamentStudyV1!=='undefined'?AnatomyLigamentStudyV1.profiles[b.id]:null;
     const study=!!profile&&!correction&&!mechanics,N=study?40:12,S=study?40:10;
-    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
     entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,12,10,correction?ligamentPushFor(b,individual):null,mechanics)});
     fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false]);
     colors.push(profile?profile.color:'#eee7d9');if(study)ligamentStudyCount++;

@@ -805,7 +805,29 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return out;
  }
+ // Closed thin sagittal septum, with a continuous posterior rim and deep edge
+ // following each vertebra. Same packed triangle budget as the previous cord.
+ function nuchalMesh(b,segments=12,sides=10){
+  const s=state(b),nodes=b.nuchalNodes.map(n=>n.now),last=nodes.length-1,rings=[],centers=[],sections=[];
+  for(let i=0;i<=segments;i++){
+   const t=i/segments,k=Math.min(last-1,Math.floor(t*last)),f=t*last-k,deep=add(mul(nodes[k],1-f),mul(nodes[k+1],f)),rim=add(mul(s.a,1-t),mul(s.z,t));
+   // Do not bow away from the cervical spine. The back edge follows the natural
+   // endpoint chord, with a minimum 2 mm depth at intervening landmarks.
+   const end=i===0||i===segments,back=end?deep.slice():[deep[0],Math.max(deep[1]+2,rim[1]),deep[2]];
+   centers.push(end?deep:add(deep,mul(sub(back,deep),.5)));
+   sections.push({depth:end?1.2:Math.max(1,(back[1]-deep[1])*.5),thickness:end?1.3:1.05+.45*Math.sin(Math.PI*t)});
+  }
+  for(let i=0;i<=segments;i++){
+   const tangent=unit(sub(centers[Math.min(segments,i+1)],centers[Math.max(0,i-1)])),ref=[0,1,0],v=unit(sub(ref,mul(tangent,dot(ref,tangent)))),w=unit(cross(tangent,v)),d=sections[i].depth,h=sections[i].thickness;
+   rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(centers[i],add(mul(v,d*x),mul(w,h*y)));return [...pos,...unit(add(mul(v,x/d),mul(w,y/h)))];}));
+  }
+  const data=packBandRings(rings,s,segments,sides);
+  // Face normals avoid reversed normals where the thin sheet meets its rim.
+  for(let i=0;i<data.length;i+=18){const a=data.slice(i,i+3),d=data.slice(i+6,i+9),z=data.slice(i+12,i+15),n=unit(cross(sub(d,a),sub(z,a)));for(const k of [3,9,15])for(let j=0;j<3;j++)data[i+k+j]=n[j];}
+  return data;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
+  if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),width=b.width*scale*flare*section.width,depth=b.depth*scale*flare*section.depth;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
@@ -1165,8 +1187,25 @@ function createAxialEnds(bones,vertices,anchor){
   const side=s>0?'left':'right';
   emit(neck,side,'ALAR','Крыловидная связка',axisId,occ,seed(axisId,.5+s*.12,.3,.85),nearOcc(s*15,0,20),2.1,1.0,1,null,lowOcc);
  }
- // Nuchal ligament rendered as a simplified occiput-to-C7 band; intermediate insertions deferred.
- const c7=c(19);emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,4,q=>q[2]<aC[2]+55);
+ // Nuchal ligament: retain occiput and C7 endpoints, and register the deep
+ // septum to posterior midline landmarks of C1-C6. These are geometric proxies.
+ emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,0,q=>q[2]<aC[2]+55);
+ const nuchal=bands.find(b=>b.id==='NUCH');
+ if(nuchal){
+  const nodes=[nuchal.A];
+  for(const id of [atlas,axisId,8,11,14,17]){
+   const lo=bones[id][2],hi=bones[id][3],midX=(lo[0]+hi[0])/2;
+   let best=Infinity,point=null;
+   for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){
+    const p=[vertices[i],vertices[i+1],vertices[i+2]];
+    const cost=(p[0]-midX)**2*4+(p[1]-hi[1])**2+(p[2]-(lo[2]+hi[2])/2)**2*.15;
+    if(cost<best){best=cost;point=p;}
+   }
+   if(!point)throw Error('Missing nuchal septum landmark '+id);
+   nodes.push(anchor(id,point));
+  }
+  nodes.push(nuchal.B);nuchal.nuchalNodes=nodes;
+ }
  for(const s of [-1,1]){
   const side=s>0?'left':'right',hip=s>0?101:0,mirror=x=>s>0?x:1-x,P=(id,x,y,z)=>seed(id,mirror(x),y,z);
   const a=P(sac,.81,.24,.78),p=P(sac,.79,.83,.76);const adjacent=(seed,s)=>add(nearestLocal(sac,seed,null).point,[s*8,0,0]);const inter=P(sac,.92,.55,.88);
