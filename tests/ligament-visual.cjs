@@ -69,11 +69,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       actualAngle:window.anatomyJointValue(joint,axis),
       before:window.anatomyLigamentCollisionAudit({group}),
       after:window.anatomyLigamentCollisionAudit({group,corrected:true}),
+      baselineGeometry:window.anatomyLigamentGeometryAudit({group}),
       geometry:window.anatomyLigamentGeometryAudit({group,corrected:true})
      }),{group,joint,axis});
      assert.equal(result.before.models,result.after.models);
      assert.equal(result.after.models,result.geometry.models);
      assert(result.geometry.reports.every(r=>r.invalid===0));
+     const baseline=new Map(result.baselineGeometry.reports.map(r=>[r.key,r]));
+     for(const r of result.geometry.reports){const b=baseline.get(r.key);assert(b);for(const field of ['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'])assert(r[field]<=b[field],JSON.stringify({group,joint,axis,angle,key:r.key,field,before:b[field],after:r[field]}));}
      regionalSweep.push({group,joint,axis,requestedAngle:angle,status:reached?'reached':'constrained',...result});
      fs.writeFileSync('ligament-visual-audit/regional-pose-sweep.json',JSON.stringify(regionalSweep,null,2));
     }
