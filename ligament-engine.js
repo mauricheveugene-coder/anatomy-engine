@@ -306,6 +306,63 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return best;
  }
+ // Geometric volume of a closed triangle mesh, relative to a nearby origin.
+ // This is a signed-volume proxy; self-intersections are not excluded by topology alone.
+ function bandVolume(data){
+  if(!data||data.length%18||data.length===0)throw Error('Invalid volume geometry');
+  const origin=Array.from(data.slice(0,3));let volume=0;
+  for(let i=0;i<data.length;i+=18){
+   const a=sub(Array.from(data.slice(i,i+3)),origin),b=sub(Array.from(data.slice(i+6,i+9)),origin),c=sub(Array.from(data.slice(i+12,i+15)),origin);
+   volume+=dot(a,cross(b,c))/6;
+  }
+  return Math.abs(volume);
+ }
+ function referenceVolume(b,segments=12,sides=10){
+  const rest={...b,A:{now:[0,0,0]},B:{now:[0,0,b.restLength]},axis:{now:[1,0,0]}};
+  return bandVolume(mesh(rest,segments,sides,null,false));
+ }
+ function volumeMechanics(b,data,segments=12,sides=10){
+  const referenceVolumeMm3=referenceVolume(b,segments,sides),volumeMm3=bandVolume(data);
+  return {referenceVolumeMm3,volumeMm3,volumeRatio:referenceVolumeMm3>1e-8?volumeMm3/referenceVolumeMm3:null,volumeProxy:true,clinicalValidated:false};
+ }
+ // Adjust only the already-routed surface, with a smooth taper to unchanged attachment caps.
+ // Keep the candidate only if its volume is closer to reference without worsening topology
+ // or any audited interior contact sample (same 0.5 mm tolerance as the routing solver).
+ function preserveRoutedVolume(b,data,push,s,segments,sides){
+  const ref=referenceVolume(b,segments,sides),current=bandVolume(data);
+  if(!Number.isFinite(ref)||!Number.isFinite(current)||ref<1e-8||current<1e-8)return data;
+  const target=Math.max(.65,Math.min(1.3,Math.sqrt(ref/current)));
+  if(Math.abs(target-1)<.005)return data;
+  const rings=Array.from({length:segments+1},(_,i)=>Array.from({length:sides},(_,j)=>{
+   const k=i===segments?((i-1)*sides+j)*36+12:(i*sides+j)*36;
+   return Array.from(data.slice(k,k+6));
+  }));
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseQuality=quality(auditTopology(data)),contacts=[];
+  for(let i=1;i<segments-1;i++)for(const p of rings[i])contacts.push(push.penetration(p.slice(0,3)));
+  if(contacts.some(d=>!Number.isFinite(d)))return data;
+  let best=data,error=Math.abs(current-ref);
+  for(const amount of [1,.75,.5,.25]){
+   const candidate=rings.map((ring,i)=>{
+    if(i===0||i===segments)return ring.map(p=>p.slice());
+    const center=mul(ring.reduce((a,p)=>add(a,p.slice(0,3)),[0,0,0]),1/sides);
+    const taper=Math.min(1,i/2,(segments-i)/2),factor=1+(target-1)*amount*taper;
+    return ring.map(p=>[...add(center,mul(sub(p.slice(0,3),center),factor)),...p.slice(3)]);
+   });
+   let k=0,ok=true;
+   for(let i=1;i<segments-1;i++)for(const p of candidate[i]){
+    const d=push.penetration(p.slice(0,3));if(!Number.isFinite(d)||d>contacts[k]+1e-6)ok=false;k++;
+   }
+   if(!ok)continue;
+   for(let i=1;i<segments;i++)for(let j=0;j<sides;j++){
+    const p=candidate[i][j],a=sub(candidate[i+1][j].slice(0,3),candidate[i-1][j].slice(0,3)),q=sub(candidate[i][(j+1)%sides].slice(0,3),candidate[i][(j+sides-1)%sides].slice(0,3)),c=cross(a,q);
+    if(length(c)>1e-8){const n=unit(c);p.splice(3,3,...(dot(n,p.slice(3))<0?mul(n,-1):n));}
+   }
+   const packed=packBandRings(candidate,s,segments,sides),v=bandVolume(packed),e=Math.abs(v-ref);
+   if(Number.isFinite(v)&&e<error-1e-8&&quality(auditTopology(packed)).every((x,i)=>x<=baseQuality[i])){best=packed;error=e;}
+  }
+  return best;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
@@ -315,7 +372,10 @@ const AnatomyLigaments=Object.freeze((()=>{
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
   const routed=audited&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
-  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
+  if(audited){
+   const corrected=chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
+   return mechanics?preserveRoutedVolume(b,corrected,push,s,segments,sides):corrected;
+  }
   return packBandRings(rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
@@ -858,6 +918,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
