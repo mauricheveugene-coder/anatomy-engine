@@ -138,6 +138,30 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/individual-refinement.json',JSON.stringify(focused,null,2));
   console.log('INDIVIDUAL_REFINEMENT '+JSON.stringify(focused.map(r=>({group:r.group,models:r.keys.length,results:r.refined.map(q=>({key:q.key,before:r.standard.find(s=>s.key===q.key).maxDepthMm,after:q.maxDepthMm}))}))));
+  // Compare the simplified model's insertion chord with a published passive-flexion trend.
+  const evidenceReports=[];
+  for(const [joint,side] of [[4,'left'],[10,'right']]){
+   const initial=await page.evaluate(j=>window.anatomyJointSpec()[j].m[0],joint);
+   if(initial.lo>0||initial.hi<120){evidenceReports.push({side,status:'range-unavailable'});continue;}
+   await page.locator('#joint').selectOption(String(joint));
+   await page.locator('#motion').selectOption('0');
+   const samples=[];
+   try{
+    for(const angle of [0,120]){
+     await page.locator('#bend').fill(String(angle));
+     await page.waitForFunction(({joint,angle})=>Math.abs(window.anatomyJointValue(joint,0)-angle)<.01,{joint,angle});
+     samples.push(await page.evaluate(side=>window.anatomyLigamentTension({group:'knee',corrected:true}).reports.filter(r=>r.side===side).map(r=>({id:r.id,chord:r.chordLengthMm})),side));
+    }
+    const comparisons=samples[0].map(r=>require('../ligament-engine.js').kneeEvidenceComparison(r.id,r.chord,samples[1].find(x=>x.id===r.id).chord));
+    evidenceReports.push({side,status:'compared',comparisons});
+   }finally{
+    const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
+    await page.locator('#bend').fill(String(restore));
+    await page.waitForFunction(({joint,restore})=>Math.abs(window.anatomyJointValue(joint,0)-restore)<.01,{joint,restore});
+   }
+  }
+  fs.writeFileSync('ligament-visual-audit/knee-evidence.json',JSON.stringify(evidenceReports,null,2));
+  console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
