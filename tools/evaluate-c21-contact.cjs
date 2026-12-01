@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs');
 function assess(report) {
- const expected=['neutral','abduction90','abduction180','flexion90','combined90-56'], modes=['legacy','c21-preview','c21-flex'], kinds=['bone','cartilage','cartilageRendered'];
+ const expected=['neutral','abduction90','abduction180','flexion90','combined90-56'], modes=['legacy','c21-preview','c21-flex'], kinds=['bone','cartilage','cartilageEquilibrium'];
  const issues=[], rows=[];
  const finite=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  const valid=(r)=>r&&['sampled','inGrid','unknown','contradictory','penetrating','maxMm','loss'].every(k=>finite(r[k]))&&r.sampled>0&&r.inGrid+r.unknown<=r.sampled&&r.contradictory+r.penetrating<=r.inGrid;
@@ -10,7 +10,7 @@ function assess(report) {
  for(const pose of expected){
   const legacy=index.legacy?.get(pose), base=index['c21-preview']?.get(pose), cand=index['c21-flex']?.get(pose);
   if(!legacy||!base||!cand){issues.push('missing pose '+pose);continue;}
-  if(cand.renderedComplete!==true||base.renderedComplete!==true)issues.push(pose+': deformed shells not settled');
+  if(cand.equilibriumComplete!==true||base.equilibriumComplete!==true)issues.push(pose+': equilibrium shells not complete');
   for(const kind of kinds){
    const l=legacy[kind],a=base[kind],b=cand[kind];if(![l,a,b].every(valid)){issues.push(pose+': invalid '+kind+' metrics');continue;}
    const depthDelta=b.maxMm-a.maxMm,lossDelta=b.loss-a.loss,unknownDelta=b.unknown-a.unknown,contradictoryDelta=b.contradictory-a.contradictory;
@@ -22,14 +22,15 @@ function assess(report) {
  const noRegression=issues.length===0&&rows.length===15&&rows.every(r=>!r.regressed);
  const flexImproved=rows.some(r=>r.pose==='flexion90'&&r.kind==='bone'&&r.depthDelta< -1e-5&&r.lossDelta< -1e-4);
  const measuredClear=issues.length===0&&rows.length===15&&rows.filter(r=>r.kind!=='cartilage').every(r=>r.clear);
- return {browser:report?.name??null,issues,rows,noRegression,flexImproved,measuredClear,candidateEligible:noRegression&&flexImproved,releaseEligible:noRegression&&flexImproved&&measuredClear,scope:'discrete samples only; no continuous collision or device certification'};
+ const liveClear=expected.every(p=>index['c21-flex']?.get(p)?.renderedClear===true);
+ return {browser:report?.name??null,issues,rows,noRegression,flexImproved,measuredClear,candidateEligible:noRegression&&flexImproved,liveClear,releaseEligible:noRegression&&flexImproved&&measuredClear&&liveClear,scope:'discrete samples only; no continuous collision or device certification'};
 }
 function selftest(){
  const a={sampled:100,inGrid:100,unknown:0,contradictory:0,penetrating:0,maxMm:0,loss:0};
- const make=()=>({name:'fixture',results:Object.fromEntries(['legacy','c21-preview','c21-flex'].map(m=>[m,['neutral','abduction90','abduction180','flexion90','combined90-56'].map(label=>({label,renderedComplete:true,bone:{...a},cartilage:{...a},cartilageRendered:{...a}}))]))});
+ const make=()=>({name:'fixture',results:Object.fromEntries(['legacy','c21-preview','c21-flex'].map(m=>[m,['neutral','abduction90','abduction180','flexion90','combined90-56'].map(label=>({label,renderedComplete:true,renderedClear:true,equilibriumComplete:true,bone:{...a},cartilage:{...a},cartilageRendered:{...a},cartilageEquilibrium:{...a}}))]))});
  let x=make();Object.assign(x.results['c21-preview'][3].bone,{maxMm:2,loss:4,penetrating:1});if(!assess(x).releaseEligible)throw Error('clean improvement rejected');
  x.results['c21-flex'][3].bone.unknown=1;x.results['c21-flex'][3].bone.inGrid=99;if(assess(x).candidateEligible||assess(x).releaseEligible)throw Error('missing coverage accepted');
- x=make();x.results['c21-flex'][0].renderedComplete=false;if(assess(x).releaseEligible)throw Error('unsettled data accepted');
+ x=make();x.results['c21-flex'][0].equilibriumComplete=false;if(assess(x).releaseEligible)throw Error('unsettled data accepted');
  x=make();x.results['c21-flex'].pop();if(assess(x).releaseEligible)throw Error('missing pose accepted');
  x=make();x.results['c21-flex'][0].bone.maxMm=1;if(assess(x).noRegression)throw Error('regression accepted');
  return '5 synthetic checks passed';
