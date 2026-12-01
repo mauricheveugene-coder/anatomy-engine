@@ -330,6 +330,7 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
 // Bone-attached axis markers follow the existing pose (including parent transforms).
 const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p)}));
 // Independent diagnostic preview; candidate bundles do not enter the render list.
+window.anatomyPclFemoralSurfaceReview=()=>AnatomyLigaments.pclFemoralSurfaceReview(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p});
 window.anatomyPclBundlePreview=({side=null,collision=false}={})=>{
  if(side!==null&&!['left','right'].includes(side))throw Error('Unknown knee side');
  const bands=pclCandidates.bands.filter(b=>side===null||b.side===side);
