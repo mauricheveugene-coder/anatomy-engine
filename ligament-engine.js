@@ -570,15 +570,20 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
 function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null,mechanics=false){
  if(typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid ligament audit configuration');
  const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
- let sampled=0,unknown=0,penetrating=0,maxDepthMm=0;
+ let sampled=0,unknown=0,penetrating=0,maxDepthMm=0,deepestSample=null;const contactBones=new Map(),contactRings=new Map();
  // First and last strips and the end caps are deliberately omitted.
  for(let i=1;i<segments-1;i++)for(let j=0;j<sides;j++){
   const k=(i*sides+j)*36,p=data.slice(k,k+3);
-  const d=sample(p);
+  const hit=sample(p),d=hit&&typeof hit==='object'?hit.distanceMm:hit,boneId=hit&&typeof hit==='object'&&Number.isInteger(hit.boneId)?hit.boneId:null;
   if(!Number.isFinite(d)){unknown++;continue;}
-  sampled++;if(d < -toleranceMm){penetrating++;maxDepthMm=Math.max(maxDepthMm,-d);}
+  sampled++;if(d < -toleranceMm){
+   penetrating++;const depth=-d;
+   if(depth>maxDepthMm){maxDepthMm=depth;deepestSample={ringIndex:i,sideIndex:j,pointMm:p,boneId,depthMm:depth};}
+   contactRings.set(i,Math.max(contactRings.get(i)||0,depth));
+   if(boneId!==null){const prior=contactBones.get(boneId)||{boneId,samples:0,maxDepthMm:0};prior.samples++;prior.maxDepthMm=Math.max(prior.maxDepthMm,depth);contactBones.set(boneId,prior);}
+  }
  }
- return {id:b.id,side:b.side,sampled,unknown,penetrating,maxDepthMm,toleranceMm,attachmentStripsExcluded:true};
+ return {id:b.id,side:b.side,sampled,unknown,penetrating,maxDepthMm,toleranceMm,deepestSample,contactBones:[...contactBones.values()],contactRings:[...contactRings].map(([ringIndex,maxDepthMm])=>({ringIndex,maxDepthMm})),attachmentStripsExcluded:true};
 }
 
 
