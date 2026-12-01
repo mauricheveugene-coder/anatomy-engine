@@ -847,7 +847,7 @@ const AnatomyLigaments=Object.freeze((()=>{
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),width=b.width*scale*flare*section.width,depth=b.depth*scale*flare*section.depth;
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*flare*section.depth;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
   const audited=typeof push?.penetration==='function';
@@ -1116,7 +1116,7 @@ function createShoulders(bones,vertices,anchor){
 // Stage 8: segmental proxies of the long spinal ligaments, not continuous anatomical sheets.
 // Ordered C2..L5,S1. C0-C2 and ligamentum nuchae require separate geometry.
 function createSpine(bones,vertices,anchor,chain){
- const bands=[],errors=[],bounds=new Map();
+ const bands=[],errors=[],bounds=new Map(),shared=new Map();
  if(chain.length!==24||!/axis/i.test(bones[chain[0]]?.[0]||'')||!/sacrum/i.test(bones[chain[23]]?.[0]||''))return {bands,errors:[{message:'Spinal level mapping'}]};
  for(const id of chain){
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],pts=[];
@@ -1134,7 +1134,7 @@ function createSpine(bones,vertices,anchor,chain){
   let {min:a,max:b,pts}=bounds.get(id);if(id===chain[23]&&side===0){const cx=(a[0]+b[0])/2,central=pts.filter(p=>Math.abs(p[0]-cx)<=12);if(central.length>=8){pts=central;a=[0,1,2].map(k=>Math.min(...central.map(p=>p[k])));b=[0,1,2].map(k=>Math.max(...central.map(p=>p[k])));}}const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],cx=(a[0]+b[0])/2;
   const x=kind==='LF'?cx+side*dx*.19:kind==='ITL'?cx+side*dx*.44:cx;
   const y=a[1]+dy*({ALL:.04,PLL:.35,LF:.69,ISL:.85,SSL:.97,ITL:.54}[kind]);
-  const z=a[2]+dz*(lower?.17:.83);
+  const z=a[2]+dz*((kind==='ALL'||kind==='PLL'||kind==='SSL')?.5:lower?.17:.83);
   let p=null,best=Infinity;
   for(const q of pts){
    const d=((q[0]-x)/Math.max(3,dx*.23))**2+((q[1]-y)/Math.max(3,dy*.20))**2+((q[2]-z)/Math.max(3,dz*.26))**2;
@@ -1148,8 +1148,14 @@ function createSpine(bones,vertices,anchor,chain){
   try{
    const a=landmark(aId,kind,side,true),b=landmark(bId,kind,side,false),restLength=length(sub(b.point,a.point));
    if(restLength<.5||restLength>100||a.distance>25||b.distance>25)throw Error('Spinal registration '+id+' '+restLength.toFixed(2)+' mm; residual '+a.distance.toFixed(1)+'/'+b.distance.toFixed(1));
-   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
-   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+   const continuous=kind==='ALL'||kind==='PLL'||kind==='SSL';
+   function jointAnchor(bone,point){if(!continuous)return anchor(bone,point);const key=kind+':'+bone;if(!shared.has(key))shared.set(key,anchor(bone,point));return shared.get(key);}
+   const A=jointAnchor(aId,a.point),B=jointAnchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
+   const size=bone=>{const q=bounds.get(bone);return q.max[0]-q.min[0];},clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+   const widthAt=bone=>kind==='ALL'?clamp(size(bone)*.16,4,11):kind==='PLL'?clamp(size(bone)*.095,2.4,6):kind==='LF'?clamp(size(bone)*.085,2.7,6):kind==='SSL'?clamp(size(bone)*.035,1.3,2.7):width;
+   const h=kind==='LF'?clamp(1.05+(.9*Math.max(0,i-5)/17),1.05,2.1):kind==='ALL'?1.2:kind==='PLL'?.85:depth;
+   const surfaceProfile={kind,continuous,widthA:widthAt(aId),widthB:widthAt(bId),depthA:h,depthB:h};
+   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow:continuous?0:bow,restLength,registrationMm:[a.distance,b.distance],surfaceProfile});
   }catch(error){errors.push({id,region,message:String(error.message||error)});}
  }
  for(let i=0;i<chain.length-1;i++){
@@ -1260,8 +1266,11 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
  const ord=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth'];
  function addBand(id,name,side,aId,bId,a,b,width,depth,bow,customB=null){
   const restLength=length(sub(b.point,a.point));if(restLength<.5||restLength>100)throw Error('Thorax length '+id+' '+restLength.toFixed(2));
-  const A=anchor(aId,a.point),B=customB||anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,0,10]));
-  bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  const A=anchor(aId,a.point),B=customB||anchor(bId,b.point);
+  const fan=/-RAD(?:-S)?$|-SC-[AP]$|-CTS$/.test(id),d=unit(sub(b.point,a.point)),ref=fan?cross(d,[0,0,1]):[0,0,1],axis=anchor(aId,add(a.point,mul(length(ref)>.05?unit(ref):[0,1,0],10)));
+  const cap=Math.max(.65,restLength*.6),w=Math.min(width,cap),h=Math.min(depth,Math.max(.45,restLength*.24)),stern=/-SC-[AP]$/.test(id);
+  const surfaceProfile={kind:fan?'rib-fan':'rib-band',continuous:false,widthA:fan?w*(stern?1.12:.72):w*.8,widthB:fan?w*(stern?.78:1.16):w*.94,depthA:h,depthB:h};
+  bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance],surfaceProfile});
  }
  for(const side of ['left','right']){
   const sign=side==='left'?1:-1;
