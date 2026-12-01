@@ -510,3 +510,19 @@ assert.deepEqual(uclPreview.data.slice(-360),uclBase.slice(-360));
 assert(A.auditTopology(uclPreview.data).closed);
 for(let i=0;i<uclBase.length;i+=6)assert(Math.hypot(...uclPreview.data.slice(i,i+3).map((x,k)=>x-uclBase[i+k]))<=2+1e-8);
 console.log('PASS focused UCL-P clearance and rejection accounting',JSON.stringify(uclPreview.attempts));
+
+// Stage 31: frame-to-frame route offsets, volume changes and exact recovery.
+const motionBase=A.mesh(probe);
+const motionBent=A.mesh(probe,12,10,pushPlane);
+const motion0=A.motionSnapshot(probe,motionBase,motionBase);
+const motion1=A.motionSnapshot(probe,motionBase,motionBent);
+const motionChange=A.motionDelta(motion0,motion1);
+assert.equal(motion0.centerOffsets.length,13);
+assert.equal(motion0.surfaceOffsets.length,120);
+assert(motionChange.center.maxMm>0&&motionChange.surface.maxMm>0);
+assert(Number.isFinite(motionChange.relativeVolumeChange));
+assert.equal(A.motionDelta(motion1,motion1).surface.maxMm,0);
+assert.equal(A.motionDelta(motion1,motion0).pathChangeMm,-motionChange.pathChangeMm);
+assert.equal(A.motionDelta(motion0,A.motionSnapshot(probe,motionBase,A.mesh(probe))).center.maxMm,0);
+assert.throws(()=>A.motionDelta(motion0,{...motion1,centerOffsets:[]}));
+console.log('PASS motion offset diagnostics, volume deltas and exact deterministic recovery');
