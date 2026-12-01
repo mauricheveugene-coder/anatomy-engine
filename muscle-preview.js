@@ -393,8 +393,7 @@ const orbitProfiles={
 };
 function orbitProfile(id,name,headBoneId,bones){
  const p=orbitProfiles[id];if(!p||!Number.isInteger(headBoneId)||!bones[headBoneId])return null;
- const n=name.toLowerCase(),side=n.includes('left')?'left':n.includes('right')?'right':null;
- if(side!==p[0]||/\\bleft\\b/.test(n)&&/\\bright\\b/.test(n))return null;
+ const n=name.toLowerCase(),left=n.includes('left'),right=n.includes('right');if(left===right)return null;const side=left?'left':'right';if(side!==p[0])return null;
  return {side,role:p[1],bone:headBoneId};
 }
 function orbitTransform(v,n,F,out,offset){
