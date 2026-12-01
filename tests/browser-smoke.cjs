@@ -44,6 +44,17 @@ const assert=require('node:assert/strict');
     assert(tissueAudit.coverage.every(x=>x.availableMeshes===0));
     await page.locator('#filterReset').click();
     await page.waitForFunction(()=>window.anatomyLigaments().selected.length===0&&window.anatomyLigaments().triangles>=483*260);
+    // Change only knee mechanics, then restore it: unaffected bands must be reused.
+    const perfBefore=await page.evaluate(()=>window.anatomyLigamentPerformance());
+    await page.evaluate(()=>window.anatomyLigamentMechanics('knee'));
+    await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfBefore.builds);
+    const perfAfter=await page.evaluate(()=>window.anatomyLigamentPerformance());
+    assert.equal(perfAfter.lastRebuilt,8);assert(perfAfter.lastReused>=475);
+    assert(perfAfter.partialUploads>perfBefore.partialUploads);
+    assert(perfAfter.uploadedBytes-perfBefore.uploadedBytes===8*260*18*4);
+    await page.evaluate(()=>window.anatomyLigamentMechanics(null));
+    await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfAfter.builds);
+    console.log(name+': ligament incremental GPU transfer '+JSON.stringify({rebuilt:perfAfter.lastRebuilt,reused:perfAfter.lastReused,bytes:perfAfter.uploadedBytes-perfBefore.uploadedBytes,total:perfAfter.bytes}));
     await page.locator('#assemblyToggle').click();await page.locator('#jointLayer').click();
     await page.waitForFunction(()=>!window.anatomyLigaments().visible);
     await page.locator('#assemblyToggle').click();
