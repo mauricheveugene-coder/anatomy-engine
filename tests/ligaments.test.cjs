@@ -154,6 +154,16 @@ const chest=A.createThorax(bones,v,anchor,[5,7,10,13,16,18,20,21,22,1,2,3],cd);a
 const chd=A.diagnostics(chest.bands);assert.equal(chd.length,124);assert.equal(new Set(chd.map(x=>x.side+x.id)).size,124);
 assert(chd.every(x=>x.registrationMm.every(d=>d<=25)&&x.restLengthMm>.5));
 assert.equal(A.vertices(chest.bands).length,124*260*18);
+const rib12Heads=chd.filter(x=>x.id==='R12-RAD');
+assert.equal(rib12Heads.length,2);
+for(const x of rib12Heads){
+ const sign=x.side==='left'?1:-1,rib=x.bones[0];
+ assert.equal(x.bones[1],3,'Rib 12 must attach to T12');
+ const medial=sign>0?bones[rib][2][0]:-bones[rib][3][0],top=bones[rib][3][2];
+ assert(sign*x.from[0]<=medial+12&&x.from[2]>=top-15,'Rib 12 anchor must remain on the medial superior head');
+ assert(x.registrationMm.every(d=>d<=25),'Unchanged registration tolerance');
+}
+
 for(const id of [5,7,51,145,198]){
  const q={axis:[1,0,0],pivot:handCenter(id),angle:8,shift:[0,0,0]};
  for(const a of byBone.get(id)||[])a.now=rot(a.rest,q);
