@@ -138,7 +138,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/individual-refinement.json',JSON.stringify(focused,null,2));
   console.log('INDIVIDUAL_REFINEMENT '+JSON.stringify(focused.map(r=>({group:r.group,models:r.keys.length,results:r.refined.map(q=>({key:q.key,before:r.standard.find(s=>s.key===q.key).maxDepthMm,after:q.maxDepthMm}))}))));
-  // Compare the simplified model's insertion chord with a published passive-flexion trend.
+  // Compare insertion distance only with the published endpoint direction;
+  // intermediate samples expose local reversals without imposing unsupported targets.
   const evidenceReports=[];
   for(const [joint,side] of [[4,'left'],[10,'right']]){
    const initial=await page.evaluate(j=>window.anatomyJointSpec()[j].m[0],joint);
@@ -147,13 +148,24 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await page.locator('#motion').selectOption('0');
    const samples=[];
    try{
-    for(const angle of [0,120]){
+    for(const angle of [0,30,60,90,120]){
      await page.locator('#bend').fill(String(angle));
      await page.waitForFunction(({joint,angle})=>Math.abs(window.anatomyJointValue(joint,0)-angle)<.01,{joint,angle});
-     samples.push(await page.evaluate(side=>window.anatomyLigamentTension({group:'knee',corrected:true}).reports.filter(r=>r.side===side).map(r=>({id:r.id,chord:r.chordLengthMm})),side));
+     const sample=await page.evaluate(({joint,side})=>{
+      const anchors=window.anatomyLigaments().knees.filter(r=>r.side===side);
+      const measured=window.anatomyLigamentTension({group:'knee',corrected:true}).reports.filter(r=>r.side===side);
+      return {angle:window.anatomyJointValue(joint,0),jointControls:window.anatomyJointSpec()[joint].m,models:measured.map(r=>{
+       const a=anchors.find(x=>x.id===r.id);
+       return {id:r.id,chord:r.chordLengthMm,pathMm:r.pathLengthMm,routeDeltaMm:r.routeLengthDeltaMm,from:a.from,to:a.to,bones:a.bones,registrationMm:a.registrationMm};
+      })};
+     },{joint,side});
+     assert.equal(sample.models.length,4);samples.push(sample);
     }
-    const comparisons=samples[0].map(r=>require('../ligament-engine.js').kneeEvidenceComparison(r.id,r.chord,samples[1].find(x=>x.id===r.id).chord));
-    evidenceReports.push({side,status:'compared',comparisons});
+    const comparisons=samples[0].models.map(r=>{
+     const last=samples[samples.length-1].models.find(x=>x.id===r.id);
+     return {...require('../ligament-engine.js').kneeEvidenceComparison(r.id,r.chord,last.chord),registrationMm:r.registrationMm,poseSamples:samples.map(s=>({angle:s.angle,...s.models.find(x=>x.id===r.id)}))};
+    });
+    evidenceReports.push({side,status:'compared',comparisons,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
@@ -161,7 +173,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    }
   }
   fs.writeFileSync('ligament-visual-audit/knee-evidence.json',JSON.stringify(evidenceReports,null,2));
-  console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports));
+  console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,comparisons:r.comparisons?.map(({id,fromMm,toMm,expected,observed,directionMatches,registrationMm})=>({id,fromMm,toMm,expected,observed,directionMatches,registrationMm}))}))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
