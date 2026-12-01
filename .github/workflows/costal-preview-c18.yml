@@ -1,0 +1,28 @@
+name: C18.26 current main costal integration
+on:
+  push:
+    branches: [costal-c18-main-integration]
+    paths: ['engine.js','index.html','costal-c18-adapter.js','costal-c18-elastic.js','tests/costal-fast-volume-c18.cjs','tests/costal-preview-c18.cjs','.github/workflows/costal-preview-c18.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/costal-fast-volume-c18.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/costal-preview-c18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: costal-preview-c18
+          path: costal-preview-report/
