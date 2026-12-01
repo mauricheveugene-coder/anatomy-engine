@@ -164,6 +164,16 @@ const assert=require('node:assert/strict');
    }
 
    assert.equal(await page.locator('#layer').getAttribute('aria-pressed'),'true');
+   const tissueReuse=await page.evaluate(()=>{
+    const first=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+    const before=window.anatomyLigamentTissueCache();
+    const second=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+    const after=window.anatomyLigamentTissueCache();
+    return {before,after,equal:JSON.stringify(first.reports)===JSON.stringify(second.reports)};
+   });
+   assert(tissueReuse.equal);assert.equal(tissueReuse.after.builds,tissueReuse.before.builds);
+   assert.equal(tissueReuse.after.hits-tissueReuse.before.hits,2);
+   console.log(name+': LIGAMENT_TISSUE_CACHE '+JSON.stringify(tissueReuse));
    const clearanceReport=await page.evaluate(()=>{
     const before=JSON.stringify(window.anatomyLigaments());
     const report=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface',clearancePreview:true});
