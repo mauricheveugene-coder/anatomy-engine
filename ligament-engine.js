@@ -123,6 +123,23 @@ const AnatomyLigaments=Object.freeze((()=>{
   let pathLengthMm=0;for(let i=1;i<centers.length;i++)pathLengthMm+=length(sub(centers[i],centers[i-1]));
   return {centers,pathLengthMm,chordLengthMm:length(sub(b.B.now,b.A.now))};
  }
+ // Compare routed and unrouted surfaces in the same pose, then compare these
+ // offsets across poses. This separates solver jumps from gross skeletal motion.
+ function motionSnapshot(b,baseline,routed,segments=12,sides=10){
+  const a=meshPath(b,baseline,segments,sides),c=meshPath(b,routed,segments,sides);
+  const surfaceOffsets=[];
+  for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
+   const k=(i*sides+j)*36;
+   surfaceOffsets.push(sub(Array.from(routed.slice(k,k+3)),Array.from(baseline.slice(k,k+3))));
+  }
+  return {centerOffsets:c.centers.map((p,i)=>sub(p,a.centers[i])),surfaceOffsets,pathLengthMm:c.pathLengthMm,unroutedPathMm:a.pathLengthMm,routeDeltaMm:c.pathLengthMm-a.pathLengthMm,volumeMm3:bandVolume(routed),baselineVolumeMm3:bandVolume(baseline)};
+ }
+ function motionDelta(previous,current){
+  if(previous.centerOffsets.length!==current.centerOffsets.length||previous.surfaceOffsets.length!==current.surfaceOffsets.length)throw Error('Motion geometry mismatch');
+  const compare=(a,b)=>{let max=0,sum=0;for(let i=0;i<a.length;i++){const d=length(sub(a[i],b[i]));if(!Number.isFinite(d))throw Error('Invalid motion offset');max=Math.max(max,d);sum+=d*d;}return {maxMm:max,rmsMm:Math.sqrt(sum/Math.max(1,a.length))};};
+  const center=compare(previous.centerOffsets,current.centerOffsets),surface=compare(previous.surfaceOffsets,current.surfaceOffsets);
+  return {center,surface,pathChangeMm:current.pathLengthMm-previous.pathLengthMm,routeChangeMm:current.routeDeltaMm-previous.routeDeltaMm,volumeChangeMm3:current.volumeMm3-previous.volumeMm3,relativeVolumeChange:previous.volumeMm3>1e-8?(current.volumeMm3-previous.volumeMm3)/previous.volumeMm3:null};
+ }
  function measuredMechanics(b,data,segments=12,sides=10){
   const path=meshPath(b,data,segments,sides),m=bandMechanics(b),reference=curveLength(b.restLength,b.bow,segments);
   const strain=path.pathLengthMm/Math.max(reference,1e-8)-1;
@@ -1028,6 +1045,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
