@@ -548,6 +548,42 @@ function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null,mechanics=fa
  return {id:b.id,side:b.side,sampled,unknown,penetrating,maxDepthMm,toleranceMm,attachmentStripsExcluded:true};
 }
 
- return {validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+
+// Read-only vertex proximity, not a triangle intersection or a contact force solver.
+// A spatial hash bounds candidate searches to neighboring cells.
+function proximityIndex(points,radius=2){
+ if(!Number.isFinite(radius)||radius<=0||radius>10)throw Error('Invalid proximity radius');
+ const cells=new Map(),cell=p=>p.map(x=>Math.floor(x/radius)),key=p=>p.join(',');
+ let indexed=0;
+ for(const v of points){
+  if(!v||!Array.isArray(v.point)||v.point.length!==3||!v.point.every(Number.isFinite)||!['muscle','tendon-region'].includes(v.kind))continue;
+  const k=key(cell(v.point));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(v);indexed++;
+ }
+ function nearest(p){
+  if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite))return null;
+  const c=cell(p);let best=radius*radius,result=null;
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+   for(const v of cells.get(key([c[0]+i,c[1]+j,c[2]+k]))||[]){
+    const d=dot(sub(v.point,p),sub(v.point,p));
+    if(d<=best){best=d;result={distanceMm:Math.sqrt(d),kind:v.kind,mesh:v.mesh};}
+   }
+  }
+  return result;
+ }
+ return {indexed,radius,nearest};
+}
+function bandProximity(b,index,ring=false,push=null,mechanics=false){
+ const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
+ let sampled=0,nearMuscle=0,nearTendon=0,minDistanceMm=null;const nearbyMeshes=new Set();
+ for(let i=1;i<segments-1;i++)for(let j=0;j<sides;j++){
+  const k=(i*sides+j)*36,p=data.slice(k,k+3),hit=index.nearest(p);sampled++;
+  if(!hit)continue;
+  if(hit.kind==='tendon-region')nearTendon++;else nearMuscle++;
+  if(hit.mesh)nearbyMeshes.add(hit.mesh);
+  minDistanceMm=minDistanceMm===null?hit.distanceMm:Math.min(minDistanceMm,hit.distanceMm);
+ }
+ return {sampled,nearMuscle,nearTendon,minDistanceMm,nearbyMeshes:[...nearbyMeshes],attachmentStripsExcluded:true,vertexProximityOnly:true};
+}
+ return {proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
