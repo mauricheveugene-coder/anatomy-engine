@@ -18,3 +18,5 @@ jobs:
       - run: node tests/modular-smoke.cjs
       - run: node tests/organs.test.js
       - run: node tests/ligaments.test.cjs
+
+      - run: node --check engine.js && node tests/ligament-study.test.cjs

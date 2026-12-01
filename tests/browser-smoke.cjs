@@ -19,9 +19,9 @@ const assert=require('node:assert/strict');
     assert.equal(await checks.count(),483+allLig.legacyShoulderBands);
     const values=await checks.evaluateAll(els=>els.map(e=>e.value));assert.equal(new Set(values).size,values.length);
     await page.locator('#filterList-ligament input[value="knee:left:ACL"]').check();
-    await page.waitForFunction(()=>window.anatomyLigaments().triangles===260);
+    await page.waitForFunction(()=>window.anatomyLigaments().triangles===3280);
     await page.locator('#filterList-ligament input[value="thorax:right:R12-RAD"]').check();
-    await page.waitForFunction(()=>window.anatomyLigaments().triangles===520);
+    await page.waitForFunction(()=>window.anatomyLigaments().triangles===3540);
     assert.deepEqual((await page.evaluate(()=>window.anatomyLigaments().selected)).sort(),['knee:left:ACL','thorax:right:R12-RAD']);
     // Exercise opt-in correction on the selected knee band and retain anchor coordinates.
     const preview=await page.evaluate(()=>{
@@ -51,9 +51,10 @@ const assert=require('node:assert/strict');
     await page.evaluate(()=>window.anatomyLigamentMechanics('knee'));
     await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfBefore.builds);
     const perfAfter=await page.evaluate(()=>window.anatomyLigamentPerformance());
-    assert.equal(perfAfter.lastRebuilt,8);assert(perfAfter.lastReused>=475);
-    assert(perfAfter.partialUploads>perfBefore.partialUploads);
-    assert(perfAfter.uploadedBytes-perfBefore.uploadedBytes===8*260*18*4);
+    assert.equal(perfBefore.studyModels,8);assert.equal(perfAfter.studyModels,0);
+    assert(perfAfter.fullUploads>perfBefore.fullUploads);
+    assert.equal(perfBefore.bytes-perfAfter.bytes,8*(3280-260)*18*4);
+    assert.equal(perfAfter.fibreVertices,perfAfter.triangles*3);
     await page.evaluate(()=>window.anatomyLigamentMechanics(null));
     await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfAfter.builds);
     console.log(name+': ligament incremental GPU transfer '+JSON.stringify({rebuilt:perfAfter.lastRebuilt,reused:perfAfter.lastReused,bytes:perfAfter.uploadedBytes-perfBefore.uploadedBytes,total:perfAfter.bytes}));

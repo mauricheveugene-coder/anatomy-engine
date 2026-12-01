@@ -12,7 +12,7 @@ const AnatomyLigamentStudyV1=(()=>{
  function interp(a,t){const p=t*(a.length-1),i=Math.min(a.length-2,Math.floor(p)),u=p-i,h=u*u*(3-2*u);return a[i]*(1-h)+a[i+1]*h;}
  function create(b,N=40,S=40){
   const q=profiles[b.id];if(!q)throw Error('Unknown knee ligament '+b.id);
-  const a=b.A.now,z=b.B.now,d=sub(z,a),u=unit(d),ref=sub(b.axis.now,a),p=unit(sub(ref,mul(u,dot(ref,u)))),side=b.side==='left'?1:-1;
+  const a=b.A.now,z=b.B.now,d=sub(z,a),u=unit(d),ref=sub(b.axis.now,a),trans=sub(ref,mul(u,dot(ref,u))),p=Math.hypot(...trans)>1e-8?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0])),side=b.side==='left'?1:-1;
   const v=[],f=[];
   for(let i=0;i<=N;i++){
    const t=i/N,center=add(add(a,mul(d,t)),mul(p,b.bow*Math.sin(Math.PI*t))),T=unit(add(d,mul(p,b.bow*Math.PI*Math.cos(Math.PI*t)))),V=unit(sub(p,mul(T,dot(p,T)))),W=unit(cross(T,V)),angle=side*q.twist*(t-.5),X=add(mul(V,Math.cos(angle)),mul(W,Math.sin(angle))),Y=add(mul(W,Math.cos(angle)),mul(V,-Math.sin(angle)));
@@ -31,5 +31,13 @@ const AnatomyLigamentStudyV1=(()=>{
   return {v,f,profile:q};
  }
  function unpack(data){const v=[],f=[],map=new Map();for(let i=0;i<data.length;i+=18){const face=[];for(let j=0;j<3;j++){const p=Array.from(data.slice(i+j*6,i+j*6+3)),key=p.map(x=>x.toFixed(5)).join(',');if(!map.has(key)){map.set(key,v.length);v.push(p)}face.push(map.get(key))}if(new Set(face).size===3)f.push(face)}return {v,f};}
- return {profiles,create,unpack};
+ // Smooth normals along collagen bundles, flat normals on attachment caps.
+ function packed(b,N=40,S=40){
+  const g=create(b,N,S),normals=g.v.map(()=>[0,0,0]),faces=g.f.map(f=>cross(sub(g.v[f[1]],g.v[f[0]]),sub(g.v[f[2]],g.v[f[0]])));
+  for(let i=0;i<2*N*S;i++)for(const j of g.f[i])normals[j]=add(normals[j],faces[i]);
+  const out=new Float32Array(g.f.length*18);let o=0;
+  for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);out.set(unit(i<2*N*S?normals[j]:faces[i]),o+3);o+=6;}
+  return out;
+ }
+ return {profiles,create,unpack,packed};
 })();if(typeof module!=='undefined')module.exports=AnatomyLigamentStudyV1;
