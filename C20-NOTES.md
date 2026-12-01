@@ -71,3 +71,6 @@ Preserve main c8dc261937a89514c8d03f2b9b5ebba7f6f245f6 including new knee ligame
 
 ## C21 runtime preview follow-up
 Chromium ordinary runtime test passed all ten bilateral poses and muscle/ligament drawing; WebKit timed out at an angle command (original log did not identify which angle or cause). Add explicit input event coverage, phase-specific diagnostic JSON on timeouts, separate pointer endpoint tests, and a bounded experimental shoulder-only hybrid convergence fallback (120 steps or no progress). This preserves legacy controller behavior and records fallback count. This is a protective kinematic preview, not validated force simulation. Do not claim WebKit fixed until rerun.
+
+## C21 WebKit isolation
+The second preview test reported the public diagnostics function becoming undefined during an input command. A document replacement during service-worker activation is a plausible cause, not yet proven. Isolate legacy and preview in separate fresh browser contexts with service workers blocked, assert a stable document identity and one main-frame navigation, and retain diagnostic logging even when the engine is not initialized. Ordinary pointer and input event tests are retained. The production updater will be verified separately; no new joint changes in this patch.
