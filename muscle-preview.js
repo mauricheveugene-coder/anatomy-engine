@@ -31,8 +31,40 @@ function fittedWeights(id,name,v,bones){
  return {ids,slots,weights};
 }
 
-function create({gl,bones,anchor,bindOffset,tint,baseBuffer,baseIndex,render,applyPose,onReady,revision}){
-let groups=[],last=-1,loading=false,loaded=false,count=0,triangles=0,source='';
+
+// M03: bounded SDF projection against six shoulder bones. Existing attachment overlap is tolerated
+// only for strongly weighted attachment vertices, with a 2 mm cap.
+const shoulderBoneIds=new Set([60,77,92,167,172,186]);
+function contactDistance(f,x,y,z){const o=f.contactOrigin,u=f.contactAxes,dx=x-o[0],dy=y-o[1],dz=z-o[2];return sdfSample(f,u[0][0]*dx+u[0][1]*dy+u[0][2]*dz,u[1][0]*dx+u[1][1]*dy+u[1][2]*dz,u[2][0]*dx+u[2][1]*dy+u[2][2]*dz);}
+function restContact(f,x,y,z){return sdfSample(f,x,y,z);}
+function correctContact(m,vertices,fields,stats){
+ if(!m.fit||!fields.length)return;
+ const start=m.offset*6,end=start+m.v.length*2,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let j=start;j<end;j+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],vertices[j+k]);hi[k]=Math.max(hi[k],vertices[j+k]);}
+ const near=fields.filter(f=>f.worldBounds.every(([a,b],k)=>a<=hi[k]+12&&b>=lo[k]-12));if(!near.length)return;
+ stats.meshes++;let changed=false;
+ function target(f,i){let weight=0;for(let q=0;q<3;q++)if(m.fit.ids[m.fit.slots[i+q]]===f.id)weight+=m.fit.weights[i+q];if(weight<.85)return .2;const d=restContact(f,m.v[i],m.v[i+1],m.v[i+2]);return Math.min(.2,Math.max(-2,d));}
+ for(let i=0,j=start;j<end;i+=3,j+=6){
+  const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;const targets=near.map(f=>target(f,i));
+  for(let pass=0;pass<4;pass++){let best=0,push=null;
+   for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targets[h]-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;push=p.map(v=>v*scale);}
+   if(!push)break;x+=push[0];y+=push[1];z+=push[2];const len=Math.hypot(x-ox,y-oy,z-oz);if(len>10){const q=10/len;x=ox+(x-ox)*q;y=oy+(y-oy)*q;z=oz+(z-oz)*q;break;}
+  }
+  let after=0;for(let h=0;h<near.length;h++){const f=near[h];if(sdfContainsWorld(f,x,y,z))after=Math.max(after,targets[h]-contactDistance(f,x,y,z));}
+  // Reject a move if it worsens the largest contact error.
+  if(after>before+.05){x=ox;y=oy;z=oz;after=before;}
+  if(before>.05)stats.penetratingBefore++;if(after>.05)stats.penetratingAfter++;stats.maxBefore=Math.max(stats.maxBefore,before);stats.maxAfter=Math.max(stats.maxAfter,after);
+  const delta=Math.hypot(x-ox,y-oy,z-oz);if(delta>1e-5){vertices[j]=x;vertices[j+1]=y;vertices[j+2]=z;stats.corrected++;stats.maxShift=Math.max(stats.maxShift,delta);changed=true;}
+ }
+ if(!changed)return;
+ const n=m.contactNormals||(m.contactNormals=new Float32Array(m.v.length));n.fill(0);
+ for(let i=0;i<m.f.length;i+=3){const a=m.f[i]*6+start,b=m.f[i+1]*6+start,c=m.f[i+2]*6+start,ux=vertices[b]-vertices[a],uy=vertices[b+1]-vertices[a+1],uz=vertices[b+2]-vertices[a+2],vx=vertices[c]-vertices[a],vy=vertices[c+1]-vertices[a+1],vz=vertices[c+2]-vertices[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(let q=0;q<3;q++){const k=m.f[i+q]*3;n[k]+=nx;n[k+1]+=ny;n[k+2]+=nz;}}
+ for(let i=0,j=start;j<end;i+=3,j+=6){const len=Math.hypot(n[i],n[i+1],n[i+2]);if(len>1e-8){vertices[j+3]=n[i]/len;vertices[j+4]=n[i+1]/len;vertices[j+5]=n[i+2]/len;}}
+}
+const newContactStats=()=>({fields:[],meshes:0,corrected:0,penetratingBefore:0,penetratingAfter:0,maxBefore:0,maxAfter:0,maxShift:0});
+
+function create({gl,bones,anchor,bindOffset,tint,baseBuffer,baseIndex,render,applyPose,onReady,revision,contactFields=()=>[],fieldRevision=()=>0}){
+let groups=[],last=-1,lastField=-1,contactStats=newContactStats(),loading=false,loaded=false,count=0,triangles=0,source='';
 const status=document.getElementById('musclePreviewStatus'),input=document.getElementById('musclePreviewFile'),report=t=>{if(status)status.textContent=t;};
 const frames=new Map();
 function frame(id){if(!frames.has(id))frames.set(id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)));return frames.get(id);}
@@ -54,12 +86,12 @@ function install(data,origin){const next=parse(data);if(!next.length)throw Error
 for(const g of next){g.vertices=new Float32Array(g.nv*6);g.indices=new Uint16Array(g.nf*3);let off=0;for(const m of g.meshes){m.A=frame(m.b1);m.B=frame(m.b2);if(m.fit)m.fit.frames=m.fit.ids.map(frame);for(let i=0;i<m.f.length;i++)g.indices[off++]=m.f[i]+m.offset;}g.vb=gl.createBuffer();g.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.indices,gl.STATIC_DRAW);}
 for(const g of groups){gl.deleteBuffer(g.vb);gl.deleteBuffer(g.ib);}groups=next;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);count=groups.reduce((a,g)=>a+g.meshes.length,0);triangles=groups.reduce((a,g)=>a+g.nf,0);loaded=true;source=origin;last=-1;applyPose();onReady();report(count+' сеток · черновая посадка');render();}
 function matrix(f){const o=f[0].now;return [o,...f.slice(1).map(a=>a.now.map((x,k)=>x-o[k]))];}
-function update(){const rev=revision();if(rev===last)return;last=rev;for(const g of groups){for(const m of g.meshes){const A=matrix(m.A),B=matrix(m.B),F=m.fit?.frames.map(matrix);for(let i=0;i<m.v.length;i+=3){const x=m.v[i],y=m.v[i+1],z=m.v[i+2],w=Math.max(0,Math.min(1,(m.v[i+m.axis]-m.lo)/m.span)),t=w*w*(3-2*w),j=(m.offset+i/3)*6;for(let k=0;k<3;k++){if(F){let pos=0,norm=0;for(let q=0;q<3;q++){const M=F[m.fit.slots[i+q]],w=m.fit.weights[i+q];pos+=w*(M[0][k]+x*M[1][k]+y*M[2][k]+z*M[3][k]);norm+=w*(m.n[i]*M[1][k]+m.n[i+1]*M[2][k]+m.n[i+2]*M[3][k]);}g.vertices[j+k]=pos;g.vertices[j+k+3]=norm;continue;}const a=A[0][k]+x*A[1][k]+y*A[2][k]+z*A[3][k],b=B[0][k]+x*B[1][k]+y*B[2][k]+z*B[3][k];g.vertices[j+k]=a+(b-a)*t;const u=m.n[i]*A[1][k]+m.n[i+1]*A[2][k]+m.n[i+2]*A[3][k],v=m.n[i]*B[1][k]+m.n[i+1]*B[2][k]+m.n[i+2]*B[3][k];g.vertices[j+k+3]=u+(v-u)*t;}const l=Math.hypot(g.vertices[j+3],g.vertices[j+4],g.vertices[j+5])||1;for(let k=3;k<6;k++)g.vertices[j+k]/=l;}}gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.bufferData(gl.ARRAY_BUFFER,g.vertices,gl.DYNAMIC_DRAW);}}
+function update(){const rev=revision(),fr=fieldRevision();if(rev===last&&fr===lastField)return;const fields=contactFields().filter(f=>shoulderBoneIds.has(f.id)&&f.worldBounds&&f.contactAxes);const stats=newContactStats();stats.fields=fields.map(f=>f.id);for(const g of groups){for(const m of g.meshes){const A=matrix(m.A),B=matrix(m.B),F=m.fit?.frames.map(matrix);for(let i=0;i<m.v.length;i+=3){const x=m.v[i],y=m.v[i+1],z=m.v[i+2],w=Math.max(0,Math.min(1,(m.v[i+m.axis]-m.lo)/m.span)),t=w*w*(3-2*w),j=(m.offset+i/3)*6;for(let k=0;k<3;k++){if(F){let pos=0,norm=0;for(let q=0;q<3;q++){const M=F[m.fit.slots[i+q]],w=m.fit.weights[i+q];pos+=w*(M[0][k]+x*M[1][k]+y*M[2][k]+z*M[3][k]);norm+=w*(m.n[i]*M[1][k]+m.n[i+1]*M[2][k]+m.n[i+2]*M[3][k]);}g.vertices[j+k]=pos;g.vertices[j+k+3]=norm;continue;}const a=A[0][k]+x*A[1][k]+y*A[2][k]+z*A[3][k],b=B[0][k]+x*B[1][k]+y*B[2][k]+z*B[3][k];g.vertices[j+k]=a+(b-a)*t;const u=m.n[i]*A[1][k]+m.n[i+1]*A[2][k]+m.n[i+2]*A[3][k],v=m.n[i]*B[1][k]+m.n[i+1]*B[2][k]+m.n[i+2]*B[3][k];g.vertices[j+k+3]=u+(v-u)*t;}const l=Math.hypot(g.vertices[j+3],g.vertices[j+4],g.vertices[j+5])||1;for(let k=3;k<6;k++)g.vertices[j+k]/=l;}correctContact(m,g.vertices,fields,stats);}gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.bufferData(gl.ARRAY_BUFFER,g.vertices,gl.DYNAMIC_DRAW);}last=rev;lastField=fr;contactStats=stats;}
 function draw(selection){if(!loaded)return;const visible=groups.filter(g=>!selection.size||selection.has('preview:'+g.key));if(!visible.length)return;try{update();gl.uniform3f(tint,.48,.30,.28);for(const g of visible){gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.drawElements(gl.TRIANGLES,g.indices.length,gl.UNSIGNED_SHORT,0);}}finally{gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);}}
 function db(){return new Promise((ok,no)=>{const req=indexedDB.open('anatomy-muscle-preview',1);req.onupgradeneeded=()=>req.result.createObjectStore('packs');req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});}
 async function cached(write){const d=await db();try{return await new Promise((ok,no)=>{const tx=d.transaction('packs',write?'readwrite':'readonly'),store=tx.objectStore('packs'),req=write?store.put(write,'v1'):store.get('v1');let value;req.onsuccess=()=>{value=req.result;};tx.oncomplete=()=>ok(value);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});}finally{d.close();}}
 async function loadDefault(){if(loaded||loading)return;loading=true;try{const local=await cached().catch(()=>null);if(local){install(local,'local');return;}const r=await fetch('./anatomy-muscles-preview.json');if(r.ok)install(await r.json(),'repository');else report('Добавьте JSON-пакет мышц');}catch(e){report('Добавьте JSON-пакет мышц');}finally{loading=false;}}
 if(input)input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;try{if(file.size>20*1024*1024)throw Error('Пакет слишком большой');const data=JSON.parse(await file.text());install(data,'local');await cached(data).catch(()=>{report(count+' сеток · повторный импорт после перезагрузки');});}catch(e){report('Ошибка: '+e.message);}finally{input.value='';}});
-return {draw,loadDefault,stats:()=>({loaded,count,triangles,source,groups:groups.map(g=>({id:g.key,count:g.meshes.length,triangles:g.nf})),fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit).length,0),registration:'M02 anatomical bone candidates; approximate weights, not final tendon attachment'})};}
-return {create,labels,fittedWeights};
+return {draw,loadDefault,stats:()=>({loaded,count,triangles,source,groups:groups.map(g=>({id:g.key,count:g.meshes.length,triangles:g.nf})),fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit).length,0),contact:{...contactStats,fields:contactStats.fields.slice()},registration:'M03 bounded shoulder SDF correction; approximate attachments'})};}
+return {create,labels,fittedWeights,correctContact,newContactStats};
 })());
