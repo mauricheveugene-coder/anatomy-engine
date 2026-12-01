@@ -137,8 +137,34 @@ window.v6LigamentDiagnostics=()=>v6Bands.map(b=>({name:b.name,side:b.k,...v6Band
 let v6CartilageEnd=0;
 function drawLegacyJointMarkers(){if(jointDirty){const data=[];for(const j of jointShapes){const a=j.a.now,axes=j.axes.map(q=>sub(q.now,a));function vert(i,k){const t=Math.PI*i/8,p=2*Math.PI*k/12,n=[Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)];const xyz=a.map((x,h)=>x+axes.reduce((v,q,l)=>v+q[h]*n[l],0));const normal=unit(a.map((_,h)=>axes.reduce((v,q,l)=>v+q[h]*n[l]/(j.r[l]*j.r[l]),0)));return [...xyz,...normal];}for(let i=0;i<8;i++)for(let k=0;k<12;k++){const A=vert(i,k),B=vert(i+1,k),C=vert(i+1,k+1),D=vert(i,k+1);data.push(...A,...B,...C,...A,...C,...D);}}v6CartilageTriangles(data);v6CartilageEnd=data.length/6;v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.25,.58,.85);gl.drawArrays(gl.TRIANGLES,0,v6CartilageEnd);gl.uniform3f(tint,.88,.81,.65);gl.drawArrays(gl.TRIANGLES,v6CartilageEnd,jointCount-v6CartilageEnd);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 const kneeLigaments=AnatomyLigaments.create(bones,v,anchor);
-function drawJoints(){if(jointDirty){const data=Array.from(AnatomyLigaments.vertices(kneeLigaments.filter(b=>!ligamentSelections.size||ligamentSelections.has('knee:'+b.side+':'+b.id))));v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.94,.91,.84);gl.drawArrays(gl.TRIANGLES,0,jointCount);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
-window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+const elbowLigaments=AnatomyLigaments.createElbows(bones,v,anchor);
+const jawLigaments=AnatomyLigaments.createJaw(bones,v,anchor,AnatomyJaw.data.centers);
+const hipLigaments=AnatomyLigaments.createHips(bones,v,anchor,[joints[3].p,joints[9].p]);
+const ankleLigaments=AnatomyLigaments.createAnkles(bones,v,anchor,[joints[5].ids,joints[11].ids]);
+const handLigaments=AnatomyLigaments.createHands(bones,v,anchor,[joints[2].ids,joints[8].ids],fingerGroups);
+const shoulderLigaments=AnatomyLigaments.createShoulders(bones,v,anchor);
+const spineLigaments=AnatomyLigaments.createSpine(bones,v,anchor,[...cervical.slice(1),...thoracic,...lumbar,195]);
+const axialEndLigaments=AnatomyLigaments.createAxialEnds(bones,v,anchor);
+const thoraxLigaments=AnatomyLigaments.createThorax(bones,v,anchor,thoracic,cartilageData);
+const ligamentGroups=[
+ ['knee','Колено',{bands:kneeLigaments,errors:[]}],['elbow','Локоть',elbowLigaments],['jaw','Челюсть',jawLigaments],['hip','Тазобедренный сустав',hipLigaments],['ankle','Голеностоп',ankleLigaments],['hand','Кисть',handLigaments],['shoulder-girdle','Плечевой пояс',shoulderLigaments],['spine','Позвоночник',spineLigaments],['axial','Таз и шея',axialEndLigaments],['thorax','Грудная клетка',thoraxLigaments]
+];
+const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
+const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
+function drawJoints(){
+ if(jointDirty){
+  const chunks=ligamentGroups.map(([key,,g])=>{
+   const bands=g.bands.filter(b=>ligamentVisible(key,b));
+   return key==='elbow'?AnatomyLigaments.elbowVertices({bands,rings:g.rings.filter(b=>ligamentVisible(key,b))}):AnatomyLigaments.vertices(bands);
+  });
+  const legacy=[];v6BandTriangles(legacy);chunks.push(Float32Array.from(legacy));
+  const data=new Float32Array(chunks.reduce((n,x)=>n+x.length,0));let offset=0;
+  for(const x of chunks){data.set(x,offset);offset+=x.length;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.94,.91,.84);gl.drawArrays(gl.TRIANGLES,0,jointCount);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);
+}
+window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),elbows:AnatomyLigaments.elbowDiagnostics(elbowLigaments),elbowErrors:elbowLigaments.errors,jaw:AnatomyLigaments.diagnostics(jawLigaments.bands),jawErrors:jawLigaments.errors,hips:AnatomyLigaments.diagnostics(hipLigaments.bands),hipErrors:hipLigaments.errors,ankles:AnatomyLigaments.diagnostics(ankleLigaments.bands),ankleErrors:ankleLigaments.errors,hands:AnatomyLigaments.diagnostics(handLigaments.bands),handErrors:handLigaments.errors,shoulders:AnatomyLigaments.diagnostics(shoulderLigaments.bands),shoulderErrors:shoulderLigaments.errors,spine:AnatomyLigaments.diagnostics(spineLigaments.bands),spineErrors:spineLigaments.errors,axialEnds:AnatomyLigaments.diagnostics(axialEndLigaments.bands),axialEndErrors:axialEndLigaments.errors,thorax:AnatomyLigaments.diagnostics(thoraxLigaments.bands),thoraxErrors:thoraxLigaments.errors,legacyShoulderBands:v6Bands.length,selected:[...ligamentSelections],clinicalValidated:false});
 const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
 
 const anatomyMeshes=anatomyMeshData.filter(([name])=>/FJ(?:146[78]|151[23]|147[789]|1480)M?\.obj$/.test(name)).map(([name,a,b,v,f])=>{const decode=x=>AnatomyRenderer.decodeBase64(x).buffer;const points=new Float32Array(decode(v)),faces=new Uint32Array(decode(f));const frame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));const left=name.includes('M.obj'),h=left?77:172,k=left?0:6;return {name,points,faces,A:frame(a),B:frame(b),H:frame(h),k,del:/FJ146[78]|FJ1513/.test(name),bic:/FJ1512|FJ1478/.test(name),pos:new Float32Array(points.length/4*3)};});
@@ -461,7 +487,7 @@ const sideName=s=>s==='left'?'Левая':'Правая',bandNames={SGHL:'Вер
 buildStructureList('bone',bones.map((b,i)=>[i,b[0]]).sort((a,b)=>a[1].localeCompare(b[1])));
 buildStructureList('muscle',[['deltoid','Дельтовидные'],['biceps','Двуглавые мышцы плеча'],['triceps','Трёхглавые мышцы плеча']]);
 buildStructureList('cartilage',Array.from(cartilageSelect.options).filter(o=>o.value!=='all').map(o=>[o.value,o.textContent]));
-buildStructureList('ligament',[...kneeLigaments.map(b=>['knee:'+b.side+':'+b.id,sideName(b.side)+' · '+b.name]),...v6Bands.map(b=>['shoulder:'+b.k+':'+b.name,(b.k===0?'Левая':'Правая')+' · '+bandNames[b.name]])]);
+buildStructureList('ligament',[...ligamentGroups.flatMap(([key,title,g])=>[...g.bands,...(g.rings||[])].map(b=>[ligamentKey(key,b),title+' · '+(b.side==='left'?'Левая сторона':b.side==='right'?'Правая сторона':b.side==='midline'?'Средняя линия':'Позвоночник')+' · '+b.name+' ['+b.id+']'])),...v6Bands.map(b=>['shoulder:'+b.k+':'+b.name,(b.k===0?'Левая':'Правая')+' · '+bandNames[b.name]])]);
 buildStructureList('organ',[['left','Левое глазное яблоко'],['right','Правое глазное яблоко']]);
 buildStructureList('nerve',[['left','Левый зрительный нерв'],['right','Правый зрительный нерв']]);
 document.getElementById('filterReset').onclick=()=>{for(const kind of Object.keys(structureSelections))setStructureSelection(kind,[],false);};
