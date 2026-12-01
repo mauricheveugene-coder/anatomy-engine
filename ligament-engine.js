@@ -156,7 +156,36 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  // Select only a correction that preserves baseline topology quality.
  // Evaluate the same interior samples used by the collision audit first.
- function chooseSafeCorrection(original,local,routed,push,s,segments,sides){
+ // Short axial bands require coherent displacements rather than independent ring steps.
+ // Smooth the solved translations, preserving cross-section dimensions and fixed caps.
+ function smoothShortRoute(original,local,chord,passes){
+  const N=original.length-1,cap=Math.min(6,chord*.35),edge=[0,0,0];
+  let offsets=original.map((r,i)=>i===0||i===N?edge:sub(local[i][0].slice(0,3),r[0].slice(0,3)));
+  for(let pass=0;pass<passes;pass++){
+   offsets=offsets.map((o,i)=>{
+    if(i===0||i===N)return edge;
+    let v=add(mul(o,.5),mul(add(offsets[i-1],offsets[i+1]),.25));
+    const limit=cap*Math.min(1,i/2,(N-i)/2),d=length(v);
+    if(d>limit)v=mul(v,limit/d);
+    return v;
+   });
+  }
+  // Limit abrupt differences in longitudinal offset; endpoints stay pinned.
+  const step=Math.max(.02,chord/N*.75);
+  for(let pass=0;pass<2;pass++){
+   for(const direction of [1,-1])for(let n=1;n<N;n++){
+    const i=direction===1?n:N-n,neighbor=offsets[i-direction],d=sub(offsets[i],neighbor),m=length(d);
+    if(m>step)offsets[i]=add(neighbor,mul(d,step/m));
+   }
+  }
+  const rings=original.map((r,i)=>r.map(p=>[...add(p.slice(0,3),offsets[i]),...p.slice(3)]));
+  for(let i=1;i<N;i++)for(let j=0;j<rings[i].length;j++){
+   const m=rings[i].length,p=rings[i][j],a=sub(rings[i+1][j].slice(0,3),rings[i-1][j].slice(0,3)),b=sub(rings[i][(j+1)%m].slice(0,3),rings[i][(j+m-1)%m].slice(0,3)),c=cross(a,b);
+   if(length(c)>1e-8){const normal=unit(c);p.splice(3,3,...(dot(normal,p.slice(3))<0?mul(normal,-1):normal));}
+  }
+  return rings;
+ }
+ function chooseSafeCorrection(original,local,routed,push,s,segments,sides,shortAxial=false){
   const pack=r=>packBandRings(r,s,segments,sides);
   const base=pack(original),baseAudit=auditTopology(base);
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
@@ -181,6 +210,9 @@ const AnatomyLigaments=Object.freeze((()=>{
    return [...pos,...n];
   }));
   consider(local);
+  if(shortAxial&&bestScore[0]>1e-8){
+   for(const passes of [2,5])consider(smoothShortRoute(original,local,s.L,passes));
+  }
   if(routed)consider(routed.rings);
   if(bestScore[0]>1e-8)for(const t of [.75,.5,.25]){consider(blend(local,t));if(routed)consider(blend(routed.rings,t));}
   return best;
@@ -194,7 +226,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
   const routed=audited&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
-  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides);
+  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25));
   return packBandRings(rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
