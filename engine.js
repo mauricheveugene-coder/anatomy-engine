@@ -162,7 +162,7 @@ function ligamentOwnerDistance(field,p){
  return Number.isFinite(d)?d:null;
 }
 function ligamentPushFor(b,individual=false){
- const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL'].includes(b.id)?14:8);
+ const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL','PCL-AL','PCL-PM'].includes(b.id)?14:8);
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
  const push=p=>{
   let best=null,mag=0;
@@ -330,13 +330,23 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
 // Bone-attached axis markers follow the existing pose (including parent transforms).
 const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p)}));
 // Independent diagnostic preview; candidate bundles do not enter the render list.
-window.anatomyPclBundlePreview=({side=null}={})=>{
+window.anatomyPclBundlePreview=({side=null,collision=false}={})=>{
  if(side!==null&&!['left','right'].includes(side))throw Error('Unknown knee side');
  const bands=pclCandidates.bands.filter(b=>side===null||b.side===side);
+ if(collision)prepareSdfContact();
+ const fields=collision?shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length):[];
+ const fieldIds=new Set(fields.map(f=>f.id)),complete=collision&&fieldIds.size===bones.length;
+ const sample=p=>{
+  let best=Infinity,boneId=null;
+  for(const f of fields){const d=ligamentOwnerDistance(f,p);if(d!==null&&d<best){best=d;boneId=f.id;}}
+  return Number.isFinite(best)?{distanceMm:best,boneId}:complete?100:null;
+ };
  return {models:bands.length,errors:pclCandidates.errors.filter(e=>side===null||e.side===side),reports:bands.map(b=>{
-  const data=AnatomyLigaments.mesh(b);
-  return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data)};
- }),previewOnly:true,collisionChecked:false,clinicalValidated:false};
+  const data=AnatomyLigaments.mesh(b),push=complete?ligamentPushFor(b,true):null;
+  const routed=push?AnatomyLigaments.mesh(b,12,10,push):data;
+  const contacts=collision?{before:AnatomyLigaments.auditBand(b,sample),after:complete?AnatomyLigaments.auditBand(b,sample,false,.5,push):null,attachment:AnatomyLigaments.auditAttachment(b,(id,p)=>ligamentOwnerDistance(fields.find(f=>f.id===id),p),push),correctedTopology:AnatomyLigaments.auditTopology(routed),correctedPathMm:AnatomyLigaments.meshPath(b,routed).pathLengthMm,anchorsFixed:data.slice(-360).every((x,i)=>x===routed[routed.length-360+i])}:null;
+  return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data),contacts};
+ }),previewOnly:true,collisionChecked:collision,completeFieldCoverage:complete,clinicalValidated:false};
 };
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
  const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
