@@ -1,0 +1,308 @@
+{
+  "version": "2.3.73",
+  "organVersion": "V142",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "bones": 206,
+  "boneVertices": 155223,
+  "boneTriangles": 312029,
+  "method": "triangle SAT/BVH against actual neutral skeleton; AABB broad phase; sampled respiratory parameter, no dynamic pose/containment validation",
+  "results": [
+    {
+      "id": "right-kidney",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 7,
+      "soft": [],
+      "extent": [
+        51.8,
+        38.5,
+        106
+      ]
+    },
+    {
+      "id": "left-kidney",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 9,
+      "soft": [],
+      "extent": [
+        51.8,
+        38.5,
+        106
+      ]
+    },
+    {
+      "id": "right-adrenal",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 6,
+      "soft": [],
+      "extent": [
+        31.2,
+        20,
+        30
+      ]
+    },
+    {
+      "id": "left-adrenal",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 7,
+      "soft": [],
+      "extent": [
+        31.2,
+        20,
+        30
+      ]
+    },
+    {
+      "id": "liver",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 27,
+      "soft": [],
+      "extent": [
+        199,
+        149.5,
+        171
+      ]
+    },
+    {
+      "id": "stomach",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 17,
+      "soft": [],
+      "extent": [
+        143.9,
+        114.7,
+        125.8
+      ]
+    },
+    {
+      "id": "spleen",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 6,
+      "soft": [],
+      "extent": [
+        60.7,
+        42.7,
+        110
+      ]
+    },
+    {
+      "id": "pancreas",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 0,
+      "soft": [],
+      "extent": [
+        148,
+        35,
+        36
+      ]
+    },
+    {
+      "id": "bladder",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 4,
+      "soft": [],
+      "extent": [
+        64.6,
+        63,
+        51.6
+      ]
+    },
+    {
+      "id": "right-lung",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 20,
+      "soft": [],
+      "volumeML": 602.972946755749
+    },
+    {
+      "id": "right-lung",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 20,
+      "soft": [],
+      "volumeML": 616.7919455852973
+    },
+    {
+      "id": "right-lung",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 20,
+      "soft": [],
+      "volumeML": 630.8113648420504
+    },
+    {
+      "id": "left-lung",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 24,
+      "soft": [],
+      "volumeML": 601.8322800036921
+    },
+    {
+      "id": "left-lung",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 24,
+      "soft": [],
+      "volumeML": 614.4187046707794
+    },
+    {
+      "id": "left-lung",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 24,
+      "soft": [],
+      "volumeML": 627.1763031084544
+    },
+    {
+      "id": "heart",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 15,
+      "soft": [],
+      "volumeML": 199.79318804870408
+    },
+    {
+      "id": "heart",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 15,
+      "soft": [],
+      "volumeML": 199.79318804870408
+    },
+    {
+      "id": "heart",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 15,
+      "soft": [],
+      "volumeML": 199.79318804870408
+    },
+    {
+      "id": "diaphragm",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 19,
+      "soft": [],
+      "volumeML": 55.31729485293908
+    },
+    {
+      "id": "diaphragm",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 19,
+      "soft": [],
+      "volumeML": 55.317294852939156
+    },
+    {
+      "id": "diaphragm",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 17,
+      "soft": [],
+      "volumeML": 55.31729485293924
+    },
+    {
+      "id": "esophagus",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 21,
+      "soft": []
+    },
+    {
+      "id": "esophagus",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 21,
+      "soft": []
+    },
+    {
+      "id": "esophagus",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 21,
+      "soft": []
+    },
+    {
+      "id": "duodenum",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 2,
+      "soft": []
+    },
+    {
+      "id": "duodenum",
+      "b": 0.5,
+      "hit": [],
+      "un": [],
+      "candidates": 2,
+      "soft": []
+    },
+    {
+      "id": "duodenum",
+      "b": 1,
+      "hit": [],
+      "un": [],
+      "candidates": 2,
+      "soft": []
+    },
+    {
+      "id": "small-intestine",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 2,
+      "soft": []
+    },
+    {
+      "id": "colon",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 14,
+      "soft": []
+    },
+    {
+      "id": "rectum",
+      "b": 0,
+      "hit": [],
+      "un": [],
+      "candidates": 3,
+      "soft": []
+    }
+  ]
+}

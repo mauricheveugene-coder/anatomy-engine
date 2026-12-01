@@ -174,7 +174,7 @@ function stomachS2(mesh){return stomachDecode(mesh,["reMr+N3x6+Pt91PxAOS698HxMOS
 function stomachDecode(mesh,data){const bytes=s=>typeof Buffer!=="undefined"?Uint8Array.from(Buffer.from(s,"base64")):Uint8Array.from(atob(s),c=>c.charCodeAt(0)),a=bytes(data[0]),b=bytes(data[1]),d=new DataView(a.buffer,a.byteOffset,a.byteLength),e=new DataView(b.buffer,b.byteOffset,b.byteLength),v=[],f=[];for(let i=0;i<a.length;i+=6)v.push([d.getInt16(i,true)/100,d.getInt16(i+2,true)/100,d.getInt16(i+4,true)/100]);for(let i=0;i<b.length;i+=2)f.push(e.getUint16(i,true));return mesh(v,f);}
 const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-37],"cardiaRadius":7,"pylorusRadius":7});
 
- function solid(kind,side=1){if(kind==='stomach')return stomachS2(mesh);if(kind==='liver')return liverV58(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const N=32,M=24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,30,36]}[kind];
+ function solid(kind,side=1){if(kind==='stomach')return stomachS2(mesh);if(kind==='liver')return liverV58(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const N=32,M=24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
  function point(t,p){const s=Math.sin(t),x=s*Math.cos(p),y=s*Math.sin(p),z=Math.cos(t);if(kind==='liver'){const taper=1-.30*Math.max(0,x)-.22*Math.max(0,-z);return [dims[0]*x,dims[1]*y*taper,dims[2]*z*taper-13*x];}if(kind==='stomach')return [dims[0]*x+18*z,dims[1]*y*(.95+.13*z),dims[2]*z-12*x];if(kind==='spleen')return [dims[0]*x+9*z,dims[1]*y*(.84+.16*x),dims[2]*z];if(kind==='pancreas')return [dims[0]*x,dims[1]*y*(1-.25*x),dims[2]*z*(1-.25*x)+9*x+2*Math.cos(x*7)];return [dims[0]*x*(.92+.08*z),dims[1]*y,dims[2]*z];}
  v.push(point(0,0));for(let j=1;j<M;j++)for(let i=0;i<N;i++)v.push(point(Math.PI*j/M,2*Math.PI*i/N));v.push(point(Math.PI,0));for(let i=0;i<N;i++){const k=(i+1)%N;f.push(0,1+i,1+k);for(let j=0;j<M-2;j++){const a=1+j*N+i,b=1+j*N+k,c=a+N,d=b+N;f.push(a,c,b,b,c,d);}f.push(v.length-1,1+(M-2)*N+k,1+(M-2)*N+i);}return mesh(v,f);}
  function curve(points,t){const n=points.length-1,u=Math.min(n-1e-10,Math.max(0,t*n)),i=Math.floor(u),s=u-i,a=points[Math.max(0,i-1)],b=points[i],c=points[i+1],d=points[Math.min(n,i+2)];if(t===0)return points[0].slice();if(t===1)return points[n].slice();return b.map((x,k)=>.5*((2*x)+(-a[k]+c[k])*s+(2*a[k]-5*x+4*c[k]-d[k])*s*s+(-a[k]+3*x-3*c[k]+d[k])*s*s*s));}
@@ -185,7 +185,7 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  const refT12=[-.6249,-62.31215,1089.71503];
  const register=(atlas,local=[0,0,0])=>tc.map((q,i)=>q+atlas[i]-refT12[i]-local[i]);
  const kidney=side=>side<0?register([-65.46865,-71.34405,1050.70798],[-1.50163,0,0]):register([54.86180,-74.49730,1066.10999],[1.50163,0,0]);
- const b=register([-.66465,-97.30335,815.30048]);return [
+ const b=add(register([-.66465,-97.30335,815.30048]),[0,12,10]);return [
  ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-kidney',kind:'kidney',side,bone:L,origin:kidney(side),color:[.69,.25,.24]})),
  ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-adrenal',kind:'adrenal',side,bone:L,origin:add(kidney(side),[-side*7,-3,61]),color:[.83,.66,.28]})),
  {id:'liver',kind:'liver',bone:T,origin:register([-18.46585,-117.42425,1117.33502],[0,4.81470,5.31030]),color:[.49,.22,.16]},
