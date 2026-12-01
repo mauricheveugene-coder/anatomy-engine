@@ -591,3 +591,26 @@ if(pclLeft.length===2){
  assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands.filter(b=>b.side==='right'))),unchanged);
 }
 console.log('PCL_CANDIDATE_REGISTRATION '+JSON.stringify({models:pclCandidate.bands.length,errors:pclCandidate.errors,diagnostics:A.diagnostics(pclCandidate.bands)}));
+
+// Stage 37: derive the same area-weighted femoral vertex normals as the renderer.
+const pclIndices=new Uint16Array(Uint8Array.from(Buffer.from(vm.runInNewContext(s+'\n;ix'),'base64')).buffer);
+const pclSurfaceVertices=v.slice();
+for(const id of [74,169]){
+ const bone=bones[id],end=(bones[id+1]?.[6]??v.length/6)*6;
+ for(let i=bone[4];i<bone[4]+bone[5];i+=3){
+  const [a,b,c]=[0,1,2].map(k=>(pclIndices[i+k]+bone[6])*6);
+  const x=[0,1,2].map(k=>v[b+k]-v[a+k]),y=[0,1,2].map(k=>v[c+k]-v[a+k]);
+  const n=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  for(const j of [a,b,c])for(let k=0;k<3;k++)pclSurfaceVertices[j+3+k]+=n[k];
+ }
+ for(let i=bone[6]*6;i<end;i+=6){const n=Math.hypot(...pclSurfaceVertices.slice(i+3,i+6))||1;for(let k=3;k<6;k++)pclSurfaceVertices[i+k]/=n;}
+}
+const pclReviewBefore=JSON.stringify(A.diagnostics(pclCandidate.bands));
+const pclReview=A.pclFemoralSurfaceReview(bones,pclSurfaceVertices,pclCandidate.bands,{left:[82,-82,373],right:[-82,-82,373]});
+assert.equal(pclReview.reports.length,pclCandidate.bands.length);
+for(const r of pclReview.reports){
+ assert.equal(r.landmarksIdentified,false);
+ if(r.candidate){assert(r.candidate.seedDistanceMm<=25);assert(r.screenedVertices>0);assert((r.side==='left'?1:-1)*r.candidate.pointMm[0]<=82);}
+}
+assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
+console.log('PCL_FEMORAL_SURFACE_REVIEW '+JSON.stringify(pclReview));
