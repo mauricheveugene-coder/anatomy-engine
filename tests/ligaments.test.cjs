@@ -132,3 +132,19 @@ for(const i of [1,5,10,17,22]){
  for(const a of byBone.get(id)||[])a.now=a.rest.slice();
 }
 console.log('PASS 164 spinal bands, separate vertebral anchors and three-axis geometry sweep');
+
+const axial=A.createAxialEnds(bones,v,anchor);assert.deepEqual(axial.errors,[]);
+const axd=A.diagnostics(axial.bands);assert.equal(axd.length,30);assert.equal(new Set(axd.map(x=>x.side+x.id)).size,30);
+assert(axd.every(x=>x.restLengthMm>.5&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(axial.bands).length,30*260*18);
+for(const id of [23,24,195,199,101,0]){
+ const pivot=handCenter(id);
+ for(const angle of [-5,0,5]){
+  const q={axis:[1,0,0],pivot,angle,shift:[0,0,0]};
+  for(const a of byBone.get(id)||[])a.now=rot(a.rest,q);
+  for(const x of A.diagnostics(axial.bands)){const b=axd.find(y=>y.side===x.side&&y.id===x.id);assert(close(x.from,x.bones[0]===id?rot(b.from,q):b.from));assert(close(x.to,x.bones[1]===id?rot(b.to,q):b.to));assert(Number.isFinite(x.strain));}
+  assert(A.vertices(axial.bands).every(Number.isFinite));
+ }
+ for(const a of byBone.get(id)||[])a.now=a.rest.slice();
+}
+console.log('PASS 30 axial-end bands, independent anchors and finite geometry');
