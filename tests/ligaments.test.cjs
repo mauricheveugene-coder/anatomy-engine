@@ -296,3 +296,18 @@ assert(A.auditTopology(broken).boundaryEdges>0);
 const topologyReports=[...mechanicalBands.map(b=>({id:b.id,side:b.side,...A.auditTopology(A.mesh(b))})),...elbows.rings.map(b=>({id:b.id,side:b.side,...A.auditTopology(A.ringMesh(b))}))];
 assert.equal(topologyReports.length,483);assert(topologyReports.every(x=>x.invalid===0));
 console.log('LIGAMENT_TOPOLOGY '+JSON.stringify({models:topologyReports.length,closed:topologyReports.filter(x=>x.closed).length,flagged:topologyReports.filter(x=>!x.closed||x.reversedNormals||x.nonUnitNormals)}));
+
+// Stage 18: targeted MCL residual search can recover when a local push stalls.
+const medialProbe={...probe,id:'MCL'};
+const stalled=p=>null;
+stalled.penetration=p=>Math.max(0,1-p[0]-.5);
+const medialPlane=p=>p[0]-1;
+const medialBefore=A.auditBand(medialProbe,medialPlane);
+const medialAfter=A.auditBand(medialProbe,medialPlane,false,.5,stalled);
+assert(medialBefore.penetrating>0);assert.equal(medialAfter.penetrating,0);
+const medialMesh=A.mesh(medialProbe,12,10,stalled);
+assert.deepEqual(medialMesh.slice(-360),A.mesh(medialProbe).slice(-360));
+assert(A.auditTopology(medialMesh).closed);
+const baseMesh=A.mesh(medialProbe);
+for(let i=0;i<medialMesh.length;i+=6)assert(Math.hypot(...medialMesh.slice(i,i+3).map((v,k)=>v-baseMesh[i+k]))<=6+1e-8);
+console.log('PASS bounded medial collateral refinement with fixed attachments and stalled local push');
