@@ -48,6 +48,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    for(const key of ['before','after']){const p=pivot.worst[key];fs.writeFileSync('c20-report/shoulder-pivot-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
    fs.writeFileSync('c20-report/shoulder-pivot-'+name+'.json',JSON.stringify(pivot,null,2));
    console.log('C20_SHOULDER_PIVOT '+JSON.stringify({name,fits:pivot.fits,worst:pivot.worst,rows:pivot.rows.map(q=>({name:q.name,pairs:q.pairs.map(p=>({side:p.side,before:p.before.outerMaxMm,after:p.after.outerMaxMm,worsened:p.worsened}))}))}));
+   const tracked=await page.evaluate(()=>window.anatomyC20ShoulderPivotAudit(true));
+   assert(tracked.followSocket);assert.equal(tracked.rows.length,pivot.rows.length);assert(tracked.worst);
+   for(let i=0;i<tracked.rows.length;i++){const a=pivot.rows[i],b=tracked.rows[i];assert.equal(a.name,b.name);for(let j=0;j<a.pairs.length;j++){const x=a.pairs[j],y=b.pairs[j];assert.equal(x.side,y.side);assert.deepEqual(x.before,y.before);assert(Number.isFinite(y.after.loss));}}
+   assert.deepEqual(tracked.worst.before.target,tracked.worst.after.target);
+   for(const key of ['before','after']){const p=tracked.worst[key];fs.writeFileSync('c20-report/shoulder-tracked-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
+   fs.writeFileSync('c20-report/shoulder-tracked-'+name+'.json',JSON.stringify(tracked,null,2));
+   console.log('C20_TRACKED_PIVOT '+JSON.stringify({name,worst:tracked.worst,rows:tracked.rows.map((q,i)=>({name:q.name,pairs:q.pairs.map((p,j)=>({side:p.side,original:p.before.outerMaxMm,staticPivot:pivot.rows[i].pairs[j].after.outerMaxMm,trackedPivot:p.after.outerMaxMm,base:p.after.baseMaxMm,worsened:p.worsened}))}))}));
    console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
    await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});
