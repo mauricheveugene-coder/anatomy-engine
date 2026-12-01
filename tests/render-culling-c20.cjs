@@ -19,11 +19,19 @@ console.log('C20_CULLING_MATH '+JSON.stringify({cases:2000,points:40000,passed:t
 const packed=new Float32Array(2*3*6);for(let i=0;i<6;i++){packed[i*6]=i<3?0:10000;packed[i*6+2]=782.895;}
 const clusters=R.triangleClusters(packed,1),ranges=R.visibleTriangleRanges(clusters,{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:2,panX:0,panY:0});
 assert.equal(ranges.submitted,3);assert.equal(ranges.hidden,3);assert.equal(ranges.ranges.length,1);assert.equal(ranges.ranges[0].first,0);
+// Deterministic active frame timing tests, separate from CI browser performance.
+const adaptive=R.adaptiveState();let tm=1000;
+for(let i=0;i<20;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
+for(let i=0;i<200;i++){tm+=35;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,.70);
+tm+=5000;R.updateAdaptive(adaptive,tm);assert.equal(adaptive.factor,.70);assert.equal(adaptive.samples,0);
+for(let i=0;i<8;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,.70);
+for(let i=0;i<700;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
+console.log('C20_ADAPTIVE_MATH '+JSON.stringify({normal:1,slow:.70,idleIgnored:true,recovered:adaptive.factor}));
 const {chromium,webkit}=require('playwright');
 (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:8000/index.html');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
+ await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
  await page.waitForFunction(()=>window.anatomyC20Render().lodReady||window.anatomyC20Render().lodError);const far=await page.evaluate(()=>window.anatomyC20Render());assert(far.lodReady,JSON.stringify(far));assert(far.lodCounts.slice(1).some(Boolean));assert(far.submittedBoneTriangles<far.visibleFullTriangles);assert.equal(far.renderScale,.75);assert(far.renderPixels/far.fullPixels<.58);assert(far.visibleBones>0);
  await page.locator('#zoom').click();
  await page.evaluate(()=>{const c=document.querySelector('#c'),r=c.getBoundingClientRect();const capture=c.setPointerCapture;c.setPointerCapture=()=>{};function ev(t,id,x,y){c.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:r.left+x,clientY:r.top+y,bubbles:true,pointerType:'touch',buttons:1}));}const x=r.width/2-45,y=r.height*.38;ev('pointerdown',1,x,y);ev('pointerdown',2,x+50,y);ev('pointermove',2,x+200,y);ev('pointerup',1,x,y);ev('pointerup',2,x+200,y);c.setPointerCapture=capture;});
