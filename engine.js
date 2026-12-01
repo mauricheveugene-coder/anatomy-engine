@@ -192,13 +192,22 @@ function c21MotionRefresh(){
   const A=c21MotionWorld(a,s.localA[0]),B=c21MotionWorld(z,s.localB.at(-1)),base=v6BandCurve(A,B,s.slack),r=1.6*Math.sqrt(s.slack/Math.max(base.L/1000,s.slack));
   const transported=s.localA.map((p,i)=>{const u=i/(s.localA.length-1),w=u*u*(3-2*u),x=c21MotionWorld(a,p),y=c21MotionWorld(z,s.localB[i]);return x.map((v,k)=>v*(1-w)+y[k]*w);});
   const all=[...original.points,...base.points,...transported],lo=[0,1,2].map(k=>Math.min(...all.map(p=>p[k]))-15),hi=[0,1,2].map(k=>Math.max(...all.map(p=>p[k]))+15),near=bounds.map((q,id)=>({q,id})).filter(({q})=>q.lo.every((x,k)=>x<=hi[k]&&q.hi[k]>=lo[k]));
-  const score=(points,r)=>{let maxMm=0,loss=0,unknown=0;for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);for(const {q:box,id} of near){if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}const q=c21MotionLocal(f,p),step=f.step||2;const bone=bones[id];if(Math.hypot(...q.map((x,k)=>Math.max(bone[2][k]-x,x-bone[3][k],0)))>r+.02)continue;if(!q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);maxMm=Math.max(maxMm,depth);loss+=depth*depth;}}return {maxMm,loss,unknown};};
+  const score=(points,r,grad=false)=>{
+   let maxMm=0,loss=0,unknown=0,peak=null;const force=grad?points.map(()=>[0,0,0]):null,peakForce=grad?points.map(()=>[0,0,0]):null;
+   const valid=(f,q)=>{const step=f.step||2;return q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));};
+   for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);
+    for(const {q:box,id} of near){if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}const q=c21MotionLocal(f,p),bone=bones[id];if(Math.hypot(...q.map((x,k)=>Math.max(bone[2][k]-x,x-bone[3][k],0)))>r+.02)continue;if(!valid(f,q)){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}
+     const depth=Math.max(0,r-d);if(depth>maxMm){maxMm=depth;peak={bone:id,name:bone[0],segment:i,fraction:w};if(grad)for(const v of peakForce)v.fill(0);}loss+=depth*depth;
+     if(grad&&depth>0){const g=q.map((_,k)=>{const a=q.slice(),b=q.slice();a[k]+=.5;b[k]-=.5;if(!valid(f,a)||!valid(f,b))return 0;const x=sdfSample(f,...a),y=sdfSample(f,...b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:0;});const n=Math.hypot(...g);if(n>1e-8){const v=f.contactOrigin.map((_,k)=>(f.contactAxes[0][k]*g[0]+f.contactAxes[1][k]*g[1]+f.contactAxes[2][k]*g[2])/n);for(const [idx,weight] of [[i,1-w],[i+1,w]])for(let k=0;k<3;k++){force[idx][k]+=v[k]*depth*weight;if(peak&&peak.bone===id&&peak.segment===i&&peak.fraction===w)peakForce[idx][k]=v[k]*depth*weight;}}}
+    }
+   }return {maxMm,loss,unknown,peak,...(grad?{force,peakForce}:{})};
+  };
   const initial=score(original.points,or),maxLength=c21MotionLength(base.points)*1.15+1e-6;
   let best=null;
   // Compare transported correction and blends back toward the new posed base.
   // Never reuse stale world-space geometry or apply unmeasured geometry.
   for(const w of [1,.75,.5,.25,0]){const p=base.points.map((q,i)=>q.map((x,k)=>x*(1-w)+transported[i][k]*w));p[0]=A.slice();p[p.length-1]=B.slice();const len=c21MotionLength(p);if(!p.flat().every(Number.isFinite)||len>maxLength||p.some((q,i)=>Math.hypot(...c21Sub(q,base.points[i]))>12+1e-6))continue;const final=score(p,r);if(final.unknown||final.maxMm>initial.maxMm+1e-6||final.loss>initial.loss+1e-6)continue;if(!best||final.maxMm<best.final.maxMm-1e-6||(final.maxMm<=best.final.maxMm+1e-6&&final.loss<best.final.loss-1e-6))best={points:p,radiusMm:r,initial,final,blend:w,lengthMm:len};}
-  if(best){paths.set(id,best);reports.push({id,accepted:true,initial,final:best.final,blend:best.blend,anchorErrorMm:Math.max(Math.hypot(...c21Sub(best.points[0],A)),Math.hypot(...c21Sub(best.points.at(-1),B)))});}
+  if(best){const beforeOptimization={...best.final};const highAngle=Math.abs(joints[b.k].m[1].value)>=90;const attempt=highAngle&&best.final.maxMm>.15&&best.final.unknown===0;if(attempt){best=refineBandRoute(base.points,r,best,score,2);}paths.set(id,best);reports.push({id,accepted:true,initial,final:best.final,blend:best.blend,beforeOptimization,optimized:!!best.refinementAccepted,optimizationSteps:best.refinementSteps||0,anchorErrorMm:Math.max(Math.hypot(...c21Sub(best.points[0],A)),Math.hypot(...c21Sub(best.points.at(-1),B)))});}
   else reports.push({id,accepted:false,reason:'geometric gate',initial});
  }
  c21MotionCache={pose:c20PoseRevision,fields:c20FieldRevision,paths,reports,ms:performance.now()-start};
@@ -253,12 +262,12 @@ function selectBandRoute(points, radius, score){
  }
  return {...best,initial};
 }
-function refineBandRoute(base, radius, seed, score) {
+function refineBandRoute(base, radius, seed, score, passes=12) {
  const length=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
  const maxLength=length(base)*1.15+1e-6, baseline=seed.final;
  let best={...seed,points:seed.points.map(p=>p.slice()),refinementAccepted:false,refinementSteps:0,preRefinement:{...baseline}};
  const improve=(a,b)=>a.unknown<=b.unknown&&a.maxMm<=b.maxMm+1e-6&&a.loss<=b.loss+1e-6&&(a.maxMm<b.maxMm-1e-6||a.loss<b.loss-1e-6);
- for(let pass=0;pass<12&&best.final.maxMm>.15;pass++){
+ for(let pass=0;pass<passes&&best.final.maxMm>.15;pass++){
   const g=score(best.points,radius,true);
   if(!Array.isArray(g.force)||g.force.length!==base.length)break;
   let next=null;

@@ -74,8 +74,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
       await page.waitForFunction(()=>!window.anatomyUpdateBusy());
       const m=await page.evaluate(()=>window.anatomyC21MotionStatus());
       assert(m.active&&m.reports.length===10&&m.count+m.fallback===10&&Number.isFinite(m.ms));
-      for(const r of m.reports.filter(x=>x.accepted)){assert(r.anchorErrorMm<.001&&r.final.unknown===0&&r.final.maxMm<=r.initial.maxMm+1e-6&&r.final.loss<=r.initial.loss+1e-6);}
-      samples.push({angle,...m});console.log('C21_MOTION '+JSON.stringify({name,angle,count:m.count,fallback:m.fallback,ms:m.ms}));
+      for(const r of m.reports.filter(x=>x.accepted)){assert(r.anchorErrorMm<.001&&r.final.unknown===0&&r.final.maxMm<=r.initial.maxMm+1e-6&&r.final.loss<=r.initial.loss+1e-6);assert(r.beforeOptimization&&r.final.maxMm<=r.beforeOptimization.maxMm+1e-6&&r.final.loss<=r.beforeOptimization.loss+1e-6&&r.optimizationSteps<=2);}
+      samples.push({angle,...m});console.log('C21_MOTION '+JSON.stringify({name,angle,count:m.count,fallback:m.fallback,ms:m.ms,optimized:m.reports.filter(r=>r.optimized).length,maxBefore:Math.max(...m.reports.map(r=>r.initial?.maxMm||0)),maxAfter:Math.max(...m.reports.map(r=>(r.final||r.initial)?.maxMm||0)),lossBefore:m.reports.reduce((s,r)=>s+(r.initial?.loss||0),0),lossAfter:m.reports.reduce((s,r)=>s+((r.final||r.initial)?.loss||0),0)}));
      }
      fs.writeFileSync('c21-contact-report/'+name+'-motion.json',JSON.stringify(samples,null,2));
      await page.evaluate(()=>window.anatomyC21LigamentPreview(false));

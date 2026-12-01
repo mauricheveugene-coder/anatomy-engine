@@ -1,0 +1,21 @@
+name: C21 test build archive
+on:
+  push:
+    branches: ['c21-final-preview']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine.js
+          node --check tests/shoulder-contact-c21.cjs
+          git archive --format=zip --prefix=Anatomy-Engine-C21-preview/ -o Anatomy-Engine-C21-preview.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anatomy-Engine-C21-preview
+          path: Anatomy-Engine-C21-preview.zip
