@@ -1,0 +1,45 @@
+name: C19 original thyroid verification
+on:
+  pull_request:
+    paths: ['tools/build-original-thyroid-c19.py','.github/workflows/original-thyroid-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-cricoid-registered
+          run-id: 46551597001
+          github-token: ${{ github.token }}
+          path: cricoid
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx manifold3d
+          python3 tools/build-original-thyroid-c19.py C19_thyroid
+          python3 - <<'PY'
+          import trimesh,manifold3d as md,numpy as np,json,pathlib
+          p=pathlib.Path('C19_thyroid')
+          a=trimesh.load(p/'sdf-input/thyroid-original.obj',force='mesh')
+          b=trimesh.load('cricoid/sdf-input/cricoid-original.obj',force='mesh')
+          def solid(m):
+              s=md.Manifold(md.Mesh(vert_properties=np.asarray(m.vertices-[0,-102,1387.2],dtype=np.float32),tri_verts=np.asarray(m.faces,dtype=np.uint32)))
+              assert s.status()==md.Error.NoError,str(s.status())
+              return s
+          q=solid(a)^solid(b)
+          assert q.status()==md.Error.NoError
+          r={'cricoidOverlapMm3':0. if q.is_empty() else float(q.volume()),'provisionalGateMm3':.01,'status':'static collision test, joint facets not established'}
+          (p/'cricoid-contact.json').write_text(json.dumps(r,indent=2))
+          print('C19_THYROID_CONTACT '+json.dumps(r))
+          assert r['cricoidOverlapMm3']<=.01,'thyroid/cricoid collision'
+          PY
+      - if: always()
+        run: node tools/audit-tracheal-sdf-c19.cjs C19_thyroid/sdf-input
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-original-thyroid
+          path: C19_thyroid/

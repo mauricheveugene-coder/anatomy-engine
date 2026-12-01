@@ -1,0 +1,32 @@
+name: C19 airway cartilage source inventory
+on:
+  pull_request:
+    paths: ['tools/extract-airways-c19.py','tools/audit-airways-c19.py','tools/audit-airway-sdf-c19.cjs','tools/audit-airway-pairs-c19.py','tools/diagnose-airway-contact-c19.py','tools/stage-larynx-c19.py','.github/workflows/airway-c19.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl --fail --location --retry 2 --max-time 120 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_element_parts.txt' -o isa_element_parts.txt
+          curl --fail --location --retry 2 --max-time 600 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip' -o bodyparts.zip
+          python3 tools/extract-airways-c19.py
+          python3 tools/audit-airways-c19.py
+          node --check tools/audit-airway-sdf-c19.cjs
+          node tools/audit-airway-sdf-c19.cjs
+          python3 -m pip install numpy trimesh manifold3d networkx
+          python3 tools/audit-airway-pairs-c19.py
+          python3 tools/diagnose-airway-contact-c19.py
+          python3 tools/stage-larynx-c19.py
+          node tools/audit-airway-sdf-c19.cjs airway-c19-staged
+          python3 tools/audit-airway-pairs-c19.py airway-c19-staged
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-airway-source
+          path: |
+            airway-source/
+            airway-c19-staged/

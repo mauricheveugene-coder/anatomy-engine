@@ -1,0 +1,101 @@
+name: Anatomy Sculpt isolated preview
+on:
+  pull_request:
+    paths: ['sculpt.html','index.html','.github/workflows/sculpt-preview.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-airway
+          run-id: 46550744577
+          github-token: ${{ github.token }}
+          path: /tmp/airway
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-cricoid-registered
+          run-id: 46551597001
+          github-token: ${{ github.token }}
+          path: /tmp/cricoid
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-thyroid
+          run-id: 46552234659
+          github-token: ${{ github.token }}
+          path: /tmp/thyroid
+      - run: |
+          python3 - <<'PY'
+          import json,pathlib
+          models=[]
+          for folder,file in [('thyroid','thyroid-original.json'),('cricoid','cricoid-original.json'),('airway','airway-original.json')]:
+              d=json.loads(pathlib.Path('/tmp',folder,file).read_text())
+              for m in d['meshes']:
+                  m['anchor']=d['engineAnchorMm'];m['source']=d['source']
+                  m['label']={'thyroid-original':'Щитовидный хрящ · C19 (черновик)','cricoid-original':'Перстневидный хрящ · C19'}.get(m['id'],m['id'])
+                  models.append(m)
+          assert len(models)==56
+          p=pathlib.Path('sculpt-data.json')
+          p.write_text(json.dumps({'meshes':models},ensure_ascii=False,separators=(',',':')))
+          html=pathlib.Path('sculpt.html').read_text()
+          assert html.count('__SCULPT_DATA__')==1
+          pathlib.Path('/tmp/Anatomy-Sculpt-0.2.html').write_text(html.replace('__SCULPT_DATA__',p.read_text()))
+          PY
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/sculpt-http.log 2>&1 &
+          node - <<'JS'
+          const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
+            const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
+            const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,acceptDownloads:true});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:8000/sculpt.html');
+            await page.waitForFunction(()=>window.sculptDiagnostics?.().vertices>0);
+            assert.equal(await page.locator('#model option').count(),56);
+            await page.locator('[data-mode=grab]').click();const b=await page.locator('#view').boundingBox();
+            const x=b.x+b.width/2,y=b.y+b.height*.57;
+            await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+22,y+7,{steps:6});await page.mouse.up();
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            await page.locator('#undo').click();assert.equal(await page.evaluate(()=>sculptDiagnostics().changed),false);
+            await page.locator('#redo').click();assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            await page.locator('#model').selectOption('1');assert.equal(await page.evaluate(()=>sculptDiagnostics().changed),false);
+            await page.locator('#model').selectOption('0');assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            assert(await page.evaluate(()=>sculptDiagnostics().finite));assert.deepEqual(errors,[]);
+            await page.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})});
+            const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);
+            const path=await download.path();const fs=require('node:fs');const data=JSON.parse(fs.readFileSync(path,'utf8'));
+            assert.equal(data.format,'anatomy-sculpt-review-v1');assert.equal(data.status,'unapproved');assert.equal(data.units,'mm');assert.equal(data.originalVertices.length,data.modifiedVertices.length);assert(data.originalVertices.some((v,i)=>v!==data.modifiedVertices[i]));assert.equal(data.engineAnchorMm.length,3);
+            await page.locator('#file').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Файл открыт'));
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));assert.equal(await page.evaluate(()=>sculptDiagnostics().meshId),data.meshId);
+            const [again]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);
+            const againData=JSON.parse(fs.readFileSync(await again.path(),'utf8'));for(const key of ['originalVertices','modifiedVertices','triangles','engineAnchorMm','baseFingerprint'])assert.deepEqual(againData[key],data[key]);
+            const bad={...data,baseFingerprint:'00000000'};await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Контрольная сумма'));
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));assert.equal(await page.evaluate(()=>sculptDiagnostics().meshId),data.meshId);assert.deepEqual(errors,[]);
+            console.log('SCULPT_ROUNDTRIP '+JSON.stringify({name,export:true,import:true,baselinePreserved:true,modifiedVerticesPreserved:true,corruptRejected:true}));
+            await page.goto('http://127.0.0.1:8000/index.html');const launch=page.locator('#sculptOpen');assert.equal(await launch.getAttribute('href'),'./sculpt.html');const a=await launch.boundingBox(),r=await page.locator('#resetView').boundingBox();assert(a.y>=r.y+r.height);
+            console.log('SCULPT_BROWSER '+JSON.stringify({name,models:56,brush:true,undo:true,redo:true,isolatedMeshes:true,launcher:true}));
+            }finally{await browser.close()}}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - run: |
+          mkdir -p /tmp/sculpt-package
+          git archive --format=zip HEAD -o /tmp/sculpt-package/Anatomy-Engine-Sculpt-preview.zip
+          python3 - <<'PY'
+          from zipfile import ZipFile,ZIP_DEFLATED
+          p='/tmp/sculpt-package/Anatomy-Engine-Sculpt-preview.zip'
+          with ZipFile(p,'a',compression=ZIP_DEFLATED) as z:
+              z.write('sculpt-data.json','sculpt-data.json')
+              z.writestr('SCULPT-START.txt','Experimental isolated editor, not production. Open using an HTTP server. Selected geometry is edited as a draft; save review JSON and send for audit. Thyroid candidate has known static bone SDF penetration; no anatomical validation. No automatic changes to production meshes.')
+          with ZipFile(p) as z: assert z.testzip() is None
+          PY
+          cp /tmp/Anatomy-Sculpt-0.2.html /tmp/sculpt-package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anatomy-Sculpt-preview
+          path: /tmp/sculpt-package/
+          if-no-files-found: error

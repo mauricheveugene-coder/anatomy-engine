@@ -1,0 +1,40 @@
+name: C19 adaptive terminal ring verification
+on:
+  pull_request:
+    paths: ['tools/adaptive-terminal-ring-c19.py','.github/workflows/adaptive-terminal-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-terminal-optimized
+          run-id: 46548781062
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-tracheal-candidates
+          run-id: 46457699528
+          github-token: ${{ github.token }}
+          path: reference
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-airway-source
+          run-id: 46427691957
+          github-token: ${{ github.token }}
+          path: larynx
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx manifold3d shapely rtree fast-simplification
+          python3 tools/adaptive-terminal-ring-c19.py
+          node tools/audit-tracheal-sdf-c19.cjs adaptive-terminal/selected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c19-adaptive-terminal
+          path: adaptive-terminal/
