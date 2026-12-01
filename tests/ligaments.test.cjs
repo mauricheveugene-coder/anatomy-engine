@@ -213,3 +213,24 @@ for(let i=0;i<capped.length;i+=6){
 assert.deepEqual(capped.slice(-360),probeBefore.slice(-360));
 assert.deepEqual(A.vertices([probe],()=>pushPlane),Float32Array.from(probeAfter));
 console.log('PASS synthetic ligament correction, pinned attachment caps, 6 mm displacement bound and finite normals',JSON.stringify({before:auditBefore.penetrating,after:auditAfter.penetrating}));
+
+// Stage 13: illustrative nonlinear tension law and visual area preservation.
+assert.equal(A.tensionLaw(-.1),0);assert.equal(A.tensionLaw(0),0);
+assert(Math.abs(A.tensionLaw(.06)-.03)<1e-12);
+assert(Math.abs(A.tensionLaw(.06-1e-9)-A.tensionLaw(.06+1e-9))<1e-8);
+let previous=0;
+for(let i=0;i<=100;i++){const value=A.tensionLaw(i/100);assert(value>=previous);previous=value;}
+const mProbe={...probe,A:{now:[0,0,0]},B:{now:[0,0,24]},axis:{now:[1,0,0]}};
+const neutral=A.bandMechanics(mProbe);assert.equal(neutral.tensionIndex,0);assert.equal(neutral.crossSectionScale,1);
+mProbe.B.now[2]=20;const slack=A.bandMechanics(mProbe);assert.equal(slack.phase,'slack');assert.equal(slack.tensionIndex,0);
+mProbe.B.now[2]=24.72;assert.equal(A.bandMechanics(mProbe).phase,'toe');
+mProbe.B.now[2]=28.8;const stretched=A.bandMechanics(mProbe);assert.equal(stretched.phase,'linear');assert(stretched.tensionIndex>0);
+assert(Math.abs(stretched.crossSectionScale**2*stretched.pathLengthMm/stretched.referencePathMm-1)<1e-10);
+const physMesh=A.mesh(mProbe,12,10,null,true);assert(physMesh.every(Number.isFinite));
+assert.deepEqual(physMesh.slice(-360),A.mesh({...mProbe,restLength:28.8},12,10).slice(-360));
+assert.deepEqual(A.vertices([mProbe],null,true),Float32Array.from(physMesh));
+mProbe.B.now[2]=24;assert.deepEqual(A.bandMechanics(mProbe),neutral);
+const mechanicalBands=[...l,...elbows.bands,...jaw.bands,...hips.bands,...ankles.bands,...hands.bands,...shoulders.bands,...spinal.bands,...axial.bands,...chest.bands];
+assert.equal(mechanicalBands.length,481);
+for(const b of mechanicalBands){const m=A.bandMechanics(b);assert(m.pathLengthMm>=0&&m.referencePathMm>0&&Number.isFinite(m.tensionIndex)&&m.tensionIndex>=0);assert(m.crossSectionScale>=.65&&m.crossSectionScale<=1.3);}
+console.log('PASS 481 band tension diagnostics, slack/toe/linear phases, elastic recovery and bounded visual area scaling');
