@@ -340,3 +340,19 @@ for(let i=0;i<routedCruciate.length;i+=6)assert(Math.hypot(...routedCruciate.sli
 assert.deepEqual(A.mesh(cruciate,12,10,()=>null),originalCruciate);
 assert.deepEqual(cruciate.A.now,[0,0,0]);assert.deepEqual(cruciate.B.now,[0,0,24]);
 console.log('PASS smooth cruciate route, unchanged caps, topology acceptance and 12 mm bound');
+
+// Stage 21: protect all audited mesh corrections against topology regressions.
+const safeProbe={...probe,id:'safe-guard'};
+const misleading=p=>[5,0,0];
+misleading.penetration=()=>0;
+assert.deepEqual(A.mesh(safeProbe,12,10,misleading),A.mesh(safeProbe));
+const opposed=p=>p[2]<12?[0,0,6]:[0,0,-6];
+opposed.penetration=p=>Math.max(0,1-p[0]);
+const safeMesh=A.mesh(safeProbe,12,10,opposed);
+const safeAudit=A.auditTopology(safeMesh),baseAudit=A.auditTopology(A.mesh(safeProbe));
+for(const key of ['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'])assert(safeAudit[key]<=baseAudit[key],key);
+const safeBefore=A.auditBand(safeProbe,p=>p[0]-1.5);
+const safeAfter=A.auditBand(safeProbe,p=>p[0]-1.5,false,.5,opposed);
+assert(safeAfter.maxDepthMm<=safeBefore.maxDepthMm+1e-8);
+assert.deepEqual(safeMesh.slice(-360),A.mesh(safeProbe).slice(-360));
+console.log('PASS topology-safe correction, non-regression for clear meshes and fixed attachments');
