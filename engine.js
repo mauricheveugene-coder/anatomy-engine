@@ -458,7 +458,11 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
    }
   }return {maxMm,loss,unknown};};
   const route=selectBandRoute(curve.points,radius,routeScore);
-  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
+  // Distinguish an embedded attachment from an obstructed interior path.
+  // Rest attachment coordinates are procedural offsets, not registered entheses.
+  const attachmentProfile=(id,points,reverse)=>{const f=fields.get(id);if(!f)return {bone:id,available:false};checkFrame(id);const ordered=reverse?points.slice().reverse():points;const values=ordered.slice(0,5).map((p,i)=>{const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),step=f.step||2;const valid=q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));const d=valid?sdfSample(f,...q):null;return {index:i,signedMm:Number.isFinite(d)?d:null};});return {bone:id,name:bones[id]?.[0],available:true,values,firstNonnegative:values.find(x=>x.signedMm!==null&&x.signedMm>=0)?.index??null};};
+  const attachmentProfiles={original:[attachmentProfile(scap,curve.points,false),attachmentProfile(hum,curve.points,true)],candidate:[attachmentProfile(scap,route.points,false),attachmentProfile(hum,route.points,true)]};
+  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,attachmentProfiles,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
  }
  const coverageKeys=['unknownOutsideLocal','unknownMissingField','unknownOutsideGrid','unknownNonfinite','unknownWorldGate'];
  for(const r of rows){if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds||r.unknown!==coverageKeys.reduce((n,k)=>n+r[k],0))throw Error('C21 contact accounting');}
