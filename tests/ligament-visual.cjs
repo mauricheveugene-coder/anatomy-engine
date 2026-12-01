@@ -164,8 +164,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      previous=current;
     }
    }finally{
-    await page.locator('#bend').fill(String(initial.value));
-    await page.waitForFunction(({joint,value})=>Math.abs(window.anatomyJointValue(joint,0)-value)<.01,{joint,value:initial.value});
+    // The range control has an integer step; restore the nearest representable pose.
+    const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
+    await page.locator('#bend').fill(String(restore));
+    await page.waitForFunction(({joint,value})=>Math.abs(window.anatomyJointValue(joint,0)-value)<.01,{joint,value:restore});
    }
    continuity.push({group,joint,frames});
    fs.writeFileSync('ligament-visual-audit/motion-continuity.json',JSON.stringify(continuity,null,2));
