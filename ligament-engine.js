@@ -861,17 +861,52 @@ function proximityIndex(points,radius=2){
  }
  return {indexed,radius,nearest};
 }
+// Exact point-to-triangle distance for sampled posed tissue surfaces.
+// Degenerate faces fall back to their edges; no signed penetration or force claims.
+function pointTriangleDistance(p,a,b,c){
+ const edge=(x,y)=>{const d=sub(y,x),l=dot(d,d),t=l>1e-16?Math.max(0,Math.min(1,dot(sub(p,x),d)/l)):0;const q=sub(p,add(x,mul(d,t)));return dot(q,q);};
+ const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),aa=dot(ab,ab),bb=dot(ab,ac),cc=dot(ac,ac),det=aa*cc-bb*bb;
+ if(det>1e-16){
+  const u=(cc*dot(ap,ab)-bb*dot(ap,ac))/det,v=(aa*dot(ap,ac)-bb*dot(ap,ab))/det;
+  if(u>=0&&v>=0&&u+v<=1){const q=sub(ap,add(mul(ab,u),mul(ac,v)));return Math.sqrt(dot(q,q));}
+ }
+ return Math.sqrt(Math.min(edge(a,b),edge(b,c),edge(c,a)));
+}
+function triangleProximityIndex(triangles,radius=2){
+ if(!Number.isFinite(radius)||radius<=0||radius>10)throw Error('Invalid proximity radius');
+ const size=Math.max(4,radius),cell=p=>p.map(x=>Math.floor(x/size)),cells=new Map(),large=[];
+ let indexed=0;
+ for(const t of triangles){
+  if(!t||!Array.isArray(t.points)||t.points.length!==3||!t.points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!['muscle','tendon-region','mixed-region'].includes(t.kind))continue;
+  const lo=cell([0,1,2].map(k=>Math.min(...t.points.map(p=>p[k]))-radius)),hi=cell([0,1,2].map(k=>Math.max(...t.points.map(p=>p[k]))+radius));
+  indexed++;
+  if(hi.reduce((n,x,k)=>n*(x-lo[k]+1),1)>512){large.push(t);continue;}
+  for(let i=lo[0];i<=hi[0];i++)for(let j=lo[1];j<=hi[1];j++)for(let k=lo[2];k<=hi[2];k++){
+   const key=i+','+j+','+k;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(t);
+  }
+ }
+ function nearest(p){
+  if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite))return null;
+  let best=radius,result=null;
+  for(const list of [cells.get(cell(p).join(','))||[],large])for(const t of list){
+   const d=pointTriangleDistance(p,...t.points);
+   if(d<=best){best=d;result={distanceMm:d,kind:t.kind,mesh:t.mesh};}
+  }
+  return result;
+ }
+ return {indexed,radius,nearest,surface:true,oversizedTriangles:large.length};
+}
 function bandProximity(b,index,ring=false,push=null,mechanics=false){
  const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
- let sampled=0,nearMuscle=0,nearTendon=0,minDistanceMm=null;const nearbyMeshes=new Set();
+ let sampled=0,nearMuscle=0,nearTendon=0,nearMixed=0,minDistanceMm=null;const nearbyMeshes=new Set();
  for(let i=1;i<segments-1;i++)for(let j=0;j<sides;j++){
   const k=(i*sides+j)*36,p=data.slice(k,k+3),hit=index.nearest(p);sampled++;
   if(!hit)continue;
-  if(hit.kind==='tendon-region')nearTendon++;else nearMuscle++;
+  if(hit.kind==='tendon-region')nearTendon++;else if(hit.kind==='mixed-region')nearMixed++;else nearMuscle++;
   if(hit.mesh)nearbyMeshes.add(hit.mesh);
   minDistanceMm=minDistanceMm===null?hit.distanceMm:Math.min(minDistanceMm,hit.distanceMm);
  }
- return {sampled,nearMuscle,nearTendon,minDistanceMm,nearbyMeshes:[...nearbyMeshes],attachmentStripsExcluded:true,vertexProximityOnly:true};
+ return {sampled,nearMuscle,nearTendon,nearMixed,minDistanceMm,nearbyMeshes:[...nearbyMeshes],attachmentStripsExcluded:true,vertexProximityOnly:!index.surface,sampledSurfaceDistance:!!index.surface};
 }
 
 // Single packed CPU buffer, exact pose keys, no duplicate per-band mesh cache.
@@ -918,6 +953,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
