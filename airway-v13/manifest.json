@@ -1,0 +1,162 @@
+{
+  "format": "anatomy-airway-v13-manifest",
+  "sourceSHA256": "94b9bd6312165a37406267aea40a8cce13f0b8386a37044cd1d5fd7e2c5986f8",
+  "chunks": 16,
+  "vertices": 175899,
+  "triangles": 350310,
+  "components": 378,
+  "parts": [
+    {
+      "id": "thyroid-v3.2",
+      "role": "thyroid",
+      "frame": 0,
+      "nv": 9922,
+      "nt": 19840,
+      "fingerprint": "da225783"
+    },
+    {
+      "id": "cricoid-v10",
+      "role": "cricoid",
+      "frame": 0,
+      "nv": 3456,
+      "nt": 6912,
+      "fingerprint": "7e049c35"
+    },
+    {
+      "id": "tracheal-ring-01",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "6097b40d"
+    },
+    {
+      "id": "tracheal-ring-02",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "dec2b95f"
+    },
+    {
+      "id": "tracheal-compound-3-4",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 9269,
+      "nt": 18538,
+      "fingerprint": "d7a2c96a"
+    },
+    {
+      "id": "tracheal-ring-05",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "13e2e19e"
+    },
+    {
+      "id": "tracheal-compound-6-7",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 9332,
+      "nt": 18660,
+      "fingerprint": "aaeea733"
+    },
+    {
+      "id": "tracheal-ring-08",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "ea13a11f"
+    },
+    {
+      "id": "tracheal-compound-9-10",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 9565,
+      "nt": 19126,
+      "fingerprint": "145bae00"
+    },
+    {
+      "id": "tracheal-compound-11-12-13",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 13413,
+      "nt": 26822,
+      "fingerprint": "0e9d1c4c"
+    },
+    {
+      "id": "tracheal-ring-14",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "74afafd6"
+    },
+    {
+      "id": "tracheal-compound-15-16",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 9313,
+      "nt": 18622,
+      "fingerprint": "b237884e"
+    },
+    {
+      "id": "tracheal-ring-17",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "8e781db3"
+    },
+    {
+      "id": "tracheal-ring-18",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "de037398"
+    },
+    {
+      "id": "tracheal-ring-19",
+      "role": "tracheal-cartilage",
+      "frame": 0,
+      "nv": 2022,
+      "nt": 4040,
+      "fingerprint": "bbb705ab"
+    },
+    {
+      "id": "cricotracheal-ligament",
+      "role": "ligament",
+      "frame": 0,
+      "nv": 8704,
+      "nt": 17408,
+      "fingerprint": "11402372"
+    },
+    {
+      "id": "tracheal-soft-wall",
+      "role": "airway-soft-wall",
+      "frame": 0,
+      "nv": 18688,
+      "nt": 37376,
+      "fingerprint": "dc5bd655"
+    },
+    {
+      "id": "bronchial-cartilage-v04-fit-draft",
+      "role": "bronchial-cartilage",
+      "frame": 1,
+      "nv": 58320,
+      "nt": 115200,
+      "fingerprint": "3e630e5e"
+    },
+    {
+      "id": "carina-soft-wall-v12-preview",
+      "role": "airway-soft-wall",
+      "frame": 2,
+      "nv": 9741,
+      "nt": 19486,
+      "fingerprint": "31f521b5"
+    }
+  ]
+}

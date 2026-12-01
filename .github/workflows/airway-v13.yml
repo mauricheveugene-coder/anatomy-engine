@@ -1,0 +1,26 @@
+name: C19 V13 airway application
+on:
+  push:
+    branches: [main]
+    paths: ['airway-v13/**','organ-engine.js','tests/airway-v13.cjs','tests/airway-v13-browser.cjs','.github/workflows/airway-v13.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/airway-v13.cjs
+      - run: node tests/organs.test.js
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/airway.log 2>&1 &
+          node tests/airway-v13-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-V13-application-screenshots
+          path: airway-v13-browser/
