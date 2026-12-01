@@ -872,6 +872,22 @@ function pointTriangleDistance(p,a,b,c){
  }
  return Math.sqrt(Math.min(edge(a,b),edge(b,c),edge(c,a)));
 }
+// Bounded cache: never reuse an index across a changed pose, tissue revision or radius.
+function createTissueIndexCache(limit=4){
+ if(!Number.isInteger(limit)||limit<1||limit>8)throw Error('Invalid tissue cache limit');
+ const entries=new Map();let builds=0,hits=0,evictions=0;
+ return {
+  get(key,build){
+   if(typeof key!=='string'||typeof build!=='function')throw Error('Invalid tissue cache key');
+   if(entries.has(key)){const value=entries.get(key);entries.delete(key);entries.set(key,value);hits++;return value;}
+   const value=build();builds++;entries.set(key,value);
+   if(entries.size>limit){entries.delete(entries.keys().next().value);evictions++;}
+   return value;
+  },
+  clear(){entries.clear();},
+  stats(){return {entries:entries.size,builds,hits,evictions,limit};}
+ };
+}
 function triangleProximityIndex(triangles,radius=2){
  if(!Number.isFinite(radius)||radius<=0||radius>10)throw Error('Invalid proximity radius');
  const size=Math.max(4,radius),cell=p=>p.map(x=>Math.floor(x/size)),cells=new Map(),large=[];
@@ -1002,6 +1018,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
