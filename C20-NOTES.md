@@ -17,3 +17,6 @@ C20.8 MuJoCo changes pending latest CI at audit time. Merge latest Sculpt main i
 
 ## C20.10 contact target reuse
 Cache only the rest-extrusion compression target when the full participating bone-frame signature and SDF revision are unchanged. Continue viscoelastic integration and residual sampling each step. Explicitly invalidate on field revision and margin changes. Exact reference-vs-cache test added (180 steps). No contact penetration correction or geometry changes in this patch.
+
+## C20.11 topology repair candidate
+Generate a separate repaired index candidate in CI, retaining all vertices and all nonzero-area triangle order/winding. Exact integer cross product identifies zero-area triangles. Report coincident vertices, duplicate face orientation, and index versus diagnostic welded edge topology for each bone. No vertex welding, hole closing, original data replacement, or collider change. Candidate must be visually and topologically reviewed before runtime integration.

@@ -1,7 +1,7 @@
 name: C20 adaptive renderer verification
 on:
   pull_request:
-    paths: ['renderer.js','engine.js','tools/build-bone-lod-c20.cjs','bone-lod-c20.json','tests/render-culling-c20.cjs','tests/audit-skeleton-topology-c20.cjs','.github/workflows/render-culling-c20.yml']
+    paths: ['renderer.js','engine.js','tools/build-bone-lod-c20.cjs','bone-lod-c20.json','tests/render-culling-c20.cjs','tests/audit-skeleton-topology-c20.cjs','tools/repair-skeleton-topology-c20.cjs','.github/workflows/render-culling-c20.yml']
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,7 @@ jobs:
           node --check engine.js
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
           node tests/audit-skeleton-topology-c20.cjs
+          node tools/repair-skeleton-topology-c20.cjs
           node tools/build-bone-lod-c20.cjs
           git diff --exit-code -- bone-lod-c20.json
           cp bone-lod-c20.json c20-render-audit/
