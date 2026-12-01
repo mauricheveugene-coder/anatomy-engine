@@ -595,7 +595,7 @@ console.log('PCL_CANDIDATE_REGISTRATION '+JSON.stringify({models:pclCandidate.ba
 // Stage 37: derive the same area-weighted femoral vertex normals as the renderer.
 const pclIndices=new Uint16Array(Uint8Array.from(Buffer.from(vm.runInNewContext(s+'\n;ix'),'base64')).buffer);
 const pclSurfaceVertices=v.slice();
-for(const id of [74,169]){
+for(const id of [74,169,95,189]){
  const bone=bones[id],end=(bones[id+1]?.[6]??v.length/6)*6;
  for(let i=bone[4];i<bone[4]+bone[5];i+=3){
   const [a,b,c]=[0,1,2].map(k=>(pclIndices[i+k]+bone[6])*6);
@@ -614,3 +614,17 @@ for(const r of pclReview.reports){
 }
 assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
 console.log('PCL_FEMORAL_SURFACE_REVIEW '+JSON.stringify(pclReview));
+
+// Stage 38: tibial paired footprint review; no forced reference dimensions.
+const tibialReview=A.pclTibialSurfaceReview(bones,pclSurfaceVertices,pclCandidate.bands,{left:[82,-82,373],right:[-82,-82,373]});
+assert.equal(tibialReview.reports.length,pclCandidate.bands.length);
+for(const pair of tibialReview.pairs){
+ if(pair.candidate){
+  const {al,pm,separationMm}=pair.candidate;
+  assert(al.pointMm[2]>pm.pointMm[2]&&al.pointMm[1]<=pm.pointMm[1]);
+  assert(separationMm>=1&&pair.feasiblePairs>0);
+  assert(al.seedDistanceMm<=15&&pm.seedDistanceMm<=15);
+ }
+}
+assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
+console.log('PCL_TIBIAL_SURFACE_REVIEW '+JSON.stringify({pairs:tibialReview.pairs,reports:tibialReview.reports.map(({id,side,originalPointMm,originalPasses,screenedVertices})=>({id,side,originalPointMm,originalPasses,screenedVertices})),references:tibialReview.references}));
