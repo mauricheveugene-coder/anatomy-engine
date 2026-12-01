@@ -372,3 +372,27 @@ for(const id of ['SP8-LF-L','R5-CT']){
  assert.deepEqual(b.A.now,[0,0,0]);assert.deepEqual(b.B.now,[0,0,8]);
 }
 console.log('PASS short spinal and rib ligament correction safety and fixed attachments');
+
+// Stage 23: owner-specific attachment exit samples; no anchor relocation.
+const attachmentProbe={...probe,id:'SP8-LF-L',bones:[7,9],registrationMm:[.2,.3]};
+const ownerSample=(id,p)=>id===7?p[2]-3:id===9?21-p[2]:null;
+const exits=A.auditAttachment(attachmentProbe,ownerSample);
+assert.equal(exits.attachments.length,2);
+assert.deepEqual(exits.attachments.map(x=>x.boneId),[7,9]);
+assert.deepEqual(exits.attachments.map(x=>x.surfaceDistanceMm),[-3,-3]);
+assert.equal(exits.attachments[0].insideSamples,1);
+assert.equal(exits.attachments[1].insideSamples,1);
+assert.equal(A.auditAttachment(attachmentProbe,()=>null).attachments[0].unknownSamples,3);
+const soft=A.auditAttachment({...attachmentProbe,cartilageWeight:.9},ownerSample);
+assert.equal(soft.attachments[1].surfaceDistanceMm,null);
+assert.equal(soft.attachments[1].softTissueEndpoint,true);
+const guided=p=>null;
+guided.penetration=p=>p[2]>4&&p[2]<20?Math.max(0,1.5-p[0]):0;
+guided.attachmentNormal=()=>[1,0,0];
+const guidedMesh=A.mesh(attachmentProbe,12,10,guided),baseAttachmentMesh=A.mesh(attachmentProbe);
+assert.deepEqual(guidedMesh.slice(-360),baseAttachmentMesh.slice(-360));
+assert(A.auditTopology(guidedMesh).closed);
+assert.equal(A.auditTopology(guidedMesh).reversedNormals,0);
+assert.deepEqual(attachmentProbe.A.now,[0,0,0]);
+assert.deepEqual(attachmentProbe.B.now,[0,0,24]);
+console.log('PASS attachment owner sampling, missing and soft fields, fixed caps and guided route safety');
