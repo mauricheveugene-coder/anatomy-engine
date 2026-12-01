@@ -27,12 +27,55 @@ function blendPoint(q,fs,weight,normal=false){
  const [j,w]=weight,a=fs[j],b=fs[j+1];const out=[0,0,0];
  for(let k=0;k<3;k++){const x=(normal?0:a.o[k])+q[0]*a.axes[0][k]+q[1]*a.axes[1][k]+q[2]*a.axes[2][k],y=(normal?0:b.o[k])+q[0]*b.axes[0][k]+q[1]*b.axes[1][k]+q[2]*b.axes[2][k];out[k]=x+(y-x)*w;}return out;
 }
+
+// V14: relax the lower-limb vessel centerline before rebuilding its exterior rings.
+// Experimental geometric constraints, not a physiological material law.
+function relaxLegRoute(posed,distances,scale){
+ const n=posed.length,base=posed.map(p=>p.slice()),q=posed.map(p=>p.slice());
+ const limit=36*scale;
+ const sq=a=>vDot(a,a);
+ function localCost(i,p){
+  const at=j=>j===i?p:q[j];let cost=0;
+  for(let j=Math.max(1,i);j<=Math.min(n-1,i+1);j++){
+   const d=Math.hypot(...vSub(at(j),at(j-1)))/Math.max(.01,distances[j-1]*scale);
+   cost+=8*Math.max(0,.70-d)**2+3*Math.max(0,d-1.30)**2;
+  }
+  for(let j=Math.max(1,i-1);j<=Math.min(n-2,i+1);j++){
+   const a=vUnit(vSub(at(j),at(j-1))),b=vUnit(vSub(at(j+1),at(j)));
+   const c=a&&b?vClamp(vDot(a,b),-1,1):-1;
+   cost+=4*Math.max(0,.5-c)**2+.08*(1-c);
+  }
+  cost+=.13*sq(vSub(p,base[i]))/(limit*limit);
+  return cost;
+ }
+ let severe=false;
+ for(let j=1;j<n;j++){const d=Math.hypot(...vSub(q[j],q[j-1]))/(distances[j-1]*scale);if(d<.7||d>1.3)severe=true;
+  if(j>1){const a=vUnit(vSub(q[j],q[j-1])),b=vUnit(vSub(q[j-1],q[j-2]));if(!a||!b||vDot(a,b)<.5)severe=true;}}
+ if(!severe)return posed;
+ for(let pass=0;pass<12;pass++)for(let k=1;k<n-1;k++){
+  const i=pass%2?k:n-1-k,p=q[i],prev=q[i-1],next=q[i+1],d0=distances[i-1]*scale,d1=distances[i]*scale;
+  const target=prev.map((x,j)=>x+(next[j]-x)*d0/(d0+d1));
+  const options=[target];
+  for(const [neighbor,len] of [[prev,d0],[next,d1]]){const dir=vUnit(vSub(p,neighbor));if(dir)options.push(neighbor.map((x,j)=>x+dir[j]*len));}
+  const step=Math.max(.5,Math.min(5,(d0+d1)*.12))*scale;
+  for(let k=0;k<3;k++)for(const sign of [-1,1])options.push(p.map((x,j)=>x+(j===k?sign*step:0)));
+  let best=p,cost=localCost(i,p);
+  for(const t of options)for(const w of [.65,.30]){
+   let c=p.map((x,j)=>x+(t[j]-x)*w),offset=vSub(c,base[i]),l=Math.hypot(...offset);
+   if(l>limit)c=base[i].map((x,j)=>x+offset[j]*limit/l);
+   const v=localCost(i,c);if(v+1e-8<cost){best=c;cost=v;}
+  }q[i]=best;
+ }
+ return q;
+}
+
 function deformVessel(p,fs,out){
  const R=p.vessel,{n,count,centers,radii,directions,distances}=R;
- const posed=centers.map((c,j)=>blendPoint(c,fs,R.weights[j]));
+ let posed=centers.map((c,j)=>blendPoint(c,fs,R.weights[j]));
  // Pose matrices include uniform body-height scaling. Do not treat growth as stretch.
  const scale=fs.reduce((s,f)=>s+f.axes.reduce((a,x)=>a+Math.hypot(...x),0)/3,0)/fs.length;
  if(!Number.isFinite(scale)||scale<.0001)throw Error('Invalid vessel scale');
+ if(/^(leg-artery-main|leg-vein-main|anterior-tibial-artery)-/.test(p.id))posed=relaxLegRoute(posed,distances,scale);
  const ratio=distances.map((d,i)=>Math.hypot(...vSub(posed[i+1],posed[i]))/(d*scale));
  let minStretch=Infinity,maxStretch=0,limited=0,previous=null;
  for(let j=0;j<count;j++){
