@@ -23,3 +23,6 @@ Generate a separate repaired index candidate in CI, retaining all vertices and a
 
 ## C20.12 contact map
 Opt-in test-only snapshot samples the actual deformed outer vertices against declared opposing bone SDFs, records negative distances over 0.1 mm, and draws red x-ray cross markers. CI saves full view and worst-site close-up PNGs plus per-mesh/vertex JSON. No automatic deformation or topology change. This is vertex sampling, not continuous triangle collision or full cartilage/own-bone attachment validation.
+
+## C20.13 shoulder registration candidate
+C20.12 Chromium/WebKit sampled 32,149 free vertices: 713/711 penetrations >0.1 mm, worst 4.320/4.336 mm in left shoulder. Four shoulder shells account for 425/426 penetrations. Original shoulder shell thickness is at most 2 mm, so increasing the compression limit is not a valid general fix. C20.13 tests a bounded rigid humerus translation candidate (up to 5 mm, 0.5 mm grid) on both shoulder pairs against opposing SDFs, including base and outer vertices. It keeps both shell and bone field aligned, rejects worsening per-shell depth or aggregate counts, and saves the measured candidate. No runtime pose or source geometry modification; a single pose is not an anatomical or kinematic validation. Topology candidate removed exactly 6 zero-area triangles, remaining 0; original remains intact.

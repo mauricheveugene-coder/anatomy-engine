@@ -27,6 +27,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    fs.mkdirSync('c20-report',{recursive:true});fs.writeFileSync('c20-report/contact-map-'+name+'.json',JSON.stringify(audit));await page.locator('#c').screenshot({path:'c20-report/contact-map-'+name+'.png'});
    const view=await page.evaluate(p=>{const c=document.getElementById('c'),w=c.clientWidth,h=c.clientHeight,f=Number(document.getElementById('height').value)*10/1706.75,s=Math.min((w-65)/1800,h*.84/2100),mag=4;return {mag,a:0,panX:-p[0]*f*s*mag,panY:-.44*mag*h+(p[2]-782.895+853.375)*f*s*mag};},audit.points[0].world);
    await page.evaluate(view=>window.anatomyC20Capture({view,fullLod:true}),view);await page.locator('#c').screenshot({path:'c20-report/contact-worst-'+name+'.png'});
+   const registration=await page.evaluate(()=>window.anatomyC20ShoulderRegistration());
+   assert.equal(registration.results.length,2);for(const r of registration.results){assert(r.candidates>1&&r.candidate.lengthMm<=5);assert(r.candidate.loss<=r.before.loss+1e-8);assert(r.candidate.baseMaxMm<=r.before.baseMaxMm+1e-8);assert(r.candidate.outerMaxMm<=r.before.outerMaxMm+1e-8);}
+   fs.writeFileSync('c20-report/shoulder-registration-'+name+'.json',JSON.stringify(registration,null,2));
+   console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
    await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});
    // Measure end-to-end UI input handling plus the next two animation callbacks,
