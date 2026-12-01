@@ -140,6 +140,7 @@ let v6CartilageEnd=0;
 function drawLegacyJointMarkers(){if(jointDirty){const data=[];for(const j of jointShapes){const a=j.a.now,axes=j.axes.map(q=>sub(q.now,a));function vert(i,k){const t=Math.PI*i/8,p=2*Math.PI*k/12,n=[Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)];const xyz=a.map((x,h)=>x+axes.reduce((v,q,l)=>v+q[h]*n[l],0));const normal=unit(a.map((_,h)=>axes.reduce((v,q,l)=>v+q[h]*n[l]/(j.r[l]*j.r[l]),0)));return [...xyz,...normal];}for(let i=0;i<8;i++)for(let k=0;k<12;k++){const A=vert(i,k),B=vert(i+1,k),C=vert(i+1,k+1),D=vert(i,k+1);data.push(...A,...B,...C,...A,...C,...D);}}v6CartilageTriangles(data);v6CartilageEnd=data.length/6;v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.25,.58,.85);gl.drawArrays(gl.TRIANGLES,0,v6CartilageEnd);gl.uniform3f(tint,.88,.81,.65);gl.drawArrays(gl.TRIANGLES,v6CartilageEnd,jointCount-v6CartilageEnd);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 const kneeLigaments=AnatomyLigaments.create(bones,v,anchor);
 const pclCandidates=AnatomyLigaments.createPclCandidates(bones,v,anchor);
+const reviewedPclCandidates=AnatomyLigaments.createReviewedPclCandidates(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p},anchor);
 const elbowLigaments=AnatomyLigaments.createElbows(bones,v,anchor);
 const jawLigaments=AnatomyLigaments.createJaw(bones,v,anchor,AnatomyJaw.data.centers);
 const hipLigaments=AnatomyLigaments.createHips(bones,v,anchor,[joints[3].p,joints[9].p]);
@@ -332,9 +333,10 @@ const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a
 // Independent diagnostic preview; candidate bundles do not enter the render list.
 window.anatomyPclFemoralSurfaceReview=()=>AnatomyLigaments.pclFemoralSurfaceReview(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p});
 window.anatomyPclTibialSurfaceReview=()=>AnatomyLigaments.pclTibialSurfaceReview(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p});
-window.anatomyPclBundlePreview=({side=null,collision=false}={})=>{
+window.anatomyPclBundlePreview=({side=null,collision=false,reviewed=false}={})=>{
  if(side!==null&&!['left','right'].includes(side))throw Error('Unknown knee side');
- const bands=pclCandidates.bands.filter(b=>side===null||b.side===side);
+ const set=reviewed?reviewedPclCandidates:pclCandidates;
+ const bands=set.bands.filter(b=>side===null||b.side===side);
  if(collision)prepareSdfContact();
  const fields=collision?shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length):[];
  const fieldIds=new Set(fields.map(f=>f.id)),complete=collision&&fieldIds.size===bones.length;
@@ -343,11 +345,11 @@ window.anatomyPclBundlePreview=({side=null,collision=false}={})=>{
   for(const f of fields){const d=ligamentOwnerDistance(f,p);if(d!==null&&d<best){best=d;boneId=f.id;}}
   return Number.isFinite(best)?{distanceMm:best,boneId}:complete?100:null;
  };
- return {models:bands.length,errors:pclCandidates.errors.filter(e=>side===null||e.side===side),reports:bands.map(b=>{
+ return {models:bands.length,reviewed,errors:set.errors.filter(e=>side===null||e.side===side),reports:bands.map(b=>{
   const data=AnatomyLigaments.mesh(b),push=complete?ligamentPushFor(b,true):null;
   const routed=push?AnatomyLigaments.mesh(b,12,10,push):data;
   const contacts=collision?{before:AnatomyLigaments.auditBand(b,sample),after:complete?AnatomyLigaments.auditBand(b,sample,false,.5,push):null,attachment:AnatomyLigaments.auditAttachment(b,(id,p)=>ligamentOwnerDistance(fields.find(f=>f.id===id),p),push),correctedTopology:AnatomyLigaments.auditTopology(routed),correctedPathMm:AnatomyLigaments.meshPath(b,routed).pathLengthMm,anchorsFixed:data.slice(-360).every((x,i)=>x===routed[routed.length-360+i])}:null;
-  return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data),contacts};
+  return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,reviewShiftMm:b.reviewShiftMm||null,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data),contacts};
  }),previewOnly:true,collisionChecked:collision,completeFieldCoverage:complete,clinicalValidated:false};
 };
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
