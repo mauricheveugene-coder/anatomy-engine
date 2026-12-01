@@ -367,6 +367,34 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Isolated axial rotation sensitivity, not a reconstruction of passive knee kinematics.
  // Anatomical side convention: positive rotation around the distal axis moves the
  // anterior surface medially on the left; reverse the sign on the right.
+ // Weight-bearing lunge: 22 healthy knees, MRI and dual fluoroscopy.
+ // Table 1 incremental AP condylar motions and GCA rotation, accumulated
+ // relative to extension. These are not a passive-motion calibration or
+ // full six-DOF transform. No individual variance model is inferred.
+ const kneeCoupledEvidence=Object.freeze({
+  source:'https://pmc.ncbi.nlm.nih.gov/articles/PMC6786938/',
+  condition:'Weight-bearing single-leg lunge, 22 healthy knees',
+  points:Object.freeze([[0,0,0,0],[30,2.2,-4,8.8],[60,3.1,-5.4,11.5],[90,2.5,-7.5,13.6],[120,.2,-9.4,14.9]].map(Object.freeze))
+ });
+ function kneeCoupledReference(angle){
+  if(!Number.isFinite(angle)||angle<0||angle>120)throw Error('Angle outside knee reference');
+  const i=Math.min(3,Math.floor(angle/30)),a=kneeCoupledEvidence.points[i],b=kneeCoupledEvidence.points[i+1],f=(angle-a[0])/30;
+  const [medialAPMm,lateralAPMm,rotationDeg]=[1,2,3].map(k=>a[k]+(b[k]-a[k])*f);
+  return {angle,medialAPMm,lateralAPMm,rotationDeg,meanFemoralAPMm:(medialAPMm+lateralAPMm)/2,source:kneeCoupledEvidence.source,condition:kneeCoupledEvidence.condition,interpolated:angle%30!==0};
+ }
+ // Sensitivity only: invert mean femoral AP motion in the posed tibial
+ // frame, combine with internal tibial rotation about the approximate shaft.
+ // Actual GCA midpoint/axis and cartilage contact are NOT reconstructed.
+ function kneeCoupledPreview(b,pivot,distal,anterior,angle){
+  if(!Array.isArray(anterior)||anterior.length!==3||!anterior.every(Number.isFinite))throw Error('Invalid anterior frame');
+  const reference=kneeCoupledReference(angle);
+  const rotation=kneeRotationPreview(b,pivot,distal,reference.rotationDeg);
+  const projected=sub(anterior,mul(rotation.axis,dot(anterior,rotation.axis)));
+  if(length(projected)<1e-8)throw Error('Degenerate anterior frame');
+  const shift=mul(unit(projected),-reference.meanFemoralAPMm);
+  const target=add(rotation.previewTargetMm,shift),combinedChordMm=length(sub(target,b.A.now));
+  return {id:b.id,side:b.side,angle,reference,baselineChordMm:rotation.baselineChordMm,rotatedChordMm:rotation.rotatedChordMm,combinedChordMm,deltaMm:combinedChordMm-rotation.baselineChordMm,shiftMm:shift,previewTargetMm:target,previewOnly:true,fullJointPoseReconstructed:false,boneCollisionChecked:false,clinicalValidated:false};
+ }
  function kneeRotationPreview(b,pivot,distal,internalDeg){
   if(!['left','right'].includes(b.side)||![pivot,distal,b.A.now,b.B.now].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Number.isFinite(internalDeg)||Math.abs(internalDeg)>30)throw Error('Invalid knee rotation preview');
   const axis=sub(distal,pivot);if(length(axis)<1e-8)throw Error('Invalid tibial axis');
@@ -1377,6 +1405,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

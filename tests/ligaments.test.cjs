@@ -670,3 +670,20 @@ assert(graphResult.after.sum<graphResult.before.sum);
 assert.deepEqual(graphResult.data.slice(-360),denseBase.slice(-360));
 assert(A.auditTopology(graphResult.data).closed);
 console.log('PASS layered PCL route search, fixed caps and dense collision non-regression');
+
+// Stage 42: source-derived motion increments, mirrored coupled preview, no mutation.
+assert(Math.abs(A.kneeCoupledReference(120).meanFemoralAPMm+4.6)<1e-10);
+assert(Math.abs(A.kneeCoupledReference(120).rotationDeg-14.9)<1e-10);
+assert(Math.abs(A.kneeCoupledReference(15).rotationDeg-4.4)<1e-10);
+assert.throws(()=>A.kneeCoupledReference(125));
+const coupledFixture={id:'PCL-AL',side:'left',A:{now:[2,-3,1]},B:{now:[0,-4,0]}};
+const coupledBefore=JSON.stringify(coupledFixture);
+const coupledZero=A.kneeCoupledPreview(coupledFixture,[0,0,0],[0,0,-10],[0,-1,0],0);
+assert.equal(coupledZero.deltaMm,0);
+const coupledEnd=A.kneeCoupledPreview(coupledFixture,[0,0,0],[0,0,-10],[0,-1,0],120);
+assert(Number.isFinite(coupledEnd.combinedChordMm));
+assert(Math.abs(Math.hypot(...coupledEnd.shiftMm)-4.6)<1e-10);
+assert.equal(JSON.stringify(coupledFixture),coupledBefore);
+assert.equal(coupledEnd.fullJointPoseReconstructed,false);
+assert.throws(()=>A.kneeCoupledPreview(coupledFixture,[0,0,0],[0,0,-10],[0,0,-1],120));
+console.log('PASS source-based coupled knee sensitivity with immutable attachments');

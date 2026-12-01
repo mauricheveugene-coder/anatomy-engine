@@ -329,7 +329,7 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
 // Read-only per-pose snapshot for a deterministic movement sweep. No temporal history
 // is applied to rendering and no clinical limit is inferred from sampled offsets.
 // Bone-attached axis markers follow the existing pose (including parent transforms).
-const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p)}));
+const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p),anterior:anchor(id,joints[k].p.map((x,i)=>x-(i===1?1:0)))}));
 // Independent diagnostic preview; candidate bundles do not enter the render list.
 window.anatomyPclFemoralSurfaceReview=()=>AnatomyLigaments.pclFemoralSurfaceReview(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p});
 window.anatomyPclTibialSurfaceReview=()=>AnatomyLigaments.pclTibialSurfaceReview(bones,v,pclCandidates.bands,{left:joints[4].p,right:joints[10].p});
@@ -367,6 +367,15 @@ window.anatomyPclBundlePreview=({side=null,collision=false,reviewed=false,dense=
   }
   return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,reviewShiftMm:b.reviewShiftMm||null,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data),contacts,denseReview,graphReview};
  }),previewOnly:true,collisionChecked:collision,completeFieldCoverage:complete,clinicalValidated:false};
+};
+window.anatomyKneeCoupledPreview=({side}={})=>{
+ const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
+ const flexionDeg=joints[frame.joint].m[0].value;
+ const angle=Math.max(0,Math.min(120,flexionDeg));
+ if(Math.abs(flexionDeg-angle)>.01)return {side,flexionDeg,status:'outside-reference',reports:[],previewOnly:true};
+ const anterior=sub(frame.anterior.now,frame.pivot.now);
+ const bands=[...kneeLigaments,...reviewedPclCandidates.bands].filter(b=>b.side===side);
+ return {side,flexionDeg,status:'compared',reports:bands.map(b=>AnatomyLigaments.kneeCoupledPreview(b,frame.pivot.now,frame.distal.now,anterior,angle)),previewOnly:true,clinicalValidated:false};
 };
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
  const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');

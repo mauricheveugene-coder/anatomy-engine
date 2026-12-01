@@ -160,6 +160,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       })};
      },{joint,side});
      assert.equal(sample.models.length,4);
+     sample.coupledKnee=await page.evaluate(side=>{
+      const before=JSON.stringify(window.anatomyLigaments());
+      const report=window.anatomyKneeCoupledPreview({side});
+      return {...report,unchanged:before===JSON.stringify(window.anatomyLigaments())};
+     },side);
+     assert(sample.coupledKnee.unchanged);
+     assert.equal(sample.coupledKnee.status,'compared');
+     for(const r of sample.coupledKnee.reports)assert(Number.isFinite(r.combinedChordMm)&&r.previewOnly);
      sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
      sample.reviewedPcl=await page.evaluate(({side,angle})=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true,dense:angle>=90,graph:angle>=90}),{side,angle});
      assert.equal(sample.reviewedPcl.models+sample.reviewedPcl.errors.length*2,2);
@@ -228,7 +236,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm,denseReview:b.denseReview,graphReview:b.graphReview};
      })
     }));
-    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
+    const coupledKnee=samples.map(s=>({angle:s.angle,reports:s.coupledKnee.reports}));
+    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,coupledKnee,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
@@ -242,6 +251,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('PCL_REVIEWED_COMPARISON '+JSON.stringify(evidenceReports.map(r=>({side:r.side,reviewed:r.reviewedPcl,errors:r.reviewedErrors}))));
   console.log('PCL_DENSE_REFINEMENT '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.denseReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.denseReview.status,evaluated:s.denseReview.evaluated,depthBefore:s.denseReview.standard.maxDepthMm,depthAfter:s.denseReview.after.maxDepthMm,samplesBefore:s.denseReview.standard.penetrating,samplesAfter:s.denseReview.after.penetrating}))))));
   console.log('PCL_GRAPH_ROUTE '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.graphReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.graphReview.status,states:s.graphReview.states,evaluated:s.graphReview.evaluated,depthBefore:s.graphReview.before.maxDepthMm,depthAfter:s.graphReview.after.maxDepthMm,samplesBefore:s.graphReview.before.penetrating,samplesAfter:s.graphReview.after.penetrating}))))));
+  console.log('KNEE_COUPLED_SENSITIVITY '+JSON.stringify(evidenceReports.flatMap(r=>(r.coupledKnee||[]).map(s=>({side:r.side,angle:s.angle,reports:s.reports.map(({id,baselineChordMm,rotatedChordMm,combinedChordMm})=>({id,baselineChordMm,rotatedChordMm,combinedChordMm}))})))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
