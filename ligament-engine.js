@@ -338,6 +338,71 @@ function createSpine(bones,vertices,anchor,chain){
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine};
+
+// Stage 9: experimental craniovertebral and pelvic bands.
+// Local anatomical seed regions, not medical-grade attachment footprints.
+function createAxialEnds(bones,vertices,anchor){
+ const bands=[],errors=[],occ=bones.findIndex(b=>/^occipital bone$/i.test(b[0])),atlas=23,axisId=24,sac=195,coc=199,L5=15;
+ if(occ<0||!/atlas/i.test(bones[atlas]?.[0]||'')||!/axis/i.test(bones[axisId]?.[0]||'')||!/coccyx/i.test(bones[coc]?.[0]||''))return {bands,errors:[{message:'Axial mapping',occ,atlas,axisId,sac,coc}]};
+ const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3];return [a[0]+x*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+ // Restrict attachment selection on large bones to the region adjacent to the other bone.
+ const nearestLocal=(id,p,restrict)=>{
+  let best=Infinity,point=null;
+  for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){
+   const q=[vertices[i],vertices[i+1],vertices[i+2]];
+   if(restrict&&!restrict(q))continue;
+   const d=dot(sub(q,p),sub(q,p));if(d<best){best=d;point=q;}
+  }
+  if(!point||Math.sqrt(best)>25)throw Error('Axial landmark '+id+' residual '+Math.sqrt(best).toFixed(2));
+  return {point,distance:Math.sqrt(best)};
+ };
+ function emit(region,side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ar=null,br=null){
+  try{
+   const a=nearestLocal(aId,aSeed,ar),b=nearestLocal(bId,bSeed,br),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>180)throw Error('Axial band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
+   bands.push({id,name,region,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({region,side,id,message:String(error.message||error)});}
+ }
+ const c=(id)=>seed(id,.5,.5,.5),aC=c(atlas),xC=c(axisId);
+ const nearOcc=(x,y,z)=>[aC[0]+x,aC[1]+y,aC[2]+z];
+ const lowOcc=q=>q[2]<aC[2]+35;
+ const mid='midline',neck='upper-cervical',pelvis='pelvis';
+ emit(neck,mid,'AAOM','Передняя атлантозатылочная мембрана',occ,atlas,nearOcc(0,-14,19),seed(atlas,.5,.04,.86),5,1.1,1,lowOcc);
+ emit(neck,mid,'PAOM','Задняя атлантозатылочная мембрана',occ,atlas,nearOcc(0,20,19),seed(atlas,.5,.96,.85),5,1.1,1,lowOcc);
+ emit(neck,mid,'AAAM','Передняя атлантоосевая мембрана',atlas,axisId,seed(atlas,.5,.04,.15),seed(axisId,.5,.10,.55),4,1.05,1);
+ emit(neck,mid,'PAAM','Задняя атлантоосевая мембрана',atlas,axisId,seed(atlas,.5,.96,.15),seed(axisId,.5,.85,.58),4,1.05,1);
+ emit(neck,mid,'APICAL','Связка верхушки зуба',axisId,occ,seed(axisId,.5,.25,.98),nearOcc(0,-10,17),1.2,.65,.3,null,lowOcc);
+ emit(neck,mid,'TECT','Покровная мембрана',axisId,occ,seed(axisId,.5,.45,.56),nearOcc(0,-5,24),5.2,1.15,1,null,lowOcc);
+ emit(neck,mid,'TAL-C1','Поперечная связка атланта',atlas,atlas,seed(atlas,.29,.45,.5),seed(atlas,.71,.45,.5),3.7,1.2,2);
+ for(const s of [-1,1]){
+  const side=s>0?'left':'right';
+  emit(neck,side,'ALAR','Крыловидная связка',axisId,occ,seed(axisId,.5+s*.12,.3,.85),nearOcc(s*15,0,20),2.1,1.0,1,null,lowOcc);
+ }
+ // Nuchal ligament rendered as a simplified occiput-to-C7 band; intermediate insertions deferred.
+ const c7=c(19);emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,4,q=>q[2]<aC[2]+55);
+ for(const s of [-1,1]){
+  const side=s>0?'left':'right',hip=s>0?101:0,mirror=x=>s>0?x:1-x,P=(id,x,y,z)=>seed(id,mirror(x),y,z);
+  const a=P(sac,.81,.24,.78),p=P(sac,.79,.83,.76);
+  const specs=[
+   ['SI-A','Передняя крестцово-подвздошная',sac,hip,a,P(hip,.11,.44,.76),5,1.5,1],
+   ['SI-P','Задняя крестцово-подвздошная',sac,hip,p,P(hip,.13,.89,.83),5.5,1.7,1],
+   ['SI-I','Межкостная крестцово-подвздошная',sac,hip,P(sac,.92,.55,.88),P(hip,.07,.70,.82),5,2,1],
+   ['ST','Крестцово-бугорная',sac,hip,P(sac,.74,.85,.32),P(hip,.37,.73,.08),5.8,1.8,4],
+   ['SS','Крестцово-остистая',sac,hip,P(sac,.74,.63,.24),P(hip,.25,.82,.32),4.3,1.4,2],
+   ['IL-A','Подвздошно-поясничная — передний пучок',L5,hip,P(L5,.95,.45,.5),P(hip,.34,.64,.96),5,1.5,2],
+   ['IL-P','Подвздошно-поясничная — задний пучок',L5,hip,P(L5,.92,.75,.5),P(hip,.24,.81,.94),4.5,1.4,2],
+   ['SC-L','Латеральная крестцово-копчиковая',sac,coc,P(sac,.60,.6,.07),P(coc,.86,.5,.86),2,1,1]
+  ];
+  for(const [id,name,aId,bId,A,B,w,d,bow] of specs)emit(pelvis,side,id,name,aId,bId,A,B,w,d,bow);
+ }
+ emit(pelvis,mid,'SC-V','Передняя крестцово-копчиковая',sac,coc,seed(sac,.5,.18,.04),seed(coc,.5,.12,.87),3,1,1);
+ emit(pelvis,mid,'SC-D','Задняя крестцово-копчиковая',sac,coc,seed(sac,.5,.82,.04),seed(coc,.5,.88,.87),3,1,1);
+ emit(pelvis,mid,'PUB-S','Верхняя лобковая',101,0,seed(101,.04,.22,.35),seed(0,.96,.22,.35),3.5,1.2,1);
+ emit(pelvis,mid,'PUB-I','Нижняя лобковая',101,0,seed(101,.04,.22,.19),seed(0,.96,.22,.19),3.5,1.2,1);
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
