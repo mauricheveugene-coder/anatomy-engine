@@ -1,0 +1,37 @@
+name: Ligament visual audit
+on:
+  push:
+    branches: [ligaments-release-candidate]
+    paths:
+      - 'ligament-engine.js'
+      - 'engine.js'
+      - 'tests/ligament-visual.cjs'
+      - '.github/workflows/ligament-visual.yml'
+  pull_request:
+    paths:
+      - 'ligament-engine.js'
+      - 'engine.js'
+      - 'tests/ligament-visual.cjs'
+      - '.github/workflows/ligament-visual.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/ligament-visual.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ligament-visual-audit
+          path: ligament-visual-audit/

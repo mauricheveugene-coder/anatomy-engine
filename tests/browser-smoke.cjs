@@ -9,9 +9,62 @@ const assert=require('node:assert/strict');
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
+   // Ligament integration: exercise actual collapsed multiselect UI.
+   {
+    const allLig=await page.evaluate(()=>window.anatomyLigaments());
+    for(const [key,n] of [['knees',8],['elbows',10],['jaw',8],['hips',12],['ankles',30],['hands',80],['shoulders',17],['spine',164],['axialEnds',30],['thorax',124]])assert.equal(allLig[key].length,n,key);
+    for(const key of ['elbow','jaw','hip','ankle','hand','shoulder','spine','axialEnd','thorax'])assert.deepEqual(allLig[key+'Errors'],[],key);
+    await openGroup(page,'ligament');
+    const checks=page.locator('#filterList-ligament input');
+    assert.equal(await checks.count(),483+allLig.legacyShoulderBands);
+    const values=await checks.evaluateAll(els=>els.map(e=>e.value));assert.equal(new Set(values).size,values.length);
+    await page.locator('#filterList-ligament input[value="knee:left:ACL"]').check();
+    await page.waitForFunction(()=>window.anatomyLigaments().triangles===260);
+    await page.locator('#filterList-ligament input[value="thorax:right:R12-RAD"]').check();
+    await page.waitForFunction(()=>window.anatomyLigaments().triangles===520);
+    assert.deepEqual((await page.evaluate(()=>window.anatomyLigaments().selected)).sort(),['knee:left:ACL','thorax:right:R12-RAD']);
+    // Exercise opt-in correction on the selected knee band and retain anchor coordinates.
+    const preview=await page.evaluate(()=>{
+     const anchors=window.anatomyLigaments().knees;
+     const before=window.anatomyLigamentCollisionAudit({group:'knee'});
+     const on=window.anatomyLigamentCorrection('knee');
+     const after=window.anatomyLigamentCollisionAudit({group:'knee',corrected:true});
+     const unchanged=JSON.stringify(anchors)===JSON.stringify(window.anatomyLigaments().knees);
+     const off=window.anatomyLigamentCorrection(null);
+     return {before,after,on,off,unchanged};
+    });
+    assert.equal(preview.before.models,8);assert.equal(preview.after.models,8);
+    assert.equal(preview.on.enabled,true);assert.equal(preview.off.enabled,false);assert(preview.unchanged);
+    assert(preview.after.reports.every(x=>Number.isFinite(x.maxDepthMm)));
+    console.log(name+': ligament preview SDF audit '+JSON.stringify({before:preview.before.flaggedModels,after:preview.after.flaggedModels,loaded:preview.after.loadedBoneFields,total:preview.after.totalBones,unknown:preview.after.unknownSamples}));
+    const geometry=await page.evaluate(()=>window.anatomyLigamentGeometryAudit());assert.equal(geometry.models,483);assert.equal(geometry.closed,483);assert.equal(geometry.flagged,0);
+    if(await page.locator('#layer').getAttribute('aria-pressed')==='true')await clickControl(page,'layer');
+    const tissueAudit=await page.evaluate(()=>window.anatomyLigamentMuscleContact({group:'elbow'}));
+    assert.equal(tissueAudit.reports.length,10);
+    assert.equal(tissueAudit.forceCoupling,false);
+    assert(tissueAudit.reports.every(x=>x.status==='unavailable'));
+    assert(tissueAudit.coverage.every(x=>x.availableMeshes===0));
+    await clickControl(page,'filterReset');
+    await page.waitForFunction(()=>window.anatomyLigaments().selected.length===0&&window.anatomyLigaments().triangles>=483*260);
+    // Change only knee mechanics, then restore it: unaffected bands must be reused.
+    const perfBefore=await page.evaluate(()=>window.anatomyLigamentPerformance());
+    await page.evaluate(()=>window.anatomyLigamentMechanics('knee'));
+    await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfBefore.builds);
+    const perfAfter=await page.evaluate(()=>window.anatomyLigamentPerformance());
+    assert.equal(perfAfter.lastRebuilt,8);assert(perfAfter.lastReused>=475);
+    assert(perfAfter.partialUploads>perfBefore.partialUploads);
+    assert(perfAfter.uploadedBytes-perfBefore.uploadedBytes===8*260*18*4);
+    await page.evaluate(()=>window.anatomyLigamentMechanics(null));
+    await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfAfter.builds);
+    console.log(name+': ligament incremental GPU transfer '+JSON.stringify({rebuilt:perfAfter.lastRebuilt,reused:perfAfter.lastReused,bytes:perfAfter.uploadedBytes-perfBefore.uploadedBytes,total:perfAfter.bytes}));
+    await clickControl(page,'jointLayer');
+    await page.waitForFunction(()=>!window.anatomyLigaments().visible);
+    if(await page.locator('#assemblyToggle').getAttribute('aria-expanded')==='true')await page.locator('#assemblyToggle').click();
+    console.log(name+': ligament registration, filter selection and reset passed');
+   }
    const initial=await page.evaluate(()=>({joints:window.anatomyJointSpec(),info:document.getElementById('info').textContent,canvas:document.getElementById('c').width}));
    assert(initial.joints.length>=12);assert(await page.evaluate(()=>window.anatomyJointSpec().every((j,i)=>j.m.every((m,k)=>m.value===window.anatomyJointValue(i,k)))));await page.waitForFunction(()=>window.anatomyDental().vertices>0);const dental=await page.evaluate(()=>window.anatomyDental());assert.equal(dental.count,28);assert.equal(dental.fields,28);assert.equal(dental.teeth.filter(t=>t.parent===102).length,14);await page.locator("#joint").selectOption("13");await page.locator("#bend").fill("25");await page.waitForFunction(()=>window.anatomyJointSpec()[13].m[0].value>24);await page.waitForFunction(before=>{const a=window.anatomyDental().teeth;return a.filter(t=>t.parent===102).every(t=>Math.hypot(...t.center.map((v,k)=>v-before.find(b=>b.id===t.id).center[k]))>1);},dental.teeth);const opened=await page.evaluate(()=>window.anatomyDental().teeth);assert(opened.filter(t=>t.parent!==102).every(t=>Math.hypot(...t.center.map((v,k)=>v-dental.teeth.find(b=>b.id===t.id).center[k]))<.01));for(const deg of [10,20,30]){await page.locator('#bend').fill(String(deg));await page.waitForFunction(a=>window.anatomyJaw().angle===a,deg);const j=await page.evaluate(()=>window.anatomyJaw());assert(j.condyles.every(c=>Math.abs(c.delta[1]-j.command.shift[1])<.02&&Math.abs(c.delta[2]-j.command.shift[2])<.02),JSON.stringify(j));console.log('C16_JAW_BROWSER '+JSON.stringify(j));}await page.locator("#bend").fill("0");await page.waitForFunction(()=>window.anatomyJointSpec()[13].m[0].value===0);await page.waitForFunction(before=>window.anatomyDental().teeth.every(t=>Math.hypot(...t.center.map((v,k)=>v-before.find(b=>b.id===t.id).center[k]))<.01),dental.teeth);assert(await page.evaluate(()=>window.anatomyJaw().condyles.every(c=>Math.hypot(...c.delta)<.01)));assert(await page.evaluate(()=>window.anatomyJointSpec().every((j,i)=>j.m.every((m,k)=>m.value===window.anatomyJointValue(i,k)))));assert(initial.canvas>0);assert(!/Ошибка рендера|WebGL недоступен/.test(initial.info),initial.info);
-   const releaseTitle=await page.title();assert.match(releaseTitle,/^Anatomy Engine \d+\.\d+\.\d+[a-z]?$/);assert.equal((await page.locator('h2').textContent()).trim(),releaseTitle+' · C20','Release header must match the document title');
+   const releaseTitle=await page.title();const releaseMatch=releaseTitle.match(/^Anatomy Engine (\d+\.\d+\.\d+[a-z]?)(?: · Organs (V\d+))?$/);assert(releaseMatch,'Unexpected release title: '+releaseTitle);const expectedHeader='Anatomy Engine '+releaseMatch[1]+' · C20'+(releaseMatch[2]?' / '+releaseMatch[2]:'');assert.equal((await page.locator('h2').textContent()).trim(),expectedHeader,'Release header must match the document title');
    await page.waitForFunction(()=>window.anatomyOrgans()?.loaded&&window.anatomyOrgans().error==='',{},{timeout:120000});const eyes=await page.evaluate(()=>window.anatomyOrgans());assert.equal(eyes.meshes.length,12);assert.equal(eyes.larynx.length,7);if(!eyes.visible)await clickControl(page,'organLayer');await page.waitForFunction(()=>window.anatomyOrgans().eyeDraws>0);await clickControl(page,'organLayer');await page.waitForFunction(()=>!window.anatomyOrgans().visible&&window.anatomyOrgans().eyeDraws===0);await clickControl(page,'nerveLayer');await page.waitForFunction(()=>window.anatomyOrgans().nervesVisible&&window.anatomyOrgans().visibleMeshes.length===2);await clickControl(page,'nerveLayer');await page.waitForFunction(()=>!window.anatomyOrgans().nervesVisible&&window.anatomyOrgans().visibleMeshes.length===0);
    await selectControl(page,'cartilageSelect','airway');await page.waitForFunction(()=>window.anatomyAirwayCartilage().loaded&&window.anatomyAirwayCartilage().bronchLoaded&&window.anatomyAirwayCartilage().drawCalls===19&&window.anatomyOrgans().cartDraws>0,{},{timeout:120000});const airway=await page.evaluate(()=>window.anatomyAirwayCartilage());assert.equal(airway.error,'');assert.equal(airway.version,'V13');assert.equal(airway.meshes.length,19);assert.equal(airway.vertices,175899);assert.equal(airway.triangles,350310);await selectControl(page,'cartilageSelect','all');await clickControl(page,'cartilageLayer');await page.waitForFunction(()=>!window.anatomyAirwayCartilage().visible&&window.anatomyAirwayCartilage().drawCalls===0);
    for(const width of [320,390,430]){await page.setViewportSize({width,height:844});for(const group of ['assembly','tools','filter']){await openPanel(page,group);const layout=await page.evaluate(name=>{const panel=document.getElementById(name+'Panel'),p=panel.getBoundingClientRect(),others=['assembly','tools','filter'].filter(x=>x!==name).map(x=>document.getElementById(x+'Panel'));return {width:p.width,height:p.height,left:p.left,right:p.right,viewport:innerWidth,exclusive:others.every(el=>el.inert&&el.getAttribute('aria-hidden')==='true')};},group);assert(layout.width>0&&layout.height>0&&layout.left>=-1&&layout.right<=layout.viewport+1&&layout.exclusive,JSON.stringify({width,group,layout}));}}await page.setViewportSize({width:390,height:844});await clickControl(page,'jointLayer');await page.waitForFunction(()=>window.anatomyLigaments()?.visible&&window.anatomyLigaments().triangles>0);const lig=await page.evaluate(()=>window.anatomyLigaments());assert.equal(lig.knees.length,8);assert(lig.knees.every(x=>Number.isFinite(x.lengthMm)&&x.lengthMm>0));assert.equal(await page.locator('#jointLayer').getAttribute('aria-label'),'Связки');await clickControl(page,'jointLayer');await page.waitForFunction(()=>!window.anatomyLigaments().visible);
@@ -30,7 +83,7 @@ const assert=require('node:assert/strict');
     };
    });
    await openPanel(page,'tools');const sideControls=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();const s=r('resetView'),o=r('opacityBtn'),c=r('collisionLayer');return {aligned:Math.abs(s.left-o.left)<1&&Math.abs(o.left-c.left)<1,stack:s.bottom<=o.top+1&&o.bottom<=c.top+1,round:[s,o,c].every(x=>Math.abs(x.width-x.height)<1&&x.width>0)};});assert(sideControls.aligned&&sideControls.stack&&sideControls.round,JSON.stringify(sideControls));
-   await openPanel(page,'filter');const categories=await page.locator('#filterPanel details summary span').allTextContents();assert.equal(categories.length,7);assert(categories.includes('Кровеносные сосуды')&&categories.includes('Нервная система'));const musclesList=await openGroup(page,'muscle');await musclesList.locator('input[value="biceps"]').check();await musclesList.locator('input[value="triceps"]').check();const cartList=await openGroup(page,'cartilage');await cartList.locator('input[value="knee"]').check();assert.deepEqual(await page.evaluate(()=>window.anatomyStructureSelection().muscle),['biceps','triceps']);assert.deepEqual(await page.evaluate(()=>window.anatomyStructureSelection().cartilage),['knee']);assert.equal(await page.locator('#filterCount').textContent(),'3 выбрано');await clickControl(page,'filterReset');assert(Object.values(await page.evaluate(()=>window.anatomyStructureSelection())).every(x=>x.length===0));assert.equal(await page.locator('#filterPanel input:checked').count(),0);assert(await page.locator('#filterReset').isDisabled());assert.equal(await page.locator('#filterCount').textContent(),'0 выбрано');if(await page.locator('#layer').getAttribute('aria-pressed')==='true')await clickControl(page,'layer');if(await page.locator('#cartilageLayer').getAttribute('aria-pressed')==='true')await clickControl(page,'cartilageLayer');const discResponse=await page.request.get('http://127.0.0.1:8000/disc-data.json');assert(discResponse.ok(),'Disc geometry imported');assert.equal((await discResponse.json()).meshes.length,23);const articularResponse=await page.request.get('http://127.0.0.1:8000/articular-data.json');assert(articularResponse.ok(),'Articular data imported');
+   await openPanel(page,'filter');const categories=await page.locator('#filterPanel .ae-filter-scroll > details.ae-filter-group > summary > span:first-child').allTextContents();const expectedCategories=['Кости','Мышцы','Хрящи','Связки','Органы','Кровеносные сосуды','Нервная система'];if(releaseMatch[2]&&Number(releaseMatch[2].slice(1))>=110)expectedCategories.push('Лимфатическая система');assert.deepEqual(categories,expectedCategories,'Anatomical structure categories must match the release');const musclesList=await openGroup(page,'muscle');await musclesList.locator('input[value="biceps"]').check();await musclesList.locator('input[value="triceps"]').check();const cartList=await openGroup(page,'cartilage');await cartList.locator('input[value="knee"]').check();assert.deepEqual(await page.evaluate(()=>window.anatomyStructureSelection().muscle),['biceps','triceps']);assert.deepEqual(await page.evaluate(()=>window.anatomyStructureSelection().cartilage),['knee']);assert.equal(await page.locator('#filterCount').textContent(),'3 выбрано');await clickControl(page,'filterReset');assert(Object.values(await page.evaluate(()=>window.anatomyStructureSelection())).every(x=>x.length===0));assert.equal(await page.locator('#filterPanel input:checked').count(),0);assert(await page.locator('#filterReset').isDisabled());assert.equal(await page.locator('#filterCount').textContent(),'0 выбрано');if(await page.locator('#layer').getAttribute('aria-pressed')==='true')await clickControl(page,'layer');if(await page.locator('#cartilageLayer').getAttribute('aria-pressed')==='true')await clickControl(page,'cartilageLayer');const discResponse=await page.request.get('http://127.0.0.1:8000/disc-data.json');assert(discResponse.ok(),'Disc geometry imported');assert.equal((await discResponse.json()).meshes.length,23);const articularResponse=await page.request.get('http://127.0.0.1:8000/articular-data.json');assert(articularResponse.ok(),'Articular data imported');
    const response=await page.request.get('http://127.0.0.1:8000/sdf-regions/manifest.json');assert(response.ok(),'Regional manifest must be available');const manifest=await response.json();assert.equal(Object.values(manifest.regions).flatMap(x=>x.ids).length,188,'All regional SDF fields must be imported');await page.waitForFunction(()=>window.anatomyRegionalSdf().ready||window.anatomyRegionalSdf().error,{},{timeout:120000});assert.equal(await page.evaluate(()=>window.anatomyRegionalSdf().error),'');assert.equal(await page.evaluate(()=>window.anatomyRegionalSdf().fieldIds.length),188);assert.equal(await page.evaluate(()=>window.anatomyRegionalSdf().fetches),16);assert(await page.evaluate(()=>window.anatomyRegionalSdf().decodedBytes<=24*1024*1024));await selectControl(page,'sel','-1');
    await clickControl(page,'cartilageLayer');await page.waitForFunction(()=>window.anatomyCartilage().visible&&window.anatomyCartilage().articularMeshes===546&&window.anatomyCartilage().vertices>0);await page.waitForFunction(()=>window.anatomyCartilage().meshes===629,{},{timeout:30000});assert.equal(await page.evaluate(()=>window.anatomyCartilage().error),'');await selectControl(page,'cartilageSelect','labrum');await page.waitForFunction(()=>window.anatomyLabra().meshes===4&&window.anatomyLabra().vertices>0&&window.anatomyLabra().contacts.every(x=>x.complete&&Number.isFinite(x.residualMm)),{},{timeout:30000});assert.equal(await page.evaluate(()=>window.anatomyLabra().error),'');await selectControl(page,'cartilageSelect','wrist');await page.waitForFunction(()=>window.anatomyCartilage().contacts.filter(x=>x.id.includes(':wrist:')).length===6&&window.anatomyCartilage().contacts.filter(x=>x.id.includes(':wrist:')).every(x=>x.complete),{},{timeout:30000});await selectControl(page,'cartilageSelect','intertarsal');await page.waitForFunction(()=>{const a=window.anatomyCartilage().contacts.filter(x=>x.id.includes(':intertarsal:'));return a.length>0&&a.every(x=>x.complete&&Number.isFinite(x.residualMm));},{},{timeout:30000});await selectControl(page,'cartilageSelect','meniscus');await page.waitForFunction(()=>window.anatomyMenisci().meshes===4&&window.anatomyMenisci().vertices>0||window.anatomyMenisci().error,{},{timeout:30000});assert.equal(await page.evaluate(()=>window.anatomyMenisci().error),'');assert(await page.evaluate(()=>window.anatomyMenisci().contacts.every(v=>v.complete&&Number.isFinite(v.residualMm))));await selectControl(page,'cartilageSelect','disc');await page.waitForFunction(()=>window.anatomyDiscs().meshes===23&&window.anatomyDiscs().vertices>0||window.anatomyDiscs().error,{},{timeout:30000});assert.equal(await page.evaluate(()=>window.anatomyDiscs().error),'');assert(await page.evaluate(()=>window.anatomyDiscs().volumes.every(v=>Number.isFinite(v.ratio)&&v.restVolume>0&&Math.abs(v.ratio-1)<.02)));for(const [joint,count] of [['facet',96],['costovertebral-head',80],['costotransverse',40]]){await selectControl(page,'cartilageSelect',joint);await page.waitForFunction(([j,n])=>{const x=window.anatomyCartilage().contacts.filter(x=>x.id.includes(':'+j+':'));return x.length===n&&x.every(t=>t.complete&&Number.isFinite(t.residualMm));},[joint,count],{timeout:60000});}
    await selectControl(page,'cartilageSelect','facet');await page.locator('#joint').selectOption('12');await page.locator('#bend').fill('15');await page.waitForFunction(()=>window.anatomyJointSpec()[12].m[0].value===15);await page.waitForFunction(()=>window.anatomyCartilage().contacts.filter(x=>x.id.includes(':facet:')).every(x=>x.complete&&Number.isFinite(x.residualMm)),{},{timeout:60000});console.log('C14_MOVEMENT '+JSON.stringify(await page.evaluate(()=>{const t=window.anatomyCartilage().contacts.filter(x=>x.id.includes(':facet:'));return {count:t.length,maxResidualMm:Math.max(...t.map(x=>x.residualMm))};})));await page.locator('#bend').fill('0');await page.waitForFunction(()=>window.anatomyJointSpec()[12].m[0].value===0);for(const [joint,count] of [['sacroiliac',4],['pubic-symphysis',2]]){await selectControl(page,'cartilageSelect',joint);await page.waitForFunction(([j,n])=>{const x=window.anatomyCartilage().contacts.filter(x=>x.id.includes(':'+j+':'));return x.length===n&&x.every(t=>t.complete&&Number.isFinite(t.residualMm));},[joint,count],{timeout:60000});}
@@ -96,7 +149,67 @@ const assert=require('node:assert/strict');
    const muscles=await page.evaluate(()=>window.anatomyMuscleDiagnostics());
    assert.equal(muscles.length,16,'expected 16 arm muscle meshes');
    assert(muscles.every(m=>Number.isFinite(m.restVolume)&&m.restVolume>0&&Number.isFinite(m.volumeRatio)),'finite muscle geometry');
+   await page.waitForFunction(()=>window.anatomyLigamentMuscleContact({group:'elbow'}).coverage.every(x=>x.availableMeshes>0),{},{timeout:30000});
+   for(const group of ['elbow','shoulder-girdle']){
+    const tissue=await page.evaluate(group=>({vertices:window.anatomyLigamentMuscleContact({group}),surface:window.anatomyLigamentMuscleContact({group,mode:'surface'})}),group);
+    assert.equal(tissue.surface.reports.length,tissue.vertices.reports.length);
+    assert(tissue.surface.coverage.every(x=>x.indexedTriangles>0));
+    assert.equal(tissue.surface.signedPenetration,false);
+    assert.equal(tissue.surface.forceCoupling,false);
+    for(const r of tissue.surface.reports){
+     assert(r.status!=='unavailable');
+     assert(r.minDistanceMm===null||r.minDistanceMm<=2+1e-8);
+    }
+    console.log(name+': LIGAMENT_TISSUE_SURFACE '+JSON.stringify({group,coverage:tissue.surface.coverage,nearbyModels:tissue.surface.reports.filter(r=>r.status==='nearby-vertices').length,nearMixed:tissue.surface.reports.reduce((n,r)=>n+r.nearMixed,0)}));
+   }
+
    assert.equal(await page.locator('#layer').getAttribute('aria-pressed'),'true');
+   const tissueReuse=await page.evaluate(()=>{
+    const first=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+    const before=window.anatomyLigamentTissueCache();
+    const second=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+    const after=window.anatomyLigamentTissueCache();
+    return {before,after,equal:JSON.stringify(first.reports)===JSON.stringify(second.reports)};
+   });
+   assert(tissueReuse.equal);assert.equal(tissueReuse.after.builds,tissueReuse.before.builds);
+   assert.equal(tissueReuse.after.hits-tissueReuse.before.hits,2);
+   console.log(name+': LIGAMENT_TISSUE_CACHE '+JSON.stringify(tissueReuse));
+   const clearanceReport=await page.evaluate(()=>{
+    const before=JSON.stringify(window.anatomyLigaments());
+    const report=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface',clearancePreview:true});
+    return {report,unchanged:before===JSON.stringify(window.anatomyLigaments())};
+   });
+   assert(clearanceReport.unchanged);assert(clearanceReport.report.previewOnly);
+   for(const r of clearanceReport.report.reports){assert(r.clearance);if(r.clearance.before){assert(r.clearance.after.count<=r.clearance.before.count);assert(r.clearance.after.worst<=r.clearance.before.worst+1e-8);}}
+   console.log(name+': LIGAMENT_CLEARANCE '+JSON.stringify({completeBoneCoverage:clearanceReport.report.completeBoneCoverage,results:clearanceReport.report.reports.map(r=>({key:r.key,...r.clearance}))}));
+   // Exercise actual posed tissue index invalidation and recovery, not only repeated queries.
+   const tissueMotion=[];
+   const elbowStart=await page.evaluate(()=>window.anatomyJointValue(1,0));
+   await page.locator('#joint').selectOption('1');
+   await page.locator('#motion').selectOption('0');
+   try{
+    for(const angle of [45,90].filter(a=>Math.abs(a-elbowStart)>.01)){
+     const prior=await page.evaluate(()=>window.anatomyLigamentTissueCache());
+     await page.locator('#bend').fill(String(angle));
+     await page.waitForFunction(a=>Math.abs(window.anatomyJointValue(1,0)-a)<.01,angle);
+     await page.waitForFunction(()=>window.anatomyLigamentMuscleContact({group:'elbow'}).coverage.every(x=>x.availableMeshes===x.totalMeshes&&x.availableMeshes>0),{},{timeout:30000});
+     const result=await page.evaluate(()=>{
+      const a=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+      const first=window.anatomyLigamentTissueCache();
+      const b=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface'});
+      const second=window.anatomyLigamentTissueCache();
+      return {first,second,equal:JSON.stringify(a.reports)===JSON.stringify(b.reports),available:a.coverage.every(x=>x.indexedTriangles>0),models:a.reports.length};
+     });
+     assert(result.first.revision>prior.revision);assert(result.first.builds>prior.builds);
+     assert(result.available&&result.equal);assert.equal(result.models,10);
+     assert.equal(result.second.builds,result.first.builds);assert.equal(result.second.hits-result.first.hits,2);
+     tissueMotion.push({angle,...result});
+    }
+   }finally{
+    await page.locator('#bend').fill(String(elbowStart));
+    await page.waitForFunction(a=>Math.abs(window.anatomyJointValue(1,0)-a)<.01,elbowStart);
+   }
+   console.log(name+': LIGAMENT_TISSUE_MOTION '+JSON.stringify(tissueMotion));
    await clickControl(page,'skeletal');
    await page.waitForTimeout(500);
    assert.equal(await page.locator('#skeletal').getAttribute('aria-pressed'),'false');
