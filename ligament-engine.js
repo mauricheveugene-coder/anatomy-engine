@@ -29,7 +29,7 @@ const AnatomyLigaments=Object.freeze((()=>{
  // no modification of anchor coordinates and no clinical constraint claims.
  function correctRings(rings,push){
   if(typeof push!=='function')return;
-  const N=rings.length-1,original=rings.map(r=>r.map(p=>p.slice()));
+  const N=rings.length-1,original=rings.map(r=>r.map(p=>p.slice())),moved=new Set();
   for(let i=1;i<N;i++){
    const limit=6*Math.min(1,i/2,(N-i)/2);let offset=[0,0,0];
    for(let pass=0;pass<4;pass++){
@@ -43,10 +43,10 @@ const AnatomyLigaments=Object.freeze((()=>{
     const step=mul(best,Math.min(1,2/mag)),next=add(offset,step),d=length(next);
     offset=d>limit?mul(next,limit/d):next;
    }
-   for(let j=0;j<rings[i].length;j++)rings[i][j]=[...add(original[i][j].slice(0,3),offset),...original[i][j].slice(3)];
+   if(length(offset)>1e-8){moved.add(i);for(let j=0;j<rings[i].length;j++)rings[i][j]=[...add(original[i][j].slice(0,3),offset),...original[i][j].slice(3)];}
   }
   // Update normals of translated rings from longitudinal and transverse tangents.
-  for(let i=1;i<N;i++)for(let j=0;j<rings[i].length;j++){
+  for(let i=1;i<N;i++)if(moved.has(i-1)||moved.has(i)||moved.has(i+1))for(let j=0;j<rings[i].length;j++){
    const m=rings[i].length,p=rings[i][j],a=sub(rings[i+1][j].slice(0,3),rings[i-1][j].slice(0,3)),b=sub(rings[i][(j+1)%m].slice(0,3),rings[i][(j+m-1)%m].slice(0,3));
    const c=cross(a,b);if(length(c)<1e-8)continue;
    const n=unit(c),ref=p.slice(3);p.splice(3,3,...(dot(n,ref)<0?mul(n,-1):n));
