@@ -395,12 +395,19 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
  }
  for(let id=0;id<bones.length;id++)for(let opp=0;opp<bones.length;opp++){if(id===opp||!(mobile.has(id)||mobile.has(opp))||!overlap(bounds[id],bounds[opp]))continue;const r=row('bone',id,opp,'surface',1),[start,end]=range(id);for(let i=start;i<end;i+=6)sample(r,[pose[i],pose[i+1],pose[i+2]]);rows.push(r);}
  const cart=articularMeshes.filter(x=>['shoulder','acromioclavicular','sternoclavicular'].includes(x.state.mesh.joint));
- for(const entry of cart){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone));for(const opp of m.opponents)for(const part of ['base','outer']){const r=row('cartilage',m.id,opp,part,.1);for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*m.v[j]+f[2][k]*m.v[j+1]+f[3][k]*m.v[j+2]);sample(r,p);}rows.push(r);}}
+ // Compare undeformed and current deformed shell geometry independently.
+ const renderedState=[];
+ for(const entry of cart){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone)),pos=entry.state.pos,valid=!!pos&&pos.length>=m.baseVertexCount*6&&Array.from(pos).every(Number.isFinite);
+  renderedState.push({id:m.id,valid,active:!!entry.state.active,dirty:!!entry.dirty});
+  for(const opp of m.opponents)for(const part of ['base','outer'])for(const [kind,vertices] of [['cartilage',m.v],...(valid?[['cartilageRendered',pos]]:[])]){const r=row(kind,m.id,opp,part,.1);for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*vertices[j]+f[2][k]*vertices[j+1]+f[3][k]*vertices[j+2]);sample(r,p);}rows.push(r);}}
  for(const r of rows)if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds)throw Error('C21 contact accounting');
  const sum=kind=>{const a=rows.filter(r=>r.kind===kind);return {rows:a.length,sampled:a.reduce((s,r)=>s+r.sampled,0),inGrid:a.reduce((s,r)=>s+r.inGrid,0),unknown:a.reduce((s,r)=>s+r.unknown,0),contradictory:a.reduce((s,r)=>s+r.contradictory,0),penetrating:a.reduce((s,r)=>s+r.penetrating,0),maxMm:Math.max(0,...a.map(r=>r.maxMm)),loss:a.reduce((s,r)=>s+r.loss,0)};};
- const bone=sum('bone'),cartilage=sum('cartilage'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const bone=sum('bone'),cartilage=sum('cartilage'),cartilageRendered=sum('cartilageRendered'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const renderedComplete=renderedState.length>0&&renderedState.every(x=>x.valid&&!x.active&&!x.dirty)&&cartilageRendered.rows===cartilage.rows;
+ const renderedClear=renderedComplete&&[bone,cartilageRendered].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const topPairs=kind=>rows.filter(r=>r.kind===kind&&(r.penetrating||r.unknown||r.contradictory)).sort((a,b)=>b.maxMm-a.maxMm||b.unknown-a.unknown||b.contradictory-a.contradictory).slice(0,12).map(({id,opponent,part,maxMm,penetrating,unknown,contradictory,loss})=>({id,opponent,part,maxMm,penetrating,unknown,contradictory,loss}));
  const view=ikView(),marks=rows.filter(r=>r.penetrating>0&&r.point).map(r=>({kind:r.kind,id:r.id,opponent:r.opponent,depthMm:r.maxMm,point:r.point,pixel:projectIK(r.point,view)}));
- return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,frames:[...frames.values()],marks,view:{width:view.w,height:view.h,scale:view.s,mag:view.mag},rows};
+ return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,cartilageRendered,renderedState,renderedComplete,renderedClear,topPairs:{bone:topPairs('bone'),cartilage:topPairs('cartilage'),cartilageRendered:topPairs('cartilageRendered')},frames:[...frames.values()],marks,view:{width:view.w,height:view.h,scale:view.s,mag:view.mag},rows};
 };
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
