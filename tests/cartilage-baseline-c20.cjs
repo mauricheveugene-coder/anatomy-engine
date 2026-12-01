@@ -30,6 +30,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    const registration=await page.evaluate(()=>window.anatomyC20ShoulderRegistration());
    assert.equal(registration.results.length,2);for(const r of registration.results){assert(r.candidates>1&&r.candidate.lengthMm<=5);assert(r.candidate.loss<=r.before.loss+1e-8);assert(r.candidate.baseMaxMm<=r.before.baseMaxMm+1e-8);assert(r.candidate.outerMaxMm<=r.before.outerMaxMm+1e-8);}
    fs.writeFileSync('c20-report/shoulder-registration-'+name+'.json',JSON.stringify(registration,null,2));
+   for(const r of registration.results){const pair=await page.evaluate(({side,shift})=>({before:window.anatomyC20ShoulderPreview(side,[0,0,0]),after:window.anatomyC20ShoulderPreview(side,shift)}),{side:r.side,shift:r.candidate.shiftMm});assert(pair.after.penetrating<=pair.before.penetrating);assert(pair.after.maxMm<=pair.before.maxMm+1e-8);assert.equal(pair.before.width,pair.after.width);assert.equal(pair.before.height,pair.after.height);
+    for(const key of ['before','after']){const p=pair[key];fs.writeFileSync('c20-report/shoulder-'+r.side+'-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
+    console.log('C20_SHOULDER_RENDER '+JSON.stringify({name,...pair}));}
    console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
    await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});

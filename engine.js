@@ -332,6 +332,27 @@ if(c20TestMode)window.anatomyC20ShoulderRegistration=()=>{
  }
  return {scope:'one-pose rigid registration search; not validated joint kinematics; no runtime geometry mutation; 5 mm diagnostic cap',results};
 };
+// Actual isolated LOD0 shoulder render, including attached cartilage, from
+// the same posed mesh and fixed orthographic camera for both comparisons.
+// Scratch WebGL draw only; registration is NOT applied to runtime kinematics.
+if(c20TestMode)window.anatomyC20ShoulderPreview=(side,shift=[0,0,0])=>{
+ if(!['left','right'].includes(side)||!Array.isArray(shift)||shift.length!==3||!shift.every(Number.isFinite)||Math.hypot(...shift)>5.00001)throw Error('Invalid shoulder preview');
+ const hum=side==='left'?77:172,scap=side==='left'?92:186,entries=articularMeshes.filter(e=>e.state.mesh.joint==='shoulder'&&[hum,scap].includes(e.state.mesh.bone));if(entries.length!==2)throw Error('Missing shoulders');
+ prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f])),cart=[],bone=[],markers=[],center=[0,0,0];let centerN=0,penetrating=0,maxMm=0;
+ for(const entry of entries){const st=entry.state,m=st.mesh,f=frameNow(articularFrames.get(m.bone)),offset=m.bone===hum?shift:[0,0,0],field=fields.get(m.bone===hum?scap:hum);if(!field)throw Error('Missing SDF');
+  const w=new Float64Array(st.pos.length);for(let i=0;i<st.pos.length;i+=3){for(let k=0;k<3;k++){const x=f[0][k]+f[1][k]*st.pos[i]+f[2][k]*st.pos[i+1]+f[3][k]*st.pos[i+2];w[i+k]=x+offset[k];if(i<m.baseVertexCount*3)center[k]+=x;}if(i<m.baseVertexCount*3)centerN++;}
+  for(let i=0;i<m.tri.length;i+=3){const a=m.tri[i]*3,b=m.tri[i+1]*3,c=m.tri[i+2]*3,ux=w[b]-w[a],uy=w[b+1]-w[a+1],uz=w[b+2]-w[a+2],vx=w[c]-w[a],vy=w[c+1]-w[a+1],vz=w[c+2]-w[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;for(let j=0;j<3;j++){const v=m.tri[i+j]*3;cart.push(w[v],w[v+1],w[v+2],nx/l,ny/l,nz/l);}}
+  for(let i=m.baseVertexCount*3;i<w.length;i+=3){const q=[w[i],w[i+1],w[i+2]],test=q.map((v,k)=>v-(m.bone===scap?shift[k]:0));if(!sdfContainsWorld(field,...test))continue;const d=test.map((v,k)=>v-field.contactOrigin[k]),depth=Math.max(0,-sdfSample(field,...field.contactAxes.map(a=>a.reduce((s,v,k)=>s+v*d[k],0))));maxMm=Math.max(maxMm,depth);if(depth<=.1)continue;penetrating++;for(let k=0;k<3;k++)for(const sign of [-1,1]){const p=q.slice();p[k]+=sign*1.1;markers.push(...p,0,0,1);}}
+ }
+ for(const id of [scap,hum]){const b=bones[id],o=id===hum?shift:[0,0,0];for(let i=b[4];i<b[4]+b[5];i++){const j=(b[6]+indices[i])*6;bone.push(pose[j]+o[0],pose[j+1]+o[1],pose[j+2]+o[2],pose[j+3],pose[j+4],pose[j+5]);}}
+ const target=center.map(x=>x/centerN),w=c.width,h=c.height,scaleMm=Math.min(w,h)/125,angle=side==='left'?.28:-.28,ca=Math.cos(angle),sa=Math.sin(angle),x=target[0]*ca+(target[1]+100)*sa,y=target[2]-782.895;
+ const scratch=gl.createBuffer();let png;
+ try{gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disableVertexAttribArray(tendonMaskLoc);gl.vertexAttrib1f(tendonMaskLoc,0);gl.uniform2f(rot,ca,sa);gl.uniform2f(tilt,1,0);gl.uniform2f(twist,1,0);gl.uniform2f(scale,2*scaleMm/w,2*scaleMm/h);gl.uniform1f(factor,1);gl.uniform3f(camera,1,-2*x*scaleMm/w,.88-2*(y+853.375)*scaleMm/h);
+  gl.bindBuffer(gl.ARRAY_BUFFER,scratch);bindOffset(0);const layer=(data,color,mode)=>{gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STREAM_DRAW);gl.uniform3fv(tint,color);gl.drawArrays(mode,0,data.length/6);};layer(bone,[.86,.80,.68],gl.TRIANGLES);layer(cart,[.25,.68,.82],gl.TRIANGLES);gl.disable(gl.DEPTH_TEST);layer(markers,[1,.015,.015],gl.LINES);
+  const bytes=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);const image=document.createElement('canvas');image.width=w;image.height=h;const context=image.getContext('2d'),pixels=context.createImageData(w,h);for(let j=0;j<h;j++)pixels.data.set(bytes.subarray((h-j-1)*w*4,(h-j)*w*4),j*w*4);context.putImageData(pixels,0,0);png=image.toDataURL('image/png').split(',')[1];
+ }finally{gl.enable(gl.DEPTH_TEST);gl.deleteBuffer(scratch);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);render();}
+ return {side,shiftMm:shift.slice(),penetrating,maxMm,width:w,height:h,png};
+};
 if(c20TestMode)window.anatomyC20ContactAuditClear=()=>{c20ContactOverlay=null;if(c20ContactOverlayBuffer){gl.deleteBuffer(c20ContactOverlayBuffer);c20ContactOverlayBuffer=null;}render();};
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
