@@ -326,6 +326,13 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
 };
 // Read-only per-pose snapshot for a deterministic movement sweep. No temporal history
 // is applied to rendering and no clinical limit is inferred from sampled offsets.
+// Bone-attached axis markers follow the existing pose (including parent transforms).
+const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p)}));
+window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
+ const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
+ const reports=kneeLigaments.filter(b=>b.side===side).map(b=>AnatomyLigaments.kneeRotationPreview(b,frame.pivot.now,frame.distal.now,internalDeg));
+ return {side,flexionDeg:joints[frame.joint].m[0].value,internalDeg,reports,previewOnly:true,boneCollisionChecked:false,clinicalValidated:false};
+};
 window.anatomyLigamentMotionSnapshot=({group,mechanics=true}={})=>{
  if(!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  prepareSdfContact();
