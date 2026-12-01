@@ -428,6 +428,19 @@ window.anatomyKneeSystemAudit=async({side,includeGeometry=false}={})=>{
   };
   const boneContacts=[auditBone(femur,tibia),auditBone(tibia,femur),auditBone(patella,femur),auditBone(femur,patella)];
   const surfaces=[],cartilageReports=[];
+  // Optional actual skeletal triangles around the joint for paired test renders.
+  // The cut boundary is intentional and is not included in the contact audit.
+  if(includeGeometry)for(const id of ids){
+   const b=bones[id],restPivot=joints[f.joint].p,packed=[];
+   for(let i=b[4];i<b[4]+b[5];i+=3){
+    const pts=[0,1,2].map(j=>Array.from(v.slice((indices[i+j]+b[6])*6,(indices[i+j]+b[6])*6+3)));
+    if(pts.some(p=>Math.hypot(...sub(p,restPivot))>72))continue;
+    const world=pts.map(p=>toWorld(id,p)),u=sub(world[1],world[0]),w=sub(world[2],world[0]);
+    const n=unit([u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]);
+    for(const p of world)packed.push(...p,...n);
+   }
+   surfaces.push({id:String(id),kind:'bone',data:packed});
+  }
   for(const m of cartilage){
    const state=AnatomyArticular.create(m),contact=AnatomyArticularContact.create(state);let status=null;
    // Same simulated settling interval for both scenarios, not a physiological load.
@@ -456,7 +469,7 @@ window.anatomyKneeSystemAudit=async({side,includeGeometry=false}={})=>{
   return {coupled,reference:map.reference,shiftMm:map.shift,boneContacts,cartilage:cartilageReports,menisci:clones.map(m=>m.status),ligaments:ligamentReports,...(includeGeometry?{surfaces}:{}),forceCoupling:false,exactIntersection:false};
  };
  const baseline=scenario(false),coupled=scenario(true);
- return {side,angle,poseRevision,fieldRevision,status:'compared',baseline,coupled,previewOnly:true,clinicalValidated:false,patellaUnchanged:true,tissuePressureSolved:false};
+ return {side,angle,poseRevision,fieldRevision,status:'compared',baseline,coupled,pivot,previewOnly:true,clinicalValidated:false,patellaUnchanged:true,tissuePressureSolved:false};
 };
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
  const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
