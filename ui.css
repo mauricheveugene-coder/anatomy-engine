@@ -168,3 +168,17 @@ body{margin:0;padding:0 max(10px,env(safe-area-inset-right,0px)) 10px max(10px,e
  #anatomyScreen>output:not([hidden]){position:absolute;bottom:2px;right:10px;max-width:45%;z-index:11;background:#121214}
 }
 @media(max-width:350px){#anatomyScreen{gap:4px}#anatomyScreen h2{font-size:18px}#anatomyScreen .jointpanel .jointpick select,#anatomyScreen .jointpanel .axisrow select{font-size:10px}}
+
+/* The anatomy grid stays in its original island; organ controls are separate. */
+.stage .ae-assembly{left:clamp(98px,calc(50% - 44px),calc(100% - 216px));transform:none}
+.stage .ae-organ-menu{top:10px;left:calc(clamp(98px,calc(50% - 44px),calc(100% - 216px)) + 91px)}
+.stage #assemblyToggle{width:85px}
+.stage #organMenuToggle{width:78px}
+.stage .ae-assembly-panel{left:50%;width:192px;max-width:calc(100vw - 32px)}
+.stage .ae-organ-panel{top:42px;left:auto;right:0;width:180px;max-width:calc(100vw - 32px);border:1px solid var(--ae-border);border-radius:20px;background:var(--ae-glass);box-shadow:0 8px 26px #0005;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);transform-origin:top right;padding:4px}
+.ae-organ-scroll{max-height:min(480px,calc(100dvh - 255px));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
+.ae-organ-scroll #thoracicV60Breath{touch-action:pan-x}
+.ae-organ-scroll button,.ae-organ-scroll a{font-size:12px!important;white-space:normal}
+.ae-assembly-grid #organLayer[aria-pressed=mixed]{background:#d8b77933;outline:1px solid #d8b779;color:#dfc28b}
+@media(max-width:365px){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.stage #fpsMeter{max-width:40px;font-size:9px}}
+@media(max-height:500px) and (orientation:landscape){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.ae-organ-scroll{max-height:calc(100dvh - 105px)}}
