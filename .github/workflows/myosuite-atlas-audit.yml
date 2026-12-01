@@ -2,7 +2,7 @@ name: MyoSuite replacement atlas audit
 on:
   push:
     branches: [main]
-    paths: ['tests/myosuite-atlas-audit.cjs','.github/workflows/myosuite-atlas-audit.yml']
+    paths: ['tests/myosuite-atlas-audit.cjs','muscle-retarget-m39.js','tests/muscle-retarget-m39.cjs','.github/workflows/myosuite-atlas-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Verify retarget math
+        run: node tests/muscle-retarget-m39.cjs
       - name: Download original CC BY 4.0 asset
         run: |
           curl --fail --location --retry 3 --max-time 180 'https://huggingface.co/datasets/myohub/myosuite-assets/resolve/main/muscles/fullbody_atlas_light.glb' --output /tmp/myosuite.glb
