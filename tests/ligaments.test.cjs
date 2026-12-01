@@ -234,3 +234,16 @@ const mechanicalBands=[...l,...elbows.bands,...jaw.bands,...hips.bands,...ankles
 assert.equal(mechanicalBands.length,481);
 for(const b of mechanicalBands){const m=A.bandMechanics(b);assert(m.pathLengthMm>=0&&m.referencePathMm>0&&Number.isFinite(m.tensionIndex)&&m.tensionIndex>=0);assert(m.crossSectionScale>=.65&&m.crossSectionScale<=1.3);}
 console.log('PASS 481 band tension diagnostics, slack/toe/linear phases, elastic recovery and bounded visual area scaling');
+
+// Stage 14: individual diagnostic limits; synthetic values are NOT anatomical limits.
+const lim={slackLengthMm:24,warningStrain:.1,limitStrain:.2,toeStrain:.04,source:'synthetic test',condition:'straight test band'};
+assert.equal(A.limitState(mProbe).status,'uncalibrated');assert.equal(A.limitState(mProbe).tensionIndex,null);
+assert.throws(()=>A.validateLimit({...lim,source:''}));assert.throws(()=>A.validateLimit({...lim,limitStrain:.05}));assert.throws(()=>A.validateLimit({...lim,slackLengthMm:0}));assert.throws(()=>A.validateLimit({...lim,toeStrain:NaN}));
+const frozen=A.validateLimit(lim);assert(Object.isFrozen(frozen));
+for(const [z,status] of [[22,'slack'],[25,'within-envelope'],[27,'warning'],[30,'over-limit']]){
+ mProbe.B.now[2]=z;const result=A.limitState(mProbe,frozen);assert.equal(result.status,status);assert(Number.isFinite(result.calibratedStrain));assert.equal(result.clinicalValidated,false);
+}
+assert.equal(A.limitState(mProbe,{...lim,slackLengthMm:32}).status,'slack');
+assert.deepEqual(mProbe.A.now,[0,0,0]);assert.deepEqual(mProbe.B.now,[0,0,30]);mProbe.B.now[2]=24;
+assert(mechanicalBands.every(b=>A.limitState(b).status==='uncalibrated'));
+console.log('PASS individual calibration validation, independent envelopes, four diagnostic states and 481 uncalibrated defaults');
