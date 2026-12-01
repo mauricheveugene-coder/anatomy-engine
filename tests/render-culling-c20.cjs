@@ -91,6 +91,7 @@ const {chromium,webkit}=require('playwright');
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0&c20test=1');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
+ await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await page.locator('#organLayer').click();
  await page.waitForFunction(()=>window.anatomyC20Render().lodReady||window.anatomyC20Render().lodError);const far=await page.evaluate(()=>window.anatomyC20Render());assert(far.lodReady,JSON.stringify(far));assert(far.lodCounts.slice(1).some(Boolean));assert(far.submittedBoneTriangles<far.visibleFullTriangles);assert.equal(far.renderScale,.75);assert(far.renderPixels/far.fullPixels<.58);assert(far.visibleBones>0);
  // LOD quality at identical resolution: distinguish silhouette coverage from color differences.
  const lodCases=[];

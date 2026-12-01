@@ -8,6 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
+ await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await page.locator('#organLayer').click();
    await page.waitForFunction(()=>typeof window.anatomyCartilage==='function');
    await page.locator('#cartilageLayer').click();
    await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===603&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
