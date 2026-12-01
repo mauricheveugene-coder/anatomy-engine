@@ -275,10 +275,24 @@ window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false
  }
  return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
 };
-window.anatomyLigamentTension=({group=null}={})=>{
+// Read-only measurement of actual corrected geometry; no implied clinical force.
+window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,individualKeys=[]}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
- const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
- return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,annularAndLegacyExcluded:true,clinicalValidated:false};
+ if(!Array.isArray(individualKeys)||individualKeys.length>4||individualKeys.some(k=>!ligamentLimitModels.has(k)))throw Error('Select up to four supported ligament bands');
+ const selected=new Set(individualKeys);
+ if(corrected||selected.size)prepareSdfContact();
+ const reports=[];
+ for(const [key,,g] of ligamentGroups){
+  if(group!==null&&key!==group)continue;
+  for(const b of g.bands){
+   const modelKey=ligamentKey(key,b);
+   if(selected.size&&!selected.has(modelKey))continue;
+   const useCorrection=corrected||selected.has(modelKey);
+   const m=useCorrection?AnatomyLigaments.measuredMechanics(b,AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b,selected.has(modelKey)),mechanics)):AnatomyLigaments.bandMechanics(b);
+   reports.push({key:modelKey,group:key,id:b.id,side:b.side,...m,limit:AnatomyLigaments.limitState(b,ligamentLimitProfiles.get(modelKey)||null,m)});
+  }
+ }
+ return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,corrected,mechanics,individualKeys:[...selected],annularAndLegacyExcluded:true,clinicalValidated:false};
 };
 const ligamentPackedCache=AnatomyLigaments.createPackedCache();
 const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
