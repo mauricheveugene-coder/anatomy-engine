@@ -1,0 +1,24 @@
+name: C22 full skeleton contact audit
+on:
+  pull_request:
+    paths: ['engine.js','tests/global-contact-c22.cjs','.github/workflows/global-contact-c22.yml']
+permissions:
+  contents: read
+jobs:
+  global-contact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          node --check engine.js
+          node --check tests/global-contact-c22.cjs
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/global-contact-c22.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c22-global-contact
+          path: c22-report/

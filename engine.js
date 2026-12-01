@@ -105,8 +105,8 @@ function c21ShoulderPlan(k,values=null){const L=c21ShoulderLandmarks[k],j=joints
 function c21ApplyShoulder(k){const p=c21ShoulderPlan(k),L=p.L,ids=joints[k].ids;for(const [axis,a] of p.clOps)moveBones([L.cl],L.sc,axis,a*c21Rad);for(const [axis,a] of p.scOps)moveBones([L.scap],L.ac,axis,a*c21Rad);moveBones([L.scap],L.ac,[1,0,0],0,c21Sub(p.acNow,L.ac));
  moveBones(ids,L.gh,p.rest,p.axial*c21Rad);moveBones(ids,L.gh,p.alignAxis,p.alignAngle*c21Rad);moveBones(ids,L.gh,[1,0,0],0,c21Sub(p.ghNow,L.gh));return p;}
 
-let pelvisShift=[0,0,0];let ikProbe=false;let c20ShoulderPivotProbe=null;let c20PoseRevision=0;function applyPose(){c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(c21ShoulderProbe&&(k===0||k===6)){c21ApplyShoulder(k);continue;}if(k===12){for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
-for(const mi of ((k===0||k===6)?[2,0,1]:Array.from({length:j.m.length},(_,i)=>j.m.length-1-i))){const m=j.m[mi];let t=m.value*Math.PI/180;if((k===0||k===6)&&mi<2)t=shoulderMotionAngle(k,mi);if(!t)continue;const p=c20ProbeShoulderPivot(k,mi)||m.p||j.p,ids=m.ids||j.ids;if(k===13){const q=AnatomyJaw.pose(m.value);moveBones(ids,q.pivot,q.axis,t,q.shift);moveBones([47],q.pivot,q.axis,t*.12);continue;}if((k===0||k===6)&&mi<2&&m.value>0){const side=k===0?1:-1,sc=k===0?92:186,cl=k===0?60:167,cp=[side*13,-139,1320],ac=[side*139,-65,1332];const share=Math.max(0,t-20*Math.PI/180)*(mi===0?.20:.30);const elevation=share*.35,scAngle=share-elevation;const elevAxis=[0,-side,0];moveBones(ids,p,m.axis,t-(mi===0?0:share));moveBones([...ids,sc],ac,elevAxis,scAngle);if(mi===0){const pro=Math.min(1,t/(150*Math.PI/180))*.12;moveBones([...ids,sc,cl],cp,[0,0,-side],pro);}moveBones([...ids,sc,cl],cp,elevAxis,elevation);continue;}if((k===1||k===7)&&mi===1){moveBones(ids,p,m.axis,t);moveBones([m.ulna],m.ulnaPivot,m.axis,t*.10);continue;}const pat=k===4?88:k===10?183:-1;moveBones(ids.filter(id=>id!==pat),p,m.axis,t);if(pat>=0)moveBones([pat],p,m.axis,t*.45);}}
+let pelvisShift=[0,0,0];let ikProbe=false;let c20ShoulderPivotProbe=null;let c22JointProbe=null;let c20PoseRevision=0;function applyPose(){c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(c21ShoulderProbe&&(k===0||k===6)){c21ApplyShoulder(k);continue;}if(k===12){for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
+for(const mi of ((k===0||k===6)?[2,0,1]:Array.from({length:j.m.length},(_,i)=>j.m.length-1-i))){const m=j.m[mi];let t=m.value*Math.PI/180;if((k===0||k===6)&&mi<2)t=shoulderMotionAngle(k,mi);if(!t)continue;const p=(c22JointProbe&&c22JointProbe.k===k&&(k%6===3||mi===0)?c22JointProbe.p:null)||c20ProbeShoulderPivot(k,mi)||m.p||j.p,ids=m.ids||j.ids;if(k===13){const q=AnatomyJaw.pose(m.value);moveBones(ids,q.pivot,q.axis,t,q.shift);moveBones([47],q.pivot,q.axis,t*.12);continue;}if((k===0||k===6)&&mi<2&&m.value>0){const side=k===0?1:-1,sc=k===0?92:186,cl=k===0?60:167,cp=[side*13,-139,1320],ac=[side*139,-65,1332];const share=Math.max(0,t-20*Math.PI/180)*(mi===0?.20:.30);const elevation=share*.35,scAngle=share-elevation;const elevAxis=[0,-side,0];moveBones(ids,p,m.axis,t-(mi===0?0:share));moveBones([...ids,sc],ac,elevAxis,scAngle);if(mi===0){const pro=Math.min(1,t/(150*Math.PI/180))*.12;moveBones([...ids,sc,cl],cp,[0,0,-side],pro);}moveBones([...ids,sc,cl],cp,elevAxis,elevation);continue;}if((k===1||k===7)&&mi===1){moveBones(ids,p,m.axis,t);moveBones([m.ulna],m.ulnaPivot,m.axis,t*.10);continue;}const pat=k===4?88:k===10?183:-1;moveBones(ids.filter(id=>id!==pat),p,m.axis,t);if(pat>=0)moveBones([pat],p,m.axis,t*.45);}}
 thoraxPose();const l=joints[14];for(let mi=l.m.length-1;mi>=0;mi--)distributed(upper,lumbar,l.m[mi],[.2,.2,.2,.2,.2]);for(const m of [...pelvis.m].reverse()){const t=m.value*Math.PI/180;if(!t)continue;for(let n=0;n<lumbar.length;n++){const id=lumbar[n],below=lumbar[n+1]??195,p=center(id).map((x,i)=>(x+center(below)[i])/2);moveBones([...upper,...lumbar.slice(0,n+1)],p,m.axis,-t*.16);}moveBones(bones.map((_,i)=>i),pelvis.p,m.axis,t);}if(pelvisShift.some(Boolean))moveBones(allBoneIds,[0,0,0],[1,0,0],0,pelvisShift);if(!ikProbe){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pose);c20Bounds=null;render()}}
 
 let showMuscles=false,showSkeleton=true,muscleDirty=true,muscleCount=0;
@@ -440,6 +440,52 @@ if(c20TestMode)window.anatomyC21ShoulderAudit=()=>{
  }}finally{c21ShoulderProbe=false;set(0,saved[0]);set(6,saved[1]);applyPose();render();}
  if(JSON.stringify(original)!==JSON.stringify(joints.map(j=>j.m.map(m=>m.value))))throw Error('C21 diagnostic changed joint state');
  return {scope:'research-informed approximate kinematic chain; fixed SC, common AC/GH landmarks; no clinical validation, no runtime enablement, contact audit only',rows,worst};
+};
+// C22 offline/test-only whole-skeleton contact inventory. Keep actual bone
+// mesh coordinates and the original signed grids; no automatic mesh edits.
+const c22Candidates={
+ 1:[222,-66.8734889224,1045.9529373056],7:[-222,-67.8208775775,1045.5220711389],
+ 3:[87.3590221874,-78.9092564659,811.2813253929],9:[-87.2547728676,-78.9646577451,811.4615393148],
+ 4:[82,-84.2608467775,396.0591247929],10:[-82,-84.2137088123,396.1263140812]
+};
+function c22ContactSnapshot(full=false){
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length).map(f=>[f.id,f])),bounds=AnatomyRenderer.posedBounds(pose,bones),boneRows=[],cartRows=[],marks=[],declared=new Set();
+ const key=(a,b)=>a<b?a+':'+b:b+':'+a;
+ for(const e of articularMeshes)for(const id of e.state.mesh.opponents)declared.add(key(e.state.mesh.bone,id));
+ const overlap=(a,b)=>a.lo.every((x,k)=>x<=b.hi[k]+1&&b.lo[k]<=a.hi[k]+1);
+ // Null means outside sampled grid or absent data, never a measured gap.
+ const sample=(f,x,y,z)=>{if(!f||!sdfContainsWorld(f,x,y,z))return null;const o=f.contactOrigin,u=f.contactAxes,a=x-o[0],b=y-o[1],c=z-o[2],q=u.map(t=>t[0]*a+t[1]*b+t[2]*c),step=f.step||2;if(q.some((v,k)=>v<f.o[k]||v>=f.o[k]+step*(f.n[k]-1)))return null;const d=sdfSample(f,...q);return Number.isFinite(d)?d:null;};
+ let sourceVertices=0,boneSamples=0,boneTests=0,boneInGrid=0,cartTests=0,cartInGrid=0,cartVertices=0;
+ const record=(r,p,d)=>{if(d===null)return;r.inGrid++;if(d>=0&&d<=1)r.near++;if(d<0){const dep=-d;if(dep>r.maxMm){r.maxMm=dep;r.point=p.slice();}if(dep>r.thresholdMm){r.penetrating++;r.loss+=dep*dep;}}};
+ for(let a=0;a<bones.length;a++){
+  const start=bones[a][6]*6,end=a+1<bones.length?bones[a+1][6]*6:pose.length,num=(end-start)/6,stride=full?1:Math.max(1,Math.ceil(num/192));sourceVertices+=num;boneSamples+=Math.ceil(num/stride);
+  const candidates=[];for(let b=0;b<bones.length;b++)if(a!==b&&fields.has(b)&&overlap(bounds[a],bounds[b]))candidates.push({bone:a,opponent:b,declared:declared.has(key(a,b)),thresholdMm:1,sampled:0,inGrid:0,near:0,penetrating:0,maxMm:0,loss:0,point:null});
+  for(let i=start;i<end;i+=stride*6){const x=pose[i],y=pose[i+1],z=pose[i+2];for(const row of candidates){row.sampled++;boneTests++;record(row,[x,y,z],sample(fields.get(row.opponent),x,y,z));}}
+  for(const row of candidates){boneInGrid+=row.inGrid;boneRows.push(row);if(row.penetrating)marks.push({kind:'bone',bone:a,opponent:row.opponent,depth:row.maxMm,point:row.point});}
+ }
+ for(const entry of articularMeshes){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone));cartVertices+=m.baseVertexCount*2;
+  for(const id of m.opponents)for(const part of ['base','outer']){const row={id:m.id,joint:m.joint,bone:m.bone,opponent:id,part,thresholdMm:.1,sampled:0,inGrid:0,near:0,penetrating:0,maxMm:0,loss:0,point:null,missing:!fields.has(id)};
+   for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*m.v[j]+f[2][k]*m.v[j+1]+f[3][k]*m.v[j+2]);row.sampled++;cartTests++;record(row,p,sample(fields.get(id),...p));}
+   cartInGrid+=row.inGrid;cartRows.push(row);if(row.penetrating)marks.push({kind:'cartilage',id:m.id,part,bone:m.bone,opponent:id,depth:row.maxMm,point:row.point});
+  }
+ }
+ const summarize=rows=>({count:rows.length,penetrating:rows.reduce((s,r)=>s+r.penetrating,0),near:rows.reduce((s,r)=>s+r.near,0),loss:rows.reduce((s,r)=>s+r.loss,0),maxMm:Math.max(0,...rows.map(r=>r.maxMm))});
+ return {scope:'sampled bone vertices and undeformed cartilage base/outer vertices against numerical SDF; not continuous triangle collision or clinical contact validation',coverage:{bones:bones.length,boneFields:fields.size,missingBones:bones.map((_,id)=>id).filter(id=>!fields.has(id)),sourceVertices,boneSamples,boneTests,boneInGrid,cartilageMeshes:articularMeshes.length,cartVertices,cartTests,cartInGrid},bone:summarize(boneRows),cartilage:summarize(cartRows),boneRows,cartRows,marks:marks.sort((a,b)=>b.depth-a.depth)};
+}
+function c22Restore(saved){for(const k of [0,6])joints[k].m[0].value=0;for(let k=0;k<joints.length;k++){if(k===0||k===6)joints[k].m[1].value=saved[k][1];joints[k].m.forEach((m,i)=>m.value=saved[k][i]);}}
+function c22SetCase(s,candidate){if(s.k>=0)joints[s.k].m[s.mi].value=s.value;c21ShoulderProbe=!!candidate&&(s.k===0||s.k===6);c22JointProbe=candidate&&c22Candidates[s.k]?{k:s.k,p:c22Candidates[s.k]}:null;applyPose();}
+if(c20TestMode)window.anatomyC22Cases=()=>[{name:'initial',k:-1,mi:0,value:0,full:true,candidate:false},...joints.flatMap((j,k)=>j.m.flatMap((m,mi)=>[...new Set([m.lo,(m.lo+m.hi)/2,m.hi])].filter(v=>v!==m.value).map(value=>({name:j.name+' / '+m.name+' / '+value,k,mi,value,full:false,candidate:k===0||k===6||!!c22Candidates[k]&&(k%6===3||mi===0)}))))];
+if(c20TestMode)window.anatomyC22Case=(s,candidate=false)=>{
+ if(!window.anatomyRegionalSdf().ready||articularMeshes.length!==546)throw Error('C22 requires all bone fields and cartilage meshes');
+ const saved=joints.map(j=>j.m.map(m=>m.value));try{c22SetCase(s,candidate);const r=c22ContactSnapshot(s.full);return {...r,actual:s.k<0?null:joints[s.k].m[s.mi].value};}
+ finally{c21ShoulderProbe=false;c22JointProbe=null;c22Restore(saved);applyPose();if(JSON.stringify(saved)!==JSON.stringify(joints.map(j=>j.m.map(m=>m.value))))throw Error('C22 joint state changed');}
+};
+if(c20TestMode)window.anatomyC22Render=async(s,candidate=false)=>{
+ const saved=joints.map(j=>j.m.map(m=>m.value));try{c22SetCase(s,candidate);const report=c22ContactSnapshot(s.full),lines=[];for(const m of report.marks){if(!m.point)continue;const size=Math.max(1.5,Math.min(4,m.depth));for(let k=0;k<3;k++)for(const sign of [-1,1]){const p=m.point.slice();p[k]+=sign*size;lines.push(...p,0,0,1);}}
+ if(!c20ContactOverlayBuffer)c20ContactOverlayBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,c20ContactOverlayBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);c20ContactOverlay={count:lines.length/6};
+ const capture=await window.anatomyC20Capture({view:{mag:1,a:0},fullLod:true});return capture;
+ }finally{window.anatomyC20ContactAuditClear();c21ShoulderProbe=false;c22JointProbe=null;c22Restore(saved);applyPose();render();}
 };
 // Actual isolated LOD0 shoulder render, including attached cartilage, from
 // the same posed mesh and fixed orthographic camera for both comparisons.
