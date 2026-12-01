@@ -431,3 +431,21 @@ assert(Math.abs(measuredLimit.calibratedStrain-(measuredBent.pathLengthMm/lim.sl
 const measuredRecovery=A.measuredMechanics(probe,A.mesh(probe));
 assert.deepEqual(measuredRecovery,measuredStraight);
 console.log('PASS geometry-derived path length, nonlinear tension, calibrated diagnostic and recovery');
+
+// Stage 26: geometric volume restoration preserves the routed centerline and the caps.
+const volumeFixture={...probe,id:'volume-fixture',B:{now:[0,0,36]}};
+const clearVolume=()=>null;clearVolume.penetration=()=>0;
+const volumeBase=A.mesh(volumeFixture,12,10,null,true);
+const volumeAdjusted=A.mesh(volumeFixture,12,10,clearVolume,true);
+const v0=A.volumeMechanics(volumeFixture,volumeBase),v1=A.volumeMechanics(volumeFixture,volumeAdjusted);
+assert(v0.referenceVolumeMm3>0&&v1.volumeMm3>0);
+assert(Math.abs(v1.volumeRatio-1)<Math.abs(v0.volumeRatio-1));
+assert.deepEqual(volumeAdjusted.slice(-360),volumeBase.slice(-360));
+const centers0=A.meshPath(volumeFixture,volumeBase).centers,centers1=A.meshPath(volumeFixture,volumeAdjusted).centers;
+for(let i=0;i<centers0.length;i++)assert(Math.hypot(...centers0[i].map((x,k)=>x-centers1[i][k]))<1e-8);
+assert(A.auditTopology(volumeAdjusted).closed);assert.equal(A.auditTopology(volumeAdjusted).reversedNormals,0);
+const blockedVolume=()=>null;blockedVolume.penetration=p=>Math.max(0,Math.abs(p[0])-.01);
+const blockedBase=A.mesh(volumeFixture,12,10,blockedVolume,false),blockedAdjusted=A.mesh(volumeFixture,12,10,blockedVolume,true);
+assert(blockedAdjusted.every(Number.isFinite));assert(A.auditTopology(blockedAdjusted).closed);
+assert.deepEqual(volumeFixture.B.now,[0,0,36]);
+console.log('PASS routed volume correction, fixed caps and centerline',JSON.stringify({before:v0.volumeRatio,after:v1.volumeRatio}));
