@@ -10,14 +10,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyCartilage==='function');
    await page.locator('#cartilageLayer').click();
-   await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===601&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+   await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===603&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
    const snapshot=await page.evaluate(()=>{
     const c=window.anatomyCartilage(),d=window.anatomyDiscs(),m=window.anatomyMenisci(),l=window.anatomyLabra(),n=window.anatomyNasal(),p=window.anatomyPubicDisc(),j=window.anatomyC16Discs();
-    return {total:c.meshes,vertices:c.vertices,costal:c.costalMeshes,articular:c.articularMeshes,discs:d.meshes,menisci:m.meshes,labra:l.meshes,nasal:n.meshes,pubic:p.loaded?1:0,jointDiscs:j.meshes.length,errors:[c.error,d.error,m.error,l.error,n.error].filter(Boolean),maxArticularResidualMm:Math.max(...c.contacts.map(x=>x.residualMm)),contactCount:c.contacts.length};
+    return {total:c.meshes,vertices:c.vertices,costal:c.costalMeshes,articular:c.articularMeshes,discs:d.meshes,menisci:m.meshes,labra:l.meshes,nasal:n.meshes,ears:c.earMeshes,pubic:p.loaded?1:0,jointDiscs:j.meshes.length,errors:[c.error,d.error,m.error,l.error,n.error].filter(Boolean),maxArticularResidualMm:Math.max(...c.contacts.map(x=>x.residualMm)),contactCount:c.contacts.length};
    });
-   assert.equal(snapshot.total,snapshot.costal+snapshot.articular+snapshot.discs+snapshot.menisci+snapshot.labra+snapshot.nasal+snapshot.pubic+snapshot.jointDiscs);
+   assert.equal(snapshot.total,snapshot.costal+snapshot.articular+snapshot.discs+snapshot.menisci+snapshot.labra+snapshot.nasal+snapshot.ears+snapshot.pubic+snapshot.jointDiscs);
    assert.deepEqual(snapshot.errors,[]);
-   assert.equal(snapshot.total,601);
+   assert.equal(snapshot.total,603);assert.equal(snapshot.ears,2);
    // Measure end-to-end UI input handling plus the next two animation callbacks,
    // not GPU time or device FPS. No absolute CI timing gate.
    async function trial(on){
@@ -47,7 +47,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     assert.equal(await page.evaluate(()=>window.anatomyCartilage().filter),filter);
    }
    await page.locator('#cartilageSelect').selectOption('all');
-   assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),601);
+   assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),603);
    assert.deepEqual(errors,[]);
    results.push({browser:name,snapshot,disabled,enabled,profile,filters:options});
   }finally{await browser.close();}

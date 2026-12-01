@@ -1,3 +1,6 @@
 # Anatomy Engine 2.3.16 — C20 stage 1
 
 Import the previously verified C20.10 runtime optimization snapshot (7f252cc90e7256d921d73058abc21e685524989b) onto current main fd5944579347cc8393a1ccdf080ad825745e81f4, without C21/C22 experimental joint changes. Preserve all Sculpt airway, ear and bronchial assets. Cache the new LOD asset for offline use. All six relevant checks passed on the source snapshot; integration branch needs its own checks before merge. No anatomy, joint limits or asset license changes. CPU occlusion remains opt-in. Actual iPhone FPS gains are not established. Rollback reference: fd5944579347cc8393a1ccdf080ad825745e81f4.
+
+## 2.3.17 — concurrent auricular integration
+Main 48adcea9b41f7730e074f1ad80c4d496bb55abc4 added two ear cartilage meshes. Preserve its indexed ear renderer and cartilage selector, account for both meshes in the C20 render counters (full-detail ear draws are retained), and update inventory tests to 603, including independent auricular loading and indexed counts. Preserve latest service worker routes and add the C20 LOD asset. Keep the 546 articular contact inventory unchanged. Browser assertion now expects the actual release header. No C21/C22 experimental mechanics enabled. All integration checks must pass before publishing.
