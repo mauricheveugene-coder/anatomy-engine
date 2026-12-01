@@ -1,0 +1,25 @@
+name: Ligament skeleton measurements
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ligament-scale-audit.js'
+      - 'tools/audit-ligament-scale.cjs'
+      - 'ligament-engine.js'
+      - 'ligament-study-v1.js'
+      - 'skeleton-data.js'
+      - '.github/workflows/ligament-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/audit-ligament-scale.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ligament-skeleton-measurements
+          path: ligament-scale-report/
