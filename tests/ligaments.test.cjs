@@ -325,3 +325,18 @@ assert.equal(untagged.deepestSample.boneId,null);
 assert.equal(untagged.contactBones.length,0);
 assert.equal(A.auditBand(probe,()=>null).deepestSample,null);
 console.log('PASS detailed ligament contact localization and numeric sampler compatibility');
+
+// Stage 20: a smooth cruciate route can bypass a synthetic obstruction beyond 6 mm.
+const cruciate={...probe,id:'ACL'};
+const obstacle=p=>p[2]>8&&p[2]<16?p[0]-8:2;
+const stalledCruciate=p=>null;
+stalledCruciate.penetration=p=>Math.max(0,-obstacle(p)-.5);
+const originalCruciate=A.mesh(cruciate),routedCruciate=A.mesh(cruciate,12,10,stalledCruciate);
+const cruciateBefore=A.auditBand(cruciate,obstacle),cruciateAfter=A.auditBand(cruciate,obstacle,false,.5,stalledCruciate);
+assert(cruciateBefore.penetrating>0);assert(cruciateAfter.maxDepthMm<cruciateBefore.maxDepthMm);
+assert.deepEqual(routedCruciate.slice(-360),originalCruciate.slice(-360));
+const routeTopo=A.auditTopology(routedCruciate);assert(routeTopo.closed);assert.equal(routeTopo.reversedNormals,0);
+for(let i=0;i<routedCruciate.length;i+=6)assert(Math.hypot(...routedCruciate.slice(i,i+3).map((v,k)=>v-originalCruciate[i+k]))<=12+1e-8);
+assert.deepEqual(A.mesh(cruciate,12,10,()=>null),originalCruciate);
+assert.deepEqual(cruciate.A.now,[0,0,0]);assert.deepEqual(cruciate.B.now,[0,0,24]);
+console.log('PASS smooth cruciate route, unchanged caps, topology acceptance and 12 mm bound');
