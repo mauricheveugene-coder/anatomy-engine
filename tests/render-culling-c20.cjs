@@ -133,6 +133,7 @@ const {chromium,webkit}=require('playwright');
  await page.waitForFunction(()=>window.anatomyC20Render().dynamic?.muscles.fullTriangles>0,{},{timeout:120000});
  const cache=await page.evaluate(()=>window.anatomyC20CacheCheck());assert.equal(cache.after.pose,cache.before.pose);assert.equal(cache.after.fields,cache.before.fields);assert.equal(cache.after.sdfRebuilds,cache.before.sdfRebuilds);if(!cache.before.articularActive)assert(cache.after.articularIdleHits>cache.before.articularIdleHits);
  console.log('C20_POSE_CACHE '+JSON.stringify({name,...cache}));
+ const tendonCache=await page.evaluate(()=>window.anatomyC20TendonCheck());assert.equal(tendonCache.after.uploads,tendonCache.before.uploads);assert.equal(tendonCache.after.reuses,tendonCache.before.reuses+1);console.log('C20_TENDON_CACHE '+JSON.stringify(tendonCache));
  const fullDynamic=await page.evaluate(()=>window.anatomyC20Render().dynamic);
  assert(fullDynamic.cartilage.fullTriangles>0&&fullDynamic.muscles.fullTriangles>0&&fullDynamic.dental.fullTriangles>0);
  for(const d of Object.values(fullDynamic)){assert.equal(d.fullTriangles,d.submittedTriangles);assert.equal(d.culledTriangles,0);}
