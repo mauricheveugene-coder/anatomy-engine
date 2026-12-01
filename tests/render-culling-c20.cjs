@@ -42,6 +42,26 @@ assert(R.uploadPacked(mock,transferData,transferData.length,[{start:36,end:54},{
 assert(R.uploadPacked(mock,transferData,0,[]).full);
 assert.equal(R.uploadPacked(mock,transferData,transferData.length,[]).calls,0);
 console.log('C20_GPU_TRANSFER_MATH '+JSON.stringify({fullBytes:transferData.byteLength,partialBytes:partial.bytes,calls:partial.calls,exact:true}));
+// Incremental cluster bounds must match a fresh hierarchy after arbitrary edits.
+const refitData=new Float32Array(18*256*19+18*3);
+for(let i=0;i<refitData.length;i++)refitData[i]=(random()-.5)*1000;
+let refitTree=R.triangleClusters(refitData),refitSaved=0;
+for(let k=0;k<80;k++){
+ const first=Math.floor(random()*(refitData.length/18-5))*18,end=first+18*5;
+ for(let j=first;j<end;j++)refitData[j]=(random()-.5)*10000;
+ if(k%7===0)refitData[first]=NaN;
+ const prior=refitTree,leaf=prior[Math.floor(first/prior.clusterFloats)];
+ const result=R.updateTriangleClusters(refitData,prior,[{start:first,end}]);refitTree=result.clusters;
+ assert.equal(refitTree,prior);assert.equal(refitTree[Math.floor(first/prior.clusterFloats)],leaf);
+ assert.deepEqual(refitTree,R.triangleClusters(refitData));
+ refitSaved+=refitTree.length-result.leaves;
+}
+const tail=refitData.length-18;refitData[tail]=Infinity;
+assert.deepEqual(R.updateTriangleClusters(refitData,refitTree,[{start:tail,end:refitData.length}]).clusters,R.triangleClusters(refitData));
+refitData[tail]=0;assert.deepEqual(R.updateTriangleClusters(refitData,refitTree,null).clusters,R.triangleClusters(refitData));
+assert.equal(R.updateTriangleClusters(refitData,refitTree,[]).leaves,0);
+const shorter=refitData.subarray(0,18);assert.deepEqual(R.updateTriangleClusters(shorter,refitTree,[]).clusters,R.triangleClusters(shorter));
+assert(refitSaved>0);console.log('C20_CLUSTER_REFIT '+JSON.stringify({cases:80,skippedLeaves:refitSaved,exact:true}));
 // Deterministic active frame timing tests, separate from CI browser performance.
 const adaptive=R.adaptiveState();let tm=1000;
 for(let i=0;i<20;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
