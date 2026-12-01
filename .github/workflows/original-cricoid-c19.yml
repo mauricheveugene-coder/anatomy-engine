@@ -1,0 +1,28 @@
+name: C19 original cricoid verification
+on:
+  pull_request:
+    paths: ['tools/build-original-cricoid-c19.py','.github/workflows/original-cricoid-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-airway
+          run-id: 46550744577
+          github-token: ${{ github.token }}
+          path: original-airway
+      - run: |
+          python3 -m pip install numpy scipy trimesh
+          python3 tools/build-original-cricoid-c19.py C19_cricoid original-airway
+          node tools/audit-tracheal-sdf-c19.cjs C19_cricoid/sdf-input
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-original-cricoid
+          path: C19_cricoid/
