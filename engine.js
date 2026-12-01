@@ -173,6 +173,24 @@ const point=q=>j.p.map((x,i)=>x+q[i]*(i===0?side:1));const A=anchor(sc,point(a))
 function v6BandState(a,b,slack){const d=sub(b,a),L=Math.hypot(...d)/1000,e=Math.max(0,L-slack),tension=e<.005?1000*e*e/.01:1000*(e-.0025);return {L,tension};}
 // Slack bands use a curved centreline; taut bands straighten, with fixed bone anchors.
 function v6BandCurve(a,z,slack){const d=sub(z,a),L=Math.hypot(...d),u=unit(d),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]);const target=Math.max(L,slack*1000),N=12;const curve=h=>Array.from({length:N+1},(_,i)=>a.map((x,j)=>x+d[j]*i/N+v[j]*h*Math.sin(Math.PI*i/N)));const length=p=>p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(...sub(q,p[i])),0);let lo=0,hi=target;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(length(curve(m))<target)lo=m;else hi=m;}return {points:curve(target-L<1e-8?0:(lo+hi)/2),L,target};}
+// Experimental bounded route candidate, evaluated without modifying bone anchors.
+function selectBandRoute(points, radius, score){
+ const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
+ const base=points.map(p=>p.slice()),length=len(base),initial=score(base,radius);
+ const d=base.at(-1).map((x,i)=>x-base[0][i]),n=Math.hypot(...d);
+ if(n<1e-8||!Number.isFinite(radius)||radius<=0)return {points:base,initial,final:initial,accepted:false,lengthMm:length};
+ const u=d.map(x=>x/n),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],v0=cross(u,ref),v=v0.map(x=>x/Math.hypot(...v0)),w=cross(u,v);
+ let best={points:base,final:initial,lengthMm:length,accepted:false};
+ for(const amplitude of [2,4,6])for(let a=0;a<8;a++){
+  const t=a*Math.PI/4,dir=v.map((x,k)=>x*Math.cos(t)+w[k]*Math.sin(t));
+  const p=base.map((q,i)=>i===0||i===base.length-1?q.slice():q.map((x,k)=>x+dir[k]*amplitude*Math.sin(Math.PI*i/(base.length-1))**2));
+  const l=len(p);if(l>length*1.15+1e-6)continue;
+  const r=score(p,radius);
+  if(r.unknown>initial.unknown||r.maxMm>initial.maxMm+1e-6||r.loss>initial.loss+1e-6)continue;
+  if(r.maxMm<best.final.maxMm-1e-6||(r.maxMm<=best.final.maxMm+1e-6&&r.loss<best.final.loss-1e-6))best={points:p,final:r,lengthMm:l,accepted:true};
+ }
+ return {...best,initial};
+}
 function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
@@ -431,7 +449,16 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
   const source='shoulder-band:'+k+':'+band.name,restMm=Math.hypot(...c21Sub(band.A.rest,band.B.rest)),lengthMm=state.L*1000,pathMm=curve.points.slice(1).reduce((n,p,i)=>n+Math.hypot(...c21Sub(p,curve.points[i])),0);
   const bandBounds={lo:[0,1,2].map(i=>Math.min(...pts.map(p=>p[i]))),hi:[0,1,2].map(i=>Math.max(...pts.map(p=>p[i])))};
   for(let opp=0;opp<bones.length;opp++){if(!overlap(bandBounds,bounds[opp]))continue;const r=row('ligamentCenterline',source,opp,'interior',.5);for(const p of pts)sample(r,p);rows.push(r);}
-  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
+  const radius=1.6*Math.sqrt(band.slack/Math.max(curve.L/1000,band.slack));
+  // Radius-aware SDF clearance at interior segment samples; missing or
+  // out-of-grid samples near a possible contact remain unknown.
+  const routeScore=(points,r)=>{let maxMm=0,loss=0,unknown=0;for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const u=(i+j/4)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*j/4);
+   for(let id=0;id<bones.length;id++){const box=bounds[id];if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}checkFrame(id);const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),local=localBox(id),step=f.step||2;const lower=Math.hypot(...q.map((x,k)=>Math.max(local.lo[k]-x,x-local.hi[k],0)));if(lower>r+.02)continue;
+    if(!q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);maxMm=Math.max(maxMm,depth);loss+=depth*depth;
+   }
+  }return {maxMm,loss,unknown};};
+  const route=selectBandRoute(curve.points,radius,routeScore);
+  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,routeCandidate:route,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
  }
  const coverageKeys=['unknownOutsideLocal','unknownMissingField','unknownOutsideGrid','unknownNonfinite','unknownWorldGate'];
  for(const r of rows){if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds||r.unknown!==coverageKeys.reduce((n,k)=>n+r[k],0))throw Error('C21 contact accounting');}
