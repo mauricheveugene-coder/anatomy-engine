@@ -1,0 +1,25 @@
+const M=require('../muscle-retarget-m39.js');
+console.log((function runTests(M){
+ const assert=(cond,msg)=>{if(!cond)throw Error(msg)};
+ const eq=(a,b)=>a.length===b.length&&a.every((x,i)=>Math.abs(x-b[i])<1e-8);
+ const throws=(f,msg)=>{let ok=false;try{f()}catch{ok=true}assert(ok,msg)};
+ const source=[[0,0,0],[0,0,1],[1,0,0]],target=[[10,20,30],[10,22,30],[12,20,30]];
+ const b=M.bind(source,target);
+ assert(eq(M.mapPoint(b,[0,0,1]),[10,22,30]),"endpoint and scale");
+ assert(eq(M.mapPoint(b,[1,0,0]),[12,20,30]),"orientation");
+ throws(()=>M.bind(source,[[0,0,0],[0,0,0],[0,1,0]]),"degenerate frame rejection");
+ const mesh={name:"synthetic triangle",positions:[0,0,0,1,0,0,0,0,1],indices:[0,1,2],weights:[[{joint:"a",weight:1}],[{joint:"a",weight:.5},{joint:"b",weight:.5}],[{joint:"b",weight:1}]]};
+ const bindings=new Map([["a",{bone:1,binding:b}],["b",{bone:2,binding:b}]]);
+ const prepared=M.prepare(mesh,bindings);
+ assert(eq(Array.from(prepared.rest),[10,20,30,12,20,30,10,22,30]),"bind rest vertices");
+ const rig=M.attach(prepared,(bone,p)=>({now:p.slice()}));
+ assert(eq(Array.from(M.pose(rig)),Array.from(prepared.rest)),"identity pose");
+ for(const anchor of rig.frames.get(2))anchor.now[2]+=4;
+ assert(eq(Array.from(M.pose(rig)),[10,20,30,12,20,32,10,22,34]),"per-vertex source weights");
+ const id=M.edgeAudit(prepared.rest,prepared.rest,prepared.indices);
+ assert(id.min===1&&id.max===1&&id.degenerate===0,"identity edge audit");
+ throws(()=>M.prepare(mesh,new Map([["a",{bone:1,binding:b}]])),"reject missing bone");
+ throws(()=>M.prepare({...mesh,weights:[[{joint:"a",weight:0.2}],mesh.weights[1],mesh.weights[2]]},bindings),"reject invalid weight sum");
+ throws(()=>M.prepare({...mesh,indices:[0,1,9]},bindings),"reject invalid index");
+ return {passed:10,scope:"synthetic math only; no real source geometry tested"};
+})(M));
