@@ -268,3 +268,22 @@ assert.equal(detected.minDistanceMm,0);assert(detected.nearbyMeshes.includes('fi
 assert.equal(A.bandProximity(probe,A.proximityIndex([],2)).nearMuscle,0);
 assert.equal(A.bandProximity(elbows.rings[0],A.proximityIndex([],2),true).sampled,180);
 console.log('PASS muscle/tendon proximity index, cross-cell search, sample detection and empty coverage');
+
+// Stage 16: packed cache parity, exact dirty ranges and filter-layout rebuild.
+const pack=A.createPackedCache();
+let builds=0;
+const e=(key,signature,values)=>({key,signature,size:values.length,build:()=>{builds++;return values;}});
+let r=pack.update([e('a','1',[1,2]),e('b','1',[3,4]),e('c','1',[5,6])]);
+assert.equal(r.full,true);assert.equal(r.rebuilt,3);assert.deepEqual([...r.data],[1,2,3,4,5,6]);
+const sameBuffer=r.data;
+r=pack.update([e('a','1',[1,2]),e('b','2',[7,8]),e('c','1',[5,6])]);
+assert.equal(r.data,sameBuffer);assert.equal(r.full,false);assert.equal(r.reused,2);assert.deepEqual(r.ranges,[{start:2,count:2}]);assert.deepEqual([...r.data],[1,2,7,8,5,6]);
+r=pack.update([e('a','1',[1,2]),e('b','2',[7,8]),e('c','1',[5,6])]);assert.equal(r.rebuilt,0);assert.equal(r.ranges.length,0);assert.equal(builds,4);
+r=pack.update([e('c','1',[5,6]),e('a','1',[1,2])]);assert.equal(r.full,true);assert.deepEqual([...r.data],[5,6,1,2]);
+assert.throws(()=>pack.update([e('a','1',[1]),e('a','2',[2])]));
+const actual=A.createPackedCache();
+const entries=mechanicalBands.map((b,i)=>({key:String(i),size:260*18,signature:JSON.stringify([b.A.now,b.B.now,b.axis.now]),build:()=>A.mesh(b)}));
+const packed=actual.update(entries);
+assert.deepEqual(packed.data,A.vertices(mechanicalBands));
+assert.equal(actual.update(entries).rebuilt,0);
+console.log('PASS packed ligament cache parity, 481 bands, partial ranges, idle reuse, filter layout',JSON.stringify({bytes:packed.data.byteLength,models:entries.length}));
