@@ -72,3 +72,31 @@ for(const [axis,lo,hi] of [[[1,0,0],-35,20],[[0,1,0],-15,20]]){
  }
 }
 console.log('PASS 30 ankle/hindfoot bands, two-axis sweep, fixed syndesmosis and rigid-foot invariants');
+
+const handIds=[[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192]];
+const fg=[];for(const side of ['left','right'])for(const [i,digit] of ['thumb','index','middle','ring','little'].entries()){
+ const ids=['Proximal','Middle','Distal'].map(part=>bones.findIndex(b=>b[0]===part+' phalanx of '+side+' '+digit+(digit==='thumb'?'':' finger'))).filter(i=>i>=0);
+ const met=bones.findIndex(b=>b[0]===(side==='left'?'Left':'Right')+' '+['first','second','third','fourth','fifth'][i]+' metacarpal bone');fg.push({side,ids,met});
+}
+const hands=A.createHands(bones,v,anchor,handIds,fg);assert.deepEqual(hands.errors,[]);
+const handD=A.diagnostics(hands.bands);assert.equal(handD.length,80);assert.equal(new Set(handD.map(x=>x.side+x.id)).size,80);
+assert(handD.every(x=>x.restLengthMm>.5&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(hands.bands).length,80*260*18);
+const handCenter=id=>bones[id][2].map((x,k)=>(x+bones[id][3][k])/2);
+const norm=p=>{const n=Math.hypot(...p);return p.map(x=>x/n);};
+const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+for(const g of fg.filter(g=>g.side==='left')){
+ const chain=[g.met,...g.ids];
+ for(let j=0;j<chain.length-1;j++){
+  const a=handCenter(chain[j]),b=handCenter(chain[j+1]),pivot=a.map((x,k)=>(x+b[k])/2),axis=norm(cross3(norm(b.map((x,k)=>x-a[k])),[0,-1,0]));
+  for(const angle of [0,20,45,65,80]){
+   const q={axis,pivot,angle,shift:[0,0,0]},moving=chain.slice(j+1);
+   for(const id of moving)for(const x of byBone.get(id)||[])x.now=rot(x.rest,q);
+   const d=A.diagnostics(hands.bands);
+   for(const x of d){const base=handD.find(y=>y.side===x.side&&y.id===x.id);assert(close(x.from,moving.includes(x.bones[0])?rot(base.from,q):base.from));assert(close(x.to,moving.includes(x.bones[1])?rot(base.to,q):base.to));assert(Number.isFinite(x.strain));}
+   assert(A.vertices(hands.bands).every(Number.isFinite));
+  }
+  for(const id of chain)for(const x of byBone.get(id)||[])x.now=x.rest.slice();
+ }
+}
+console.log('PASS 80 wrist/digital bands, independent finger motion and finite geometry');
