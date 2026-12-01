@@ -2,7 +2,7 @@ name: C18.22 browser costal preview
 on:
   push:
     branches: [cartilage-c18-larynx-prototype]
-    paths: ['engine.js','index.html','costal-c18-adapter.js','tests/costal-preview-c18.cjs','.github/workflows/costal-preview-c18.yml']
+    paths: ['engine.js','index.html','costal-c18-adapter.js','costal-c18-elastic.js','tests/costal-fast-volume-c18.cjs','tests/costal-preview-c18.cjs','.github/workflows/costal-preview-c18.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node tests/costal-fast-volume-c18.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
       - run: npx playwright install --with-deps chromium webkit
       - run: |
