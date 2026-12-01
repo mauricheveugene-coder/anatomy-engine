@@ -22,3 +22,6 @@ body{padding-top:env(safe-area-inset-top,0px)}.stage canvas{height:clamp(150px,c
 .stage #opacityBtn{box-sizing:border-box;width:36px;height:36px;min-width:36px;min-height:36px;aspect-ratio:1;border-radius:50%;left:46px;top:48px;padding:0;display:grid;place-items:center;transform:none}
 .stage #opacityBtn svg{display:block;width:22px;height:22px;flex:none}
 .stage #opacityPanel{left:46px;top:90px;right:auto}
+
+/* Organ layer: complete 3 x 2 grid. */
+.stage .views #layer{grid-row:1;grid-column:1}.stage .views #skeletal{grid-row:1;grid-column:2}.stage .views #jointLayer{grid-row:1;grid-column:3}.stage .views #organLayer{grid-row:2;grid-column:3;display:grid;place-items:center}.stage .views #organLayer[aria-pressed=true]{background:#d8b779;color:#171719}#organRenderError:not([hidden]){display:block;color:#ff9b94;font-size:12px;margin:4px 0}
