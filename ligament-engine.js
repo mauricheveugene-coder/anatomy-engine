@@ -99,6 +99,33 @@ function elbowDiagnostics(group){
  return [...diagnostics(group.bands),...group.rings.map(b=>{const p=b.path.map(a=>a.now),L=p.slice(1).reduce((s,q,i)=>s+length(sub(q,p[i])),0);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:p[0].slice(),to:p[p.length-1].slice(),restLengthMm:b.restLength,lengthMm:L,strain:L/b.restLength-1,registrationMm:b.registrationMm,path:p.map(q=>q.slice())};})];
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics};
+
+// Stage 3 — experimental TMJ bands; independent bilateral registration to existing bones.
+// The outer oblique and inner horizontal parts of the lateral ligament are distinct.
+function createJaw(bones,vertices,anchor,centers){
+ const bands=[],errors=[];
+ for(const side of [{name:'left',s:1,t:94,c:centers[1]},{name:'right',s:-1,t:188,c:centers[0]}]){
+  try{
+   if(!/temporal/i.test(bones[side.t][0])||!/mandible/i.test(bones[102][0])||!/sphenoid/i.test(bones[196][0]))throw Error('TMJ bone mapping');
+   const p=(x,y,z)=>add(side.c,[side.s*x,y,z]);
+   const specs=[
+    ['TMJ-OO','Латеральная ВНЧС — наружный косой пучок',side.t,p(10,-10,5),p(7,1,-10),3.7,1.1,1.2],
+    ['TMJ-IH','Латеральная ВНЧС — внутренний горизонтальный пучок',side.t,p(10,-9,4),p(7,0,-1),2.2,.9,.4],
+    ['STML','Шилонижнечелюстная связка',side.t,p(-10,19,-20),p(1,-10,-55),3.1,.85,3],
+    ['SPML','Клиновидно-нижнечелюстная связка',196,p(-14,1,-10),p(-11,-15,-37),3.4,.8,2]
+   ];
+   for(const [id,name,from,seedA,seedB,width,depth,bow] of specs){
+    const a=nearest(bones,vertices,from,seedA),b=nearest(bones,vertices,102,seedB),L=length(sub(b.point,a.point));
+    if(L<2||L>100)throw Error('TMJ length '+id);
+    // Reference axis lies on the source frame, not world coordinates after posing.
+    const A=anchor(from,a.point),B=anchor(102,b.point),axis=anchor(from,add(a.point,[side.s*10,0,0]));
+    bands.push({id,name,side:side.name,A,B,axis,bones:[from,102],restLength:L,width,depth,bow,registrationMm:[a.distance,b.distance]});
+   }
+  }catch(error){errors.push({side:side.name,message:String(error.message||error)});}
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

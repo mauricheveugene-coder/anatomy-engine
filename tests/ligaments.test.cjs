@@ -19,3 +19,15 @@ assert(moved.path.every((p,i)=>Math.abs(p[1]-leftRing.path[i][1]-5)<1e-8));
 assert(Math.abs(moved.lengthMm-leftRing.lengthMm)<1e-8);assert.deepEqual(changed.filter(x=>x.side==='right'),ed.filter(x=>x.side==='right'));
 assert(A.elbowVertices(elbows).every(Number.isFinite));
 console.log('PASS 10 elbow ligament meshes, annular band fixed to ulna, independent side motion');
+
+const Jaw=require('../jaw-kinematics.js'),jaw=A.createJaw(bones,v,anchor,Jaw.data.centers);
+assert.deepEqual(jaw.errors,[]);const jd=A.diagnostics(jaw.bands);assert.equal(jd.length,8);
+assert.equal(new Set(jd.map(x=>x.side+x.id)).size,8);assert(jd.every(x=>x.bones[1]===102&&x.restLengthMm>2&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(jaw.bands).length,8*260*18);
+const rot=(p,q)=>{const a=q.angle*Math.PI/180,u=q.axis,d=p.map((x,k)=>x-q.pivot[k]),c=Math.cos(a),s=Math.sin(a),dot=d.reduce((v,x,k)=>v+x*u[k],0),cross=[u[1]*d[2]-u[2]*d[1],u[2]*d[0]-u[0]*d[2],u[0]*d[1]-u[1]*d[0]];return d.map((x,k)=>q.pivot[k]+q.shift[k]+x*c+cross[k]*s+u[k]*dot*(1-c));};
+for(let angle=0;angle<=30;angle+=2){
+ const q=Jaw.pose(angle);for(const a of byBone.get(102))a.now=rot(a.rest,q);
+ const d=A.diagnostics(jaw.bands);assert(d.every((x,i)=>x.from.every((v,k)=>v===jd[i].from[k])&&x.to.every((v,k)=>Math.abs(v-rot(jd[i].to,q)[k])<1e-8)&&Number.isFinite(x.strain)));
+ assert(A.vertices(jaw.bands).every(Number.isFinite));
+}
+console.log('PASS 8 bilateral TMJ ligament meshes, stationary cranial anchors and mandibular pose sweep 0..30 degrees');
