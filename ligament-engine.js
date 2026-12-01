@@ -185,7 +185,43 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return rings;
  }
- function chooseSafeCorrection(original,local,routed,push,s,segments,sides,shortAxial=false){
+ // Audit the attachment and the first three centerline sections against their owning field.
+ // Signed distances are a geometry diagnostic, not validation of anatomical footprints.
+ function auditAttachment(b,sample,push=null,mechanics=false){
+  if(typeof sample!=='function')throw Error('Missing attachment field sampler');
+  const data=mesh(b,12,10,push,mechanics),centers=[];
+  for(let i=0;i<12;i++){
+   let c=[0,0,0];for(let j=0;j<10;j++){const k=(i*10+j)*36;c=add(c,data.slice(k,k+3));}centers.push(mul(c,.1));
+  }
+  centers.push(b.B.now.slice());
+  const describe=(index,bone,point,seq,soft)=>{
+   const get=p=>{const d=sample(bone,p);return Number.isFinite(d)?d:null;};
+   const distance=get(point),samples=seq.map(i=>({ringIndex:i,pointMm:centers[i],distanceMm:get(centers[i])}));
+   return {endpoint:index,boneId:bone,pointMm:point.slice(),surfaceDistanceMm:soft?null:distance,ownerFieldSampleMm:distance,softTissueEndpoint:soft,exitSamples:samples,unknownSamples:samples.filter(x=>x.distanceMm===null).length,insideSamples:samples.filter(x=>x.distanceMm!==null&&x.distanceMm<-.5).length};
+  };
+  return {id:b.id,side:b.side,lengthMm:length(sub(b.B.now,b.A.now)),registrationMm:b.registrationMm||null,attachments:[
+   describe('A',b.bones[0],b.A.now,[1,2,3],false),
+   describe('B',b.bones[1],b.B.now,[11,10,9],!!b.softTissueEndpoint||Number.isFinite(b.cartilageWeight))
+  ],clinicalValidated:false};
+ }
+ // Smooth offset guided by owner-surface gradients at the two attachments.
+ // The gradient can be unavailable; in that case do not fabricate a direction.
+ function attachmentGuidedRoute(original,push,s,b,scale){
+  if(typeof push.attachmentNormal!=='function')return null;
+  const nA=push.attachmentNormal(b.bones[0],b.A.now),nB=push.attachmentNormal(b.bones[1],b.B.now);
+  if(!nA&&!nB)return null;
+  const N=original.length-1,cap=Math.min(6,s.L*.35),aa=nA||[0,0,0],bb=nB||[0,0,0];
+  const rings=original.map((ring,i)=>{
+   const t=i/N,shape=Math.sin(Math.PI*t),off=i===0||i===N?[0,0,0]:mul(add(mul(aa,1-t),mul(bb,t)),cap*scale*shape);
+   return ring.map(p=>[...add(p.slice(0,3),off),...p.slice(3)]);
+  });
+  for(let i=1;i<N;i++)for(let j=0;j<rings[i].length;j++){
+   const m=rings[i].length,p=rings[i][j],a=sub(rings[i+1][j].slice(0,3),rings[i-1][j].slice(0,3)),q=sub(rings[i][(j+1)%m].slice(0,3),rings[i][(j+m-1)%m].slice(0,3)),c=cross(a,q);
+   if(length(c)>1e-8){const normal=unit(c);p.splice(3,3,...(dot(normal,p.slice(3))<0?mul(normal,-1):normal));}
+  }
+  return rings;
+ }
+ function chooseSafeCorrection(original,local,routed,push,s,segments,sides,shortAxial=false,b=null){
   const pack=r=>packBandRings(r,s,segments,sides);
   const base=pack(original),baseAudit=auditTopology(base);
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
@@ -212,6 +248,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   consider(local);
   if(shortAxial&&bestScore[0]>1e-8){
    for(const passes of [2,5])consider(smoothShortRoute(original,local,s.L,passes));
+   if(b&&!Number.isFinite(b.cartilageWeight))for(const scale of [.5,1]){const guided=attachmentGuidedRoute(original,push,s,b,scale);if(guided)consider(guided);}
   }
   if(routed)consider(routed.rings);
   if(bestScore[0]>1e-8)for(const t of [.75,.5,.25]){consider(blend(local,t));if(routed)consider(blend(routed.rings,t));}
@@ -226,7 +263,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
   const routed=audited&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
-  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25));
+  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
   return packBandRings(rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
@@ -769,6 +806,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
