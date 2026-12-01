@@ -96,6 +96,24 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/attachment-exit-audit.json',JSON.stringify(attachmentReports,null,2));
   console.log('ATTACHMENT_EXIT_AUDIT '+JSON.stringify(attachmentReports.map(r=>({group:r.group,models:r.before.models,endpoints:r.before.endpoints,unknown:r.before.unknownEndpoints,soft:r.before.softEndpoints,insideBefore:r.before.insideExitEndpoints,insideAfter:r.after.insideExitEndpoints}))));
+  const focused=[];
+  for(const group of ['knee','spine','thorax']){
+   const result=await page.evaluate(group=>{
+    const standard=window.anatomyLigamentCollisionAudit({group,corrected:true});
+    const selected=standard.reports.filter(r=>r.penetrating>0).sort((a,b)=>b.maxDepthMm-a.maxDepthMm).slice(0,4);
+    const keys=selected.map(r=>r.key);
+    if(!keys.length)return {group,keys,standard:[],refined:[],fixed:true};
+    const before=JSON.stringify(window.anatomyLigaments());
+    const refined=window.anatomyLigamentCollisionAudit({group,individualKeys:keys});
+    const fixed=before===JSON.stringify(window.anatomyLigaments());
+    return {group,keys,standard:selected,refined:refined.reports,fixed};
+   },group);
+   assert(result.fixed);assert.equal(result.keys.length,result.refined.length);
+   for(const r of result.refined)assert(result.keys.includes(r.key));
+   focused.push(result);
+  }
+  fs.writeFileSync('ligament-visual-audit/individual-refinement.json',JSON.stringify(focused,null,2));
+  console.log('INDIVIDUAL_REFINEMENT '+JSON.stringify(focused.map(r=>({group:r.group,models:r.keys.length,results:r.refined.map(q=>({key:q.key,before:r.standard.find(s=>s.key===q.key).maxDepthMm,after:q.maxDepthMm}))}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
    assert(audit.models>0);
