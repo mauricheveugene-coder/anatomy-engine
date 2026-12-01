@@ -648,11 +648,11 @@ async function loadLungStudy(workspace){
    const g=AnatomyThoracicV70.geometry(id,L,0),m={name,v:g.vertices.map(q=>[q[0]/10,q[2]/10,-q[1]/10]),f:Array.from({length:g.tri.length/3},(_,i)=>Array.from(g.tri.slice(i*3,i*3+3))),anatomy:{reference:true,organ:id,status:'unchanged Engine reference'}};
    const item=sceneItem(m,color,materialDefault(),.8);item.visible=false;items.push(item);
   }
-  const ribIds=data.bones.map((_,i)=>i).filter(i=>/\brib$/i.test(data.bones[i][0])),v=[],f=[];
+  const ribIds=data.bones.map((_,i)=>i).filter(i=>/\brib$/i.test(data.bones[i][0])&&!/\b(?:eleventh|twelfth) rib$/i.test(data.bones[i][0])),v=[],f=[];
   for(const i of ribIds){const m=engineReferenceMesh(data,i),offset=v.length;for(const p of m.v)v.push(p);for(const face of m.f)f.push(face.map(j=>j+offset));}
   const nV=items.reduce((s,o)=>s+o.mesh.v.length,0),nF=items.reduce((s,o)=>s+o.mesh.f.length,0);
   if(nV+v.length<=SCENE_TRI&&nF+f.length<=SCENE_TRI){
-   const m={name:'Рёбра · исходная сетка Engine',v,f,anatomy:{engineReference:true,sourceBlob:'8ed8f1ee66778338b8d73b1b50e0656c168e70a4',sourceFamily:'BodyParts3D',sourceIds:ribIds.map(i=>data.bones[i][1]),provenance:ENGINE_PROVENANCE,modifications:['Merged unchanged rib meshes; original Studio coordinate conversion'],status:'licensed-reference-adaptation'}};
+   const m={name:'Рёбра I–X · исходная сетка Engine',v,f,anatomy:{engineReference:true,sourceBlob:'8ed8f1ee66778338b8d73b1b50e0656c168e70a4',sourceFamily:'BodyParts3D',sourceIds:ribIds.map(i=>data.bones[i][1]),provenance:ENGINE_PROVENANCE,modifications:['Merged unchanged rib meshes; original Studio coordinate conversion'],status:'licensed-reference-adaptation'}};
    const item=sceneItem(m,'#ddd0b6',materialDefault(),.78);item.visible=false;items.push(item);
   }
  }
