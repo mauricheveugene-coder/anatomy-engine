@@ -7,7 +7,7 @@ from shapely.ops import unary_union
 root=pathlib.Path(sys.argv[1]);rings=pathlib.Path(sys.argv[2]);out=pathlib.Path(sys.argv[3]);out.mkdir(exist_ok=True,parents=True)
 refs={n:trimesh.load(root/'reference'/f'{i}.obj',force='mesh') for n,i in [('trachea','FJ2541'),('left','FJ2450'),('right','FJ2539')]}
 old=trimesh.load(rings/'tracheal-ring-19.obj',force='mesh');zlo,zhi=old.bounds[:,2]
-origin=np.array([0.,-85.]);angles=np.linspace(np.deg2rad(130),np.deg2rad(410),113);unit=np.column_stack([np.cos(angles),np.sin(angles)])
+origin=np.array([0.,-85.]);angles=np.linspace(np.deg2rad(130),np.deg2rad(410),int(sys.argv[4]) if len(sys.argv)>4 else 113);unit=np.column_stack([np.cos(angles),np.sin(angles)])
 def polygons(m,z):
  sec=m.section(plane_origin=[0,0,z],plane_normal=[0,0,1]);p=[]
  if sec is not None:
@@ -29,7 +29,7 @@ def radii(p):
   vals.append(max(np.linalg.norm(np.array(pt.coords[0])-origin) for pt in pts))
  return np.array(vals)
 # Retain original axial span, gap angle, width. Clearance and bevel are provisional.
-zs=np.linspace(zlo+1e-5,zhi-1e-5,25);verts=[];N=len(angles);M=len(zs)
+zs=np.linspace(zlo+1e-5,zhi-1e-5,int(sys.argv[5]) if len(sys.argv)>5 else 25);verts=[];N=len(angles);M=len(zs)
 for z in zs:
  p=ref(z);edge=min(z-zlo,zhi-z);bevel=max(0.,.4-edge)
  ri=radii(p.buffer(.35+bevel));ro=radii(p.buffer(1.85-bevel));assert np.min(ro-ri)>0
