@@ -156,7 +156,7 @@ const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.ha
 // Opt-in preview only: limit the experiment to one anatomical group at a time.
 let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
 function ligamentPushFor(b){
- const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+8;
+ const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL'].includes(b.id)?14:8);
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
  const push=p=>{
   let best=null,mag=0;
@@ -182,7 +182,7 @@ function ligamentPushFor(b){
 window.anatomyLigamentCorrection=(group=null)=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  ligamentCorrectionGroup=group;jointDirty=true;render();
- return {group,enabled:group!==null,annularAndLegacyExcluded:true,maxDisplacementMm:6,clinicalValidated:false};
+ return {group,enabled:group!==null,annularAndLegacyExcluded:true,maxDisplacementMm:group==='knee'?12:6,defaultDisplacementMm:6,experimentalCruciateRouting:group==='knee',clinicalValidated:false};
 };
 window.anatomyLigamentMechanics=(group=null)=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
