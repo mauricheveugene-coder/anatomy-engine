@@ -142,6 +142,67 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return {bands:reviewed,errors,clinicalValidated:false};
  }
+ // Dense sampled SDF review for the experimental PCL bundles. Each interior
+ // triangle contributes vertices, edge midpoints and centroid. Duplicate points
+ // are intentional: this is a deterministic quadrature, not exact intersection.
+ function pclPackedAudit(data,sample,dense=true,toleranceMm=.5){
+  if(data.length!==260*18||typeof sample!=='function')throw Error('Invalid PCL packed audit');
+  let sampled=0,unknown=0,penetrating=0,maxDepthMm=0,sum=0,worstPoint=null,worstRing=null;
+  const visit=(p,ring)=>{
+   const h=sample(p),d=h&&typeof h==='object'?h.distanceMm:h;
+   if(!Number.isFinite(d)){unknown++;return;}
+   sampled++;
+   if(d < -toleranceMm){penetrating++;sum+=Math.pow(-d-toleranceMm,2);if(-d>maxDepthMm){maxDepthMm=-d;worstPoint=p;worstRing=ring;}}
+  };
+  for(let i=1;i<11;i++)for(let j=0;j<10;j++){
+   const k=(i*10+j)*36;
+   if(!dense){visit(Array.from(data.slice(k,k+3)),i);continue;}
+   for(const off of [k,k+18]){
+    const a=Array.from(data.slice(off,off+3)),b=Array.from(data.slice(off+6,off+9)),c=Array.from(data.slice(off+12,off+15));
+    for(const p of [a,b,c,mul(add(a,b),.5),mul(add(b,c),.5),mul(add(c,a),.5),mul(add(add(a,b),c),1/3)])visit(p,i);
+   }
+  }
+  return {sampled,unknown,penetrating,maxDepthMm,sum,worstPoint,worstRing,dense,attachmentStripsExcluded:true,exactIntersection:false};
+ }
+ function pclAuditNonRegression(before,after){
+  return !before.unknown&&!after.unknown&&after.maxDepthMm<=before.maxDepthMm+1e-6&&after.penetrating<=before.penetrating&&after.sum<=before.sum+1e-6;
+ }
+ // Bounded refinement starts from the already corrected route. It cannot
+ // change attachments, increase sampled collision metrics, or degrade topology.
+ // Candidate search uses the local signed-distance penalty; final global audit
+ // is performed by the calling engine before reporting any accepted correction.
+ function refinePclDenseRoute(b,baseline,routed,push){
+  if(!b.candidateOnly||!['PCL-AL','PCL-PM'].includes(b.id)||typeof push?.penetration!=='function')throw Error('PCL candidate and bone fields required');
+  const N=12,M=10,s=state(b);
+  const unpack=data=>Array.from({length:N+1},(_,i)=>Array.from({length:M},(_,j)=>{
+   const k=i===N?((i-1)*M+j)*36+12:(i*M+j)*36;return Array.from(data.slice(k,k+6));
+  }));
+  const original=unpack(baseline),initial=unpack(routed),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseQuality=quality(auditTopology(routed));
+  const sample=p=>{const d=push.penetration(p);return Number.isFinite(d)?d>0?-.5-d:.5:null;};
+  const before=pclPackedAudit(routed,sample),coarseBefore=pclPackedAudit(routed,sample,false);
+  let best=routed,bestRings=initial,bestAudit=before,bestCoarse=coarseBefore,evaluated=0,accepted=0;
+  if(!before.unknown&&!coarseBefore.unknown)for(let pass=0;pass<2&&bestAudit.penetrating;pass++){
+   const start=bestRings,p=bestAudit.worstPoint,ring=bestAudit.worstRing;
+   const dirs=[],g=[0,1,2].map(k=>{const a=p.slice(),z=p.slice();a[k]+=.25;z[k]-=.25;return push.penetration(z)-push.penetration(a);});
+   if(g.every(Number.isFinite)&&length(g)>1e-8)dirs.push(unit(g));
+   const transverse=unit(cross(s.u,s.v));
+   dirs.push(s.v,mul(s.v,-1),transverse,mul(transverse,-1),s.u,mul(s.u,-1));
+   for(const dir of dirs)for(const amount of [.5,1.5,3]){
+    evaluated++;
+    const candidate=residualRoute(original,start,push,s,{...b,id:'PCL'},ring,dir,amount,2.2);
+    const packed=packBandRings(candidate,s,N,M);
+    const coarse=pclPackedAudit(packed,sample,false);
+    if(!pclAuditNonRegression(bestCoarse,coarse))continue;
+    const q=pclPackedAudit(packed,sample);
+    if(!pclAuditNonRegression(bestAudit,q)||q.sum>=bestAudit.sum-1e-6)continue;
+    if(!quality(auditTopology(packed)).every((v,i)=>v<=baseQuality[i]))continue;
+    best=packed;bestRings=candidate;bestAudit=q;bestCoarse=coarse;accepted++;
+   }
+   if(bestRings===start)break;
+  }
+  return {data:best,before,after:bestAudit,coarseBefore,coarseAfter:bestCoarse,evaluated,accepted,maxOffsetMm:12,status:best===routed?'no-safe-improvement':'refined',clinicalValidated:false};
+ }
  function state(b){const a=b.A.now,z=b.B.now,d=sub(z,a),L=length(d),u=unit(d),ref=unit(sub(b.axis.now,a)),trans=sub(ref,mul(u,dot(ref,u))),v=length(trans)>1e-6?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0]));return {a,z,d,L,u,v,strain:L/b.restLength-1};}
  // Experimental local ring translation: rigid attachments, bounded displacement,
  // no modification of anchor coordinates and no clinical constraint claims.
@@ -1241,6 +1302,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

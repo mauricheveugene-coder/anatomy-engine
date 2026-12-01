@@ -641,3 +641,22 @@ for(const b of reviewedPcl.bands){
 assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands)),pclReviewBefore);
 assert.equal(l.length,8);
 console.log('PCL_REVIEWED_REGISTRATION '+JSON.stringify({models:reviewedPcl.bands.length,errors:reviewedPcl.errors,reports:reviewedPcl.bands.map(b=>({side:b.side,id:b.id,shiftMm:b.reviewShiftMm,separationMm:b.separationMm}))}));
+
+// Stage 40: sample triangle interiors, then require a strict improvement in a
+// synthetic known obstacle while preserving attachment caps and topology.
+const denseProbe={...probe,id:'PCL-AL',candidateOnly:true};
+const denseBase=A.mesh(denseProbe);
+const densePlane=p=>p[2]>5&&p[2]<19?p[0]-1:2;
+const densePush=p=>densePlane(p)<-.5?[-densePlane(p),0,0]:null;
+densePush.penetration=p=>Math.max(0,-densePlane(p)-.5);
+const denseInitial=A.pclPackedAudit(denseBase,densePlane);
+assert.equal(denseInitial.sampled,1400);
+assert.equal(A.pclPackedAudit(denseBase,densePlane,false).sampled,100);
+assert(denseInitial.penetrating>0);
+const denseResult=A.refinePclDenseRoute(denseProbe,denseBase,denseBase,densePush);
+assert.equal(denseResult.status,'refined');
+assert(A.pclAuditNonRegression(denseInitial,A.pclPackedAudit(denseResult.data,densePlane)));
+assert(denseResult.after.sum<denseResult.before.sum);
+assert.deepEqual(denseResult.data.slice(-360),denseBase.slice(-360));
+assert(A.auditTopology(denseResult.data).closed);
+console.log('PASS dense PCL triangle sampling and strict bounded route improvement');

@@ -161,10 +161,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      },{joint,side});
      assert.equal(sample.models.length,4);
      sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
-     sample.reviewedPcl=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true}),side);
+     sample.reviewedPcl=await page.evaluate(({side,angle})=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true,dense:angle>=90}),{side,angle});
      assert.equal(sample.reviewedPcl.models+sample.reviewedPcl.errors.length*2,2);
      for(const r of sample.reviewedPcl.reports){
       assert(r.topology.closed&&r.contacts.anchorsFixed);
+      if(r.denseReview){
+       const d=r.denseReview;
+       assert(d.anchorsFixed&&d.topology.closed);
+       assert.equal(d.standard.sampled,1400);
+       assert(d.after.maxDepthMm<=d.standard.maxDepthMm+1e-6);
+       assert(d.after.penetrating<=d.standard.penetrating);
+       assert(d.after.sum<=d.standard.sum+1e-6);
+      }
       if(sample.reviewedPcl.completeFieldCoverage){
        assert(r.contacts.after&&r.contacts.correctedTopology.closed);
        assert(r.contacts.after.maxDepthMm<=r.contacts.before.maxDepthMm+1e-6);
@@ -211,7 +219,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      id:r.id,shiftMm:r.reviewShiftMm,separationMm:r.separationMm,
      samples:samples.map(s=>{
       const b=s.reviewedPcl.reports.find(x=>x.id===r.id),old=s.pclCandidates.reports.find(x=>x.id===r.id);
-      return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm};
+      return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm,denseReview:b.denseReview};
      })
     }));
     evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
@@ -226,6 +234,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('KNEE_ROTATION_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,rotationEvidence:r.rotationEvidence}))));
   console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,errors:r.pclRegistrationErrors,pclCandidates:r.pclCandidates?.map(b=>({id:b.id,registrationMm:b.registrationMm,separationMm:b.separationMm,samples:b.samples.map(s=>({angle:s.angle,chordMm:s.chordMm,pathMm:s.pathMm,depthBefore:s.contacts.before.maxDepthMm,depthAfter:s.contacts.after?.maxDepthMm??null,anchorsFixed:s.contacts.anchorsFixed,correctedPathMm:s.contacts.correctedPathMm}))}))}))));
   console.log('PCL_REVIEWED_COMPARISON '+JSON.stringify(evidenceReports.map(r=>({side:r.side,reviewed:r.reviewedPcl,errors:r.reviewedErrors}))));
+  console.log('PCL_DENSE_REFINEMENT '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.denseReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.denseReview.status,evaluated:s.denseReview.evaluated,depthBefore:s.denseReview.standard.maxDepthMm,depthAfter:s.denseReview.after.maxDepthMm,samplesBefore:s.denseReview.standard.penetrating,samplesAfter:s.denseReview.after.penetrating}))))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
