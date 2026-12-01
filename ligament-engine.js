@@ -36,6 +36,69 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  function vertices(list){const data=[];for(const b of list)data.push(...mesh(b));return new Float32Array(data);}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
- return {create,vertices,diagnostics,mesh};
+
+// Stage 2: original experimental elbow ligament geometry. All lengths are mm.
+// The annular ligament is a C-shaped band fixed to the ulna, not the spinning radius.
+function createElbows(bones,vertices,anchor){
+ const bands=[],rings=[],errors=[];
+ const points=id=>{const out=[],first=bones[id][6]*6,last=(bones[id+1]?.[6]??vertices.length/6)*6;for(let i=first;i<last;i+=6)out.push([vertices[i],vertices[i+1],vertices[i+2]]);return out;};
+ const mean=p=>p[0].map((_,k)=>p.reduce((s,x)=>s+x[k],0)/p.length);
+ const slice=(p,z,lo,hi)=>p.filter(q=>q[2]>=z+lo&&q[2]<=z+hi);
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const extreme=(p,f)=>p.reduce((a,b)=>f(b)>f(a)?b:a);
+ for(const side of [{name:'left',s:1,h:77,u:99,r:90},{name:'right',s:-1,h:172,u:193,r:154}]){
+  const local=[],localRings=[];
+  try{
+   if(!/humerus/i.test(bones[side.h][0])||!/ulna/i.test(bones[side.u][0])||!/radius/i.test(bones[side.r][0]))throw Error('Elbow bone mapping');
+   const hp=points(side.h),up=points(side.u),rp=points(side.r);
+   const rz=extreme(rp,p=>p[2])[2],hz=extreme(hp,p=>-p[2])[2];
+   const head=slice(rp,rz,-9,0),shaft=slice(rp,rz,-42,-20),distal=slice(hp,hz,0,35),prox=slice(up,rz,-28,20);
+   if([head,shaft,distal,prox].some(p=>p.length<3))throw Error('Elbow registration slices');
+   const C=mean(head),ax=unit(sub(C,mean(shaft))),U=mean(prox),toward=sub(U,C),e=unit(sub(toward,mul(ax,dot(toward,ax)))),f=unit(cross(ax,e));
+   if(Math.abs(dot(e,ax))>.05)throw Error('Elbow radial frame');
+   const radii=head.map(p=>{const d=sub(p,C);return length(sub(d,mul(ax,dot(d,ax))));}).sort((a,b)=>a-b);
+   const R=clamp(radii[Math.floor(.92*(radii.length-1))]+1.7,7,18),arc=[];
+   for(let i=0;i<=20;i++){const t=(48+264*i/20)*Math.PI/180;arc.push(add(C,add(mul(e,R*Math.cos(t)),mul(f,R*Math.sin(t)))));}
+   const na=nearest(bones,vertices,side.u,arc[0]),nb=nearest(bones,vertices,side.u,arc[20]);
+   arc[0]=na.point;arc[20]=nb.point;
+   const path=arc.map(p=>anchor(side.u,p)),axis=anchor(side.u,add(C,ax)),origin=anchor(side.u,C);
+   const ring={id:'AL',name:'Кольцевая связка лучевой кости',side:side.name,bones:[side.u,side.u],path,axis,origin,width:3.1,depth:1.15,registrationMm:[na.distance,nb.distance],restLength:arc.slice(1).reduce((s,p,i)=>s+length(sub(p,arc[i])),0)};
+   localRings.push(ring);
+   const med=extreme(distal,p=>-side.s*p[0]),lat=extreme(distal,p=>side.s*p[0]);
+   // Coronoid and olecranon attachment seeds are refined to the actual ulnar surface.
+   const medial=mul(e,7),ant=[0,-8,-13],post=[0,10,5],crest=add(mul(e,3),[0,6,-21]);
+   const cor=add(C,add(medial,ant)),ole=add(C,add(medial,post)),sup=add(C,crest);
+   function band(id,name,aId,aSeed,bId,bSeed,width,depth,bow=0,soft=false){
+    const a=nearest(bones,vertices,aId,aSeed),b=soft?{point:bSeed,distance:0}:nearest(bones,vertices,bId,bSeed);
+    const restLength=length(sub(b.point,a.point));if(restLength<2||restLength>100)throw Error('Elbow band length '+id);
+    const A=anchor(aId,a.point),B=anchor(bId,b.point),ref=anchor(aId,add(a.point,[0,0,10]));
+    local.push({id,name,side:side.name,A,B,axis:ref,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance],softTissueEndpoint:soft});
+   }
+   band('UCL-A','Локтевая коллатеральная — передний пучок',side.h,med,side.u,cor,3.8,1.3,1.5);
+   band('UCL-P','Локтевая коллатеральная — задний пучок',side.h,med,side.u,ole,3.0,1.2,2);
+   band('LUCL','Латеральная локтевая коллатеральная',side.h,lat,side.u,sup,3,1.4,2);
+   band('RCL','Лучевая коллатеральная',side.h,lat,side.u,arc[10],3.7,1.25,1,true);
+   bands.push(...local);rings.push(...localRings);
+  }catch(error){errors.push({side:side.name,message:String(error.message||error)});}
+ }
+ return {bands,rings,errors};
+}
+function ringMesh(b){
+ const p=b.path.map(a=>a.now),ax=unit(sub(b.axis.now,b.origin.now)),N=10,rings=[];
+ for(let i=0;i<p.length;i++){
+  const t=unit(sub(p[Math.min(p.length-1,i+1)],p[Math.max(0,i-1)])),v=unit(sub(ax,mul(t,dot(ax,t)))),w=unit(cross(t,v));
+  rings.push(Array.from({length:N},(_,j)=>{const a=2*Math.PI*j/N,x=Math.cos(a),y=Math.sin(a),q=add(p[i],add(mul(v,b.width*x),mul(w,b.depth*y))),n=unit(add(mul(v,x/b.width),mul(w,y/b.depth)));return [...q,...n];}));
+ }
+ const out=[];
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const k=(j+1)%N,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
+ for(const i of [0,p.length-1]){const n=unit(i===0?sub(p[0],p[1]):sub(p[i],p[i-1]));for(let j=0;j<N;j++){const a=[...rings[i][j].slice(0,3),...n],z=[...rings[i][(j+1)%N].slice(0,3),...n];out.push(...p[i],...n,...(i===0?z:a),...(i===0?a:z));}}
+ return out;
+}
+function elbowVertices(group){const data=[];for(const b of group.bands)data.push(...mesh(b));for(const b of group.rings)data.push(...ringMesh(b));return new Float32Array(data);}
+function elbowDiagnostics(group){
+ return [...diagnostics(group.bands),...group.rings.map(b=>{const p=b.path.map(a=>a.now),L=p.slice(1).reduce((s,q,i)=>s+length(sub(q,p[i])),0);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:p[0].slice(),to:p[p.length-1].slice(),restLengthMm:b.restLength,lengthMm:L,strain:L/b.restLength-1,registrationMm:b.registrationMm,path:p.map(q=>q.slice())};})];
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
