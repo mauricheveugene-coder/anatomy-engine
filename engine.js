@@ -399,7 +399,8 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
  for(const r of rows)if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds)throw Error('C21 contact accounting');
  const sum=kind=>{const a=rows.filter(r=>r.kind===kind);return {rows:a.length,sampled:a.reduce((s,r)=>s+r.sampled,0),inGrid:a.reduce((s,r)=>s+r.inGrid,0),unknown:a.reduce((s,r)=>s+r.unknown,0),contradictory:a.reduce((s,r)=>s+r.contradictory,0),penetrating:a.reduce((s,r)=>s+r.penetrating,0),maxMm:Math.max(0,...a.map(r=>r.maxMm)),loss:a.reduce((s,r)=>s+r.loss,0)};};
  const bone=sum('bone'),cartilage=sum('cartilage'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
- return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,frames:[...frames.values()],rows};
+ const view=ikView(),marks=rows.filter(r=>r.penetrating>0&&r.point).map(r=>({kind:r.kind,id:r.id,opponent:r.opponent,depthMm:r.maxMm,point:r.point,pixel:projectIK(r.point,view)}));
+ return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,frames:[...frames.values()],marks,view:{width:view.w,height:view.h,scale:view.s,mag:view.mag},rows};
 };
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
