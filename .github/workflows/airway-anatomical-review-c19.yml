@@ -1,0 +1,33 @@
+name: C19 anatomy-first cross-group review
+on:
+  pull_request:
+    paths: ['tools/audit-airway-anatomical-review-c19.py','.github/workflows/airway-anatomical-review-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-airway-source
+          run-id: 46427691957
+          github-token: ${{ github.token }}
+          path: larynx
+      - uses: actions/download-artifact@v4
+        with:
+          name: c19-bronchial-candidates
+          run-id: 46546063443
+          github-token: ${{ github.token }}
+          path: rings
+      - run: |
+          python3 -m pip install numpy scipy trimesh manifold3d networkx
+          python3 tools/audit-airway-anatomical-review-c19.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c19-anatomical-review
+          path: anatomical-review/
+          if-no-files-found: error
