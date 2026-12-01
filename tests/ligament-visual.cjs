@@ -138,6 +138,35 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   fs.writeFileSync('ligament-visual-audit/individual-refinement.json',JSON.stringify(focused,null,2));
   console.log('INDIVIDUAL_REFINEMENT '+JSON.stringify(focused.map(r=>({group:r.group,models:r.keys.length,results:r.refined.map(q=>({key:q.key,before:r.standard.find(s=>s.key===q.key).maxDepthMm,after:q.maxDepthMm}))}))));
+  // Track sampled solver offsets during both directions of movement.
+  const continuity=[];
+  for(const [group,joint] of [['knee',4],['elbow',1]]){
+   const initial=await page.evaluate(j=>window.anatomyJointSpec()[j].m[0],joint);
+   await page.locator('#joint').selectOption(String(joint));
+   await page.locator('#motion').selectOption('0');
+   const angles=[0,10,20,30,40,50,60,70,80,90,80,70,60,50,40,30,20,10,0].filter(a=>a>=initial.lo&&a<=initial.hi);
+   let previous=null;const firstVisit=new Map(),frames=[];
+   try{
+    for(const angle of angles){
+     await page.locator('#bend').fill(String(angle));
+     await page.waitForFunction(({joint,angle})=>Math.abs(window.anatomyJointValue(joint,0)-angle)<.01,{joint,angle});
+     const current=await page.evaluate(group=>window.anatomyLigamentMotionSnapshot({group}),group);
+     const delta=previous?await page.evaluate(([a,b])=>window.anatomyLigamentMotionDelta(a,b),[previous,current]):null;
+     const recovery=firstVisit.has(angle)?await page.evaluate(([a,b])=>window.anatomyLigamentMotionDelta(a,b),[firstVisit.get(angle),current]):null;
+     for(const r of current.reports)assert(Number.isFinite(r.volumeMm3)&&Number.isFinite(r.pathLengthMm));
+     for(const r of delta?.reports||[])assert(Number.isFinite(r.center.maxMm)&&Number.isFinite(r.surface.maxMm));
+     frames.push({angle,delta,recovery});
+     if(!firstVisit.has(angle))firstVisit.set(angle,current);
+     previous=current;
+    }
+   }finally{
+    await page.locator('#bend').fill(String(initial.value));
+    await page.waitForFunction(({joint,value})=>Math.abs(window.anatomyJointValue(joint,0)-value)<.01,{joint,value:initial.value});
+   }
+   continuity.push({group,joint,frames});
+   fs.writeFileSync('ligament-visual-audit/motion-continuity.json',JSON.stringify(continuity,null,2));
+  }
+  console.log('LIGAMENT_CONTINUITY '+JSON.stringify(continuity.map(r=>({group:r.group,frames:r.frames.length,maxCenterStepMm:Math.max(0,...r.frames.flatMap(f=>(f.delta?.reports||[]).map(x=>x.center.maxMm))),maxSurfaceStepMm:Math.max(0,...r.frames.flatMap(f=>(f.delta?.reports||[]).map(x=>x.surface.maxMm))),maxRepeatOffsetMm:Math.max(0,...r.frames.flatMap(f=>(f.recovery?.reports||[]).map(x=>x.surface.maxMm)))}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
    assert(audit.models>0);
