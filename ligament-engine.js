@@ -110,6 +110,17 @@ const AnatomyLigaments=Object.freeze((()=>{
   source:'https://pubmed.ncbi.nlm.nih.gov/26971234/',condition:'Passive cadaver knee flexion, 12 lower limbs, 0–120 degrees',
   measurement:'attachment-chord',fromDeg:0,toDeg:120,expected:Object.freeze({ACL:'shorten',PCL:'lengthen',MCL:'shorten',LCL:'shorten'})
  });
+ // Isolated axial rotation sensitivity, not a reconstruction of passive knee kinematics.
+ // Anatomical side convention: positive rotation around the distal axis moves the
+ // anterior surface medially on the left; reverse the sign on the right.
+ function kneeRotationPreview(b,pivot,distal,internalDeg){
+  if(!['left','right'].includes(b.side)||![pivot,distal,b.A.now,b.B.now].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Number.isFinite(internalDeg)||Math.abs(internalDeg)>30)throw Error('Invalid knee rotation preview');
+  const axis=sub(distal,pivot);if(length(axis)<1e-8)throw Error('Invalid tibial axis');
+  const u=unit(axis),r=sub(b.B.now,pivot),t=internalDeg*Math.PI/180*(b.side==='left'?1:-1);
+  const target=add(pivot,add(add(mul(r,Math.cos(t)),mul(cross(u,r),Math.sin(t))),mul(u,dot(u,r)*(1-Math.cos(t)))));
+  const baselineChordMm=length(sub(b.B.now,b.A.now)),rotatedChordMm=length(sub(target,b.A.now));
+  return {id:b.id,side:b.side,internalDeg,baselineChordMm,rotatedChordMm,deltaMm:rotatedChordMm-baselineChordMm,previewTargetMm:target,axis:u,attachmentDisplacementMm:length(sub(target,b.B.now)),previewOnly:true,clinicalValidated:false};
+ }
  function kneeEvidenceComparison(id,from,to){
   const expected=kneeLengthEvidence.expected[id];
   if(!['ACL','PCL','MCL','LCL'].includes(id)||!Number.isFinite(from)||from<=0||!Number.isFinite(to)||to<=0)throw Error('Invalid knee reference observation');
@@ -1098,6 +1109,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
