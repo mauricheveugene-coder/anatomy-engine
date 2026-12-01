@@ -86,6 +86,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    }
   }
   console.log('REGIONAL_SWEEP '+JSON.stringify(regionalSweep.map(r=>({group:r.group,joint:r.joint,axis:r.axis,requested:r.requestedAngle,actual:r.actualAngle,status:r.status,before:r.before?.flaggedModels,after:r.after?.flaggedModels,unknown:r.after?.unknownSamples,coverage:r.after?.completeFieldCoverage,geometry:r.geometry?.flagged,maxDepthMm:r.after?Math.max(0,...r.after.reports.map(x=>x.maxDepthMm)):null}))));
+  const attachmentReports=[];
+  for(const group of ['spine','thorax']){
+   const result=await page.evaluate(group=>({before:window.anatomyLigamentAttachmentAudit({group}),after:window.anatomyLigamentAttachmentAudit({group,corrected:true})}),group);
+   assert.equal(result.before.models,result.after.models);
+   assert.equal(result.before.endpoints,result.before.models*2);
+   for(let i=0;i<result.before.reports.length;i++)assert.deepEqual(result.before.reports[i].attachments.map(a=>a.pointMm),result.after.reports[i].attachments.map(a=>a.pointMm));
+   attachmentReports.push({group,...result});
+  }
+  fs.writeFileSync('ligament-visual-audit/attachment-exit-audit.json',JSON.stringify(attachmentReports,null,2));
+  console.log('ATTACHMENT_EXIT_AUDIT '+JSON.stringify(attachmentReports.map(r=>({group:r.group,models:r.before.models,endpoints:r.before.endpoints,unknown:r.before.unknownEndpoints,soft:r.before.softEndpoints,insideBefore:r.before.insideExitEndpoints,insideAfter:r.after.insideExitEndpoints}))));
   for(const group of groups){
    const audit=await page.evaluate(group=>window.anatomyLigamentGeometryAudit({group}),group);
    assert(audit.models>0);
