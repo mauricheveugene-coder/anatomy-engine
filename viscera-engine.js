@@ -43,16 +43,16 @@ function relaxLegRoute(posed,distances,scale,arm=false,spine=false){
   for(let j=Math.max(1,i-1);j<=Math.min(n-2,i+1);j++){
    const a=vUnit(vSub(at(j),at(j-1))),b=vUnit(vSub(at(j+1),at(j)));
    const c=a&&b?vClamp(vDot(a,b),-1,1):-1;
-   cost+=4*Math.max(0,.5-c)**2+.08*(1-c);
+   cost+=8*Math.max(0,.60-c)**2+.08*(1-c);
   }
   cost+=.13*sq(vSub(p,base[i]))/(limit*limit);
   return cost;
  }
  let severe=false;
  for(let j=1;j<n;j++){const d=Math.hypot(...vSub(q[j],q[j-1]))/(distances[j-1]*scale);if(d<.7||d>1.3)severe=true;
-  if(j>1){const a=vUnit(vSub(q[j],q[j-1])),b=vUnit(vSub(q[j-1],q[j-2]));if(!a||!b||vDot(a,b)<.5)severe=true;}}
+  if(j>1){const a=vUnit(vSub(q[j],q[j-1])),b=vUnit(vSub(q[j-1],q[j-2]));if(!a||!b||vDot(a,b)<.60)severe=true;}}
  if(!severe)return posed;
- for(let pass=0;pass<(spine?12:arm?24:12);pass++)for(let k=1;k<n-1;k++){
+ for(let pass=0;pass<(spine?16:arm?24:18);pass++)for(let k=1;k<n-1;k++){
   const i=pass%2?k:n-1-k,p=q[i],prev=q[i-1],next=q[i+1],d0=distances[i-1]*scale,d1=distances[i]*scale;
   const target=prev.map((x,j)=>x+(next[j]-x)*d0/(d0+d1));
   const options=[target];
