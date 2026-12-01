@@ -324,6 +324,24 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
  }
  return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,corrected,mechanics,individualKeys:[...selected],annularAndLegacyExcluded:true,clinicalValidated:false};
 };
+// Read-only per-pose snapshot for a deterministic movement sweep. No temporal history
+// is applied to rendering and no clinical limit is inferred from sampled offsets.
+window.anatomyLigamentMotionSnapshot=({group,mechanics=true}={})=>{
+ if(!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ prepareSdfContact();
+ const g=ligamentGroups.find(([key])=>key===group)[2];
+ return {group,mechanics,poseRevision:c20PoseRevision,fieldRevision:c20FieldRevision,reports:g.bands.map(b=>{
+  const baseline=AnatomyLigaments.mesh(b,12,10,null,mechanics),routed=AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b),mechanics);
+  return {key:ligamentKey(group,b),...AnatomyLigaments.motionSnapshot(b,baseline,routed)};
+ }),annularExcluded:true,clinicalValidated:false};
+};
+window.anatomyLigamentMotionDelta=(a,b)=>{
+ if(a.group!==b.group||a.mechanics!==b.mechanics||a.reports.length!==b.reports.length)throw Error('Motion snapshot mismatch');
+ return {group:a.group,fieldRevisionChanged:a.fieldRevision!==b.fieldRevision,reports:b.reports.map(r=>{
+  const previous=a.reports.find(p=>p.key===r.key);if(!previous)throw Error('Motion model mismatch');
+  return {key:r.key,...AnatomyLigaments.motionDelta(previous,r)};
+ }),clinicalValidated:false};
+};
 const ligamentPackedCache=AnatomyLigaments.createPackedCache();
 const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
 let ligamentGpuReady=false;
