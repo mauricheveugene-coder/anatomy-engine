@@ -111,8 +111,25 @@ const AnatomyLigaments=Object.freeze((()=>{
    !Number.isFinite(p.toeStrain)||p.toeStrain<=0||p.toeStrain>p.warningStrain)throw Error('Invalid ligament calibration');
   return Object.freeze({slackLengthMm:p.slackLengthMm,warningStrain:p.warningStrain,limitStrain:p.limitStrain,toeStrain:p.toeStrain,source:p.source.trim(),condition:p.condition.trim()});
  }
- function limitState(b,profile=null){
-  const m=bandMechanics(b);
+ // Recover the discrete centerline from the actual packed mesh, including corrected rings.
+ function meshPath(b,data,segments=12,sides=10){
+  if(!Number.isInteger(segments)||segments<2||!Number.isInteger(sides)||sides<3||data.length!==(segments+1)*sides*36)throw Error('Invalid band geometry');
+  const centers=[b.A.now.slice()];
+  for(let i=1;i<segments;i++){
+   let c=[0,0,0];for(let j=0;j<sides;j++)c=add(c,Array.from(data.slice((i*sides+j)*36,(i*sides+j)*36+3)));
+   c=mul(c,1/sides);if(!c.every(Number.isFinite))throw Error('Invalid centerline');centers.push(c);
+  }
+  centers.push(b.B.now.slice());
+  let pathLengthMm=0;for(let i=1;i<centers.length;i++)pathLengthMm+=length(sub(centers[i],centers[i-1]));
+  return {centers,pathLengthMm,chordLengthMm:length(sub(b.B.now,b.A.now))};
+ }
+ function measuredMechanics(b,data,segments=12,sides=10){
+  const path=meshPath(b,data,segments,sides),m=bandMechanics(b),reference=curveLength(b.restLength,b.bow,segments);
+  const strain=path.pathLengthMm/Math.max(reference,1e-8)-1;
+  return {...m,referencePathMm:reference,pathLengthMm:path.pathLengthMm,chordLengthMm:path.chordLengthMm,pathStrain:strain,tensionIndex:tensionLaw(strain),phase:strain<=0?'slack':strain<.06?'toe':'linear',crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(reference/Math.max(path.pathLengthMm,1e-8)))),unroutedPathMm:m.pathLengthMm,routeLengthDeltaMm:path.pathLengthMm-m.pathLengthMm,measuredFromMesh:true,includesCollisionPath:true,clinicalValidated:false};
+ }
+ function limitState(b,profile=null,measurement=null){
+  const m=measurement||bandMechanics(b);
   if(!profile)return {status:'uncalibrated',pathLengthMm:m.pathLengthMm,relativePoseStrain:m.pathStrain,calibratedStrain:null,tensionIndex:null,warningStrain:null,limitStrain:null,clinicalValidated:false};
   const p=validateLimit(profile),strain=m.pathLengthMm/p.slackLengthMm-1;
   return {status:strain>=p.limitStrain?'over-limit':strain>=p.warningStrain?'warning':strain>0?'within-envelope':'slack',pathLengthMm:m.pathLengthMm,relativePoseStrain:m.pathStrain,calibratedStrain:strain,tensionIndex:tensionLaw(strain,p.toeStrain),warningStrain:p.warningStrain,limitStrain:p.limitStrain,source:p.source,condition:p.condition,clinicalValidated:false};
@@ -841,6 +858,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
