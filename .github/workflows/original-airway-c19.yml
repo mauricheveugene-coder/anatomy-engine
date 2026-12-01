@@ -1,0 +1,22 @@
+name: C19 original airway verification
+on:
+  pull_request:
+    paths: ['tools/build-original-airway-c19.py','tools/audit-original-airway-c19.py','.github/workflows/original-airway-c19.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install numpy scipy trimesh networkx manifold3d scikit-image
+          python3 tools/build-original-airway-c19.py C19_original
+          python3 tools/audit-original-airway-c19.py
+          node tools/audit-tracheal-sdf-c19.cjs C19_original/sdf-input
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-original-airway
+          path: C19_original/
