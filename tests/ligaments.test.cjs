@@ -100,3 +100,18 @@ for(const g of fg.filter(g=>g.side==='left')){
  }
 }
 console.log('PASS 80 wrist/digital bands, independent finger motion and finite geometry');
+
+const shoulders=A.createShoulders(bones,v,anchor);assert.deepEqual(shoulders.errors,[]);
+const sd=A.diagnostics(shoulders.bands);assert.equal(sd.length,17);assert.equal(new Set(sd.map(x=>x.side+x.id)).size,17);
+assert(sd.every(x=>x.restLengthMm>.5&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(shoulders.bands).length,17*260*18);
+for(const [id,pivot,axis] of [[60,[13,-139,1320],[0,-1,0]],[92,[139,-65,1332],[0,-1,0]],[167,[-13,-139,1320],[0,1,0]],[186,[-139,-65,1332],[0,1,0]]]){
+ for(const angle of [0,5,15,30,45]){
+  const q={axis,pivot,angle,shift:[0,0,0]};
+  for(const a of byBone.get(id)||[])a.now=rot(a.rest,q);
+  for(const x of A.diagnostics(shoulders.bands)){const b=sd.find(y=>y.side===x.side&&y.id===x.id);assert(close(x.from,x.bones[0]===id?rot(b.from,q):b.from));assert(close(x.to,x.bones[1]===id?rot(b.to,q):b.to));if(x.bones[0]===x.bones[1])assert(Math.abs(x.lengthMm-b.lengthMm)<1e-7);assert(Number.isFinite(x.strain));}
+  assert(A.vertices(shoulders.bands).every(Number.isFinite));
+ }
+ for(const a of byBone.get(id)||[])a.now=a.rest.slice();
+}
+console.log('PASS 17 shoulder girdle bands, independent clavicle/scapula motion, fixed same-bone length');
