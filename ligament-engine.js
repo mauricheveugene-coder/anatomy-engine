@@ -27,7 +27,39 @@ const AnatomyLigaments=Object.freeze((()=>{
  function state(b){const a=b.A.now,z=b.B.now,d=sub(z,a),L=length(d),u=unit(d),ref=unit(sub(b.axis.now,a)),trans=sub(ref,mul(u,dot(ref,u))),v=length(trans)>1e-6?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0]));return {a,z,d,L,u,v,strain:L/b.restLength-1};}
  // Experimental local ring translation: rigid attachments, bounded displacement,
  // no modification of anchor coordinates and no clinical constraint claims.
- function correctRings(rings,push){
+ // MCL-only refinement: retain the best feasible cross-section translation,
+ // evaluate actual signed distance when provided, and keep the original 6 mm cap.
+ function refineMedialRing(points,push,initial,limit,medial){
+  const bound=p=>{const n=length(p);return n>limit?mul(p,limit/n):p;};
+  const score=o=>{
+   let worst=0,sum=0,count=0;
+   for(const p of points){
+    const q=add(p.slice(0,3),o);
+    let depth=0;
+    if(typeof push.penetration==='function'){const d=push.penetration(q);if(Number.isFinite(d))depth=Math.max(0,d);}
+    else{const v=push(q);if(Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))depth=length(v);}
+    if(depth>0){count++;worst=Math.max(worst,depth);sum+=depth*depth;}
+   }
+   return {worst,sum,count};
+  };
+  const better=(a,b)=>a.worst<b.worst-1e-6||(Math.abs(a.worst-b.worst)<=1e-6&&a.sum<b.sum-1e-6);
+  let offset=initial,best=score(offset);
+  if(best.worst<1e-6)return offset;
+  const consider=p=>{p=bound(p);const v=score(p);if(better(v,best)){offset=p;best=v;}};
+  for(let d=1;d<=limit;d++)consider(mul(medial,d));
+  consider(mul(medial,limit));
+  const axes=[[1,0,0],[0,1,0],[0,0,1],medial];
+  for(const step of [2,1,.5,.25]){
+   if(best.worst<1e-6)break;
+   for(let pass=0;pass<2;pass++){
+    const prev=offset;
+    for(const axis of axes)for(const sign of [-1,1])consider(add(offset,mul(axis,step*sign)));
+    if(prev===offset||best.worst<1e-6)break;
+   }
+  }
+  return offset;
+ }
+ function correctRings(rings,push,b){
   if(typeof push!=='function')return;
   const N=rings.length-1,original=rings.map(r=>r.map(p=>p.slice())),moved=new Set();
   for(let i=1;i<N;i++){
@@ -43,6 +75,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     const step=mul(best,Math.min(1,2/mag)),next=add(offset,step),d=length(next);
     offset=d>limit?mul(next,limit/d):next;
    }
+   if(b?.id==='MCL')offset=refineMedialRing(original[i],push,offset,limit,unit(sub(b.axis.now,b.A.now)));
    if(length(offset)>1e-8){moved.add(i);for(let j=0;j<rings[i].length;j++)rings[i][j]=[...add(original[i][j].slice(0,3),offset),...original[i][j].slice(3)];}
   }
   // Update normals of translated rings from longitudinal and transverse tangents.
@@ -89,7 +122,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
-  if(push)correctRings(rings,push);
+  if(push)correctRings(rings,push,b);
   const out=[];for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
   for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
   return out;
