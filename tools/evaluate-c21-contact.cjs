@@ -1,14 +1,14 @@
 'use strict';
 const fs=require('node:fs');
 function assess(report) {
- const expected=['neutral','abduction90','abduction180','flexion90','combined90-56'], modes=['legacy','c21-preview','c21-flex'], kinds=['bone','cartilage','cartilageEquilibrium'];
+ const expected=['neutral','abduction90','abduction180','flexion90','combined90-56'], candidateMode=report?.results?.['c21-sc']?'c21-sc':'c21-flex', modes=[...new Set(['legacy','c21-preview','c21-flex',candidateMode])], kinds=['bone','cartilage','cartilageEquilibrium'];
  const issues=[], rows=[];
  const finite=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  const valid=(r)=>r&&['sampled','inGrid','unknown','contradictory','penetrating','maxMm','loss'].every(k=>finite(r[k]))&&r.sampled>0&&r.inGrid+r.unknown<=r.sampled&&r.contradictory+r.penetrating<=r.inGrid;
  const index={};
  for(const m of modes){const a=report?.results?.[m];if(!Array.isArray(a)||a.length!==expected.length){issues.push('missing or incomplete '+m);continue;}index[m]=new Map(a.map(r=>[r.label,r]));}
  for(const pose of expected){
-  const legacy=index.legacy?.get(pose), base=index['c21-preview']?.get(pose), cand=index['c21-flex']?.get(pose);
+  const legacy=index.legacy?.get(pose), base=index['c21-preview']?.get(pose), cand=index[candidateMode]?.get(pose);
   if(!legacy||!base||!cand){issues.push('missing pose '+pose);continue;}
   if(cand.equilibriumComplete!==true||base.equilibriumComplete!==true)issues.push(pose+': equilibrium shells not complete');
   for(const kind of kinds){
@@ -22,8 +22,8 @@ function assess(report) {
  const noRegression=issues.length===0&&rows.length===15&&rows.every(r=>!r.regressed);
  const flexImproved=rows.some(r=>r.pose==='flexion90'&&r.kind==='bone'&&r.depthDelta< -1e-5&&r.lossDelta< -1e-4);
  const measuredClear=issues.length===0&&rows.length===15&&rows.filter(r=>r.kind!=='cartilage').every(r=>r.clear);
- const liveClear=expected.every(p=>index['c21-flex']?.get(p)?.renderedClear===true);
- return {browser:report?.name??null,issues,rows,noRegression,flexImproved,measuredClear,candidateEligible:noRegression&&flexImproved,liveClear,releaseEligible:noRegression&&flexImproved&&measuredClear&&liveClear,scope:'discrete samples only; no continuous collision or device certification'};
+ const liveClear=expected.every(p=>index[candidateMode]?.get(p)?.renderedClear===true);
+ return {browser:report?.name??null,candidateMode,issues,rows,noRegression,flexImproved,measuredClear,candidateEligible:noRegression&&flexImproved,liveClear,releaseEligible:noRegression&&flexImproved&&measuredClear&&liveClear,scope:'discrete samples only; no continuous collision or device certification'};
 }
 function selftest(){
  const a={sampled:100,inGrid:100,unknown:0,contradictory:0,penetrating:0,maxMm:0,loss:0};
