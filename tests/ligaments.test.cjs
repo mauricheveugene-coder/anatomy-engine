@@ -247,3 +247,24 @@ assert.equal(A.limitState(mProbe,{...lim,slackLengthMm:32}).status,'slack');
 assert.deepEqual(mProbe.A.now,[0,0,0]);assert.deepEqual(mProbe.B.now,[0,0,30]);mProbe.B.now[2]=24;
 assert(mechanicalBands.every(b=>A.limitState(b).status==='uncalibrated'));
 console.log('PASS individual calibration validation, independent envelopes, four diagnostic states and 481 uncalibrated defaults');
+
+// Stage 15: sampled surface proximity; does not prove triangle intersection.
+const nearIndex=A.proximityIndex([
+ {point:[-.1,0,0],kind:'muscle',mesh:'A'},
+ {point:[2,0,0],kind:'tendon-region',mesh:'B'},
+ {point:[NaN,0,0],kind:'muscle',mesh:'bad'}
+],1);
+assert.equal(nearIndex.indexed,2);
+assert.equal(nearIndex.nearest([.1,0,0]).kind,'muscle');
+assert.equal(nearIndex.nearest([2.4,0,0]).kind,'tendon-region');
+assert.equal(nearIndex.nearest([4,0,0]),null);
+assert.throws(()=>A.proximityIndex([],0));
+const bandSurface=A.mesh(probe);
+const samplePoint=bandSurface.slice(36*10*4,36*10*4+3);
+const nearSurface=A.proximityIndex([{point:samplePoint,kind:'tendon-region',mesh:'fixture'}],.1);
+const detected=A.bandProximity(probe,nearSurface);
+assert.equal(detected.sampled,100);assert(detected.nearTendon>0);
+assert.equal(detected.minDistanceMm,0);assert(detected.nearbyMeshes.includes('fixture'));
+assert.equal(A.bandProximity(probe,A.proximityIndex([],2)).nearMuscle,0);
+assert.equal(A.bandProximity(elbows.rings[0],A.proximityIndex([],2),true).sampled,180);
+console.log('PASS muscle/tendon proximity index, cross-cell search, sample detection and empty coverage');
