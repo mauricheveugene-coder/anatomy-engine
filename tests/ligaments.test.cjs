@@ -765,3 +765,5 @@ console.log('PASS shared knee rigid map, inverse consistency and packed tissue p
  }
 
 {const b=axial.bands.find(b=>b.id==='NUCH');assert.equal(b.nuchalNodes.length,8);const before=A.mesh(b);assert.equal(before.length,260*18);assert(A.auditTopology(before).closed);const node=b.nuchalNodes[3],old=node.now.slice();try{node.now=[old[0],old[1]+3,old[2]];const after=A.mesh(b);assert.notDeepEqual(after,before);assert(after.every(Number.isFinite));assert(A.auditTopology(after).closed);}finally{node.now=old;}console.log('PASS nuchal septum responds to independent cervical anchors');}
+
+{const b=axial.bands.find(b=>b.id==='NUCH');assert.equal(b.nuchalBackRefs.length,8);for(const [N,S] of [[12,10],[28,20]]){const g=A.mesh(b,N,S);assert.equal(g.length,2*(N+1)*S*18);assert(g.every(Number.isFinite));const q=A.auditTopology(g);assert(q.closed,JSON.stringify(q));assert.equal(q.reversedNormals,0);assert.equal(q.nonUnitNormals,0);}console.log('PASS nuchal two-component cross-section and detailed render topology');}

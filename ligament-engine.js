@@ -807,22 +807,40 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  // Closed thin sagittal septum, with a continuous posterior rim and deep edge
  // following each vertebra. Same packed triangle budget as the previous cord.
+ // Mercer & Bogduk 2003, figs 6–12: flattened dorsal raphe and a
+ // thin deep fascial septum continuous with membranes/interspinous fascia.
+ // Intermediate nodes describe the soft-tissue boundary, not rigid entheses.
  function nuchalMesh(b,segments=12,sides=10){
-  const s=state(b),nodes=b.nuchalNodes.map(n=>n.now),last=nodes.length-1,rings=[],centers=[],sections=[];
+  const s=state(b),nodes=b.nuchalNodes.map(n=>n.now),rest=b.nuchalNodes.map(n=>n.rest),last=nodes.length-1,rings=[],sections=[];
+  const rr=sub(rest[last],rest[0]),den=Math.max(1,dot(rr,rr)),lerp=(a,b,t)=>add(mul(a,1-t),mul(b,t));
+  const knots=rest.map((p,i)=>i===0?0:i===last?1:Math.max(i*.025,Math.min(1-(last-i)*.025,dot(sub(p,rest[0]),rr)/den)));
+  for(let i=1;i<last;i++)knots[i]=Math.max(knots[i-1]+.015,knots[i]);
+  for(let i=last-1;i>0;i--)knots[i]=Math.min(knots[i+1]-.015,knots[i]);
+  const dorsal=b.nuchalBackRefs?.map((q,i)=>unit(sub(q.now,nodes[i])))||nodes.map(()=>[0,1,0]);
   for(let i=0;i<=segments;i++){
-   const t=i/segments,k=Math.min(last-1,Math.floor(t*last)),f=t*last-k,deep=add(mul(nodes[k],1-f),mul(nodes[k+1],f)),rim=add(mul(s.a,1-t),mul(s.z,t));
-   // Do not bow away from the cervical spine. The back edge follows the natural
-   // endpoint chord, with a minimum 2 mm depth at intervening landmarks.
-   const end=i===0||i===segments,back=end?deep.slice():[deep[0],Math.max(deep[1]+2,rim[1]),deep[2]];
-   centers.push(end?deep:add(deep,mul(sub(back,deep),.5)));
-   sections.push({depth:end?1.2:Math.max(1,(back[1]-deep[1])*.5),thickness:end?1.3:1.05+.45*Math.sin(Math.PI*t)});
+   // 28 render segments visit each of seven anatomical intervals four times.
+   const h=i*last/segments,k=Math.min(last-1,Math.floor(h)),f=h-k,t=knots[k]*(1-f)+knots[k+1]*f;
+   const deep=lerp(nodes[k],nodes[k+1],f),dir=unit(lerp(dorsal[k],dorsal[k+1],f)),rimChord=lerp(s.a,s.z,t);
+   // The posterior edge follows the skull–C7 chord with a gentle concavity;
+   // C6 may guide it weakly. The deep edge follows the local fascial boundary.
+   const inset=2.2*Math.sin(Math.PI*t),end=i===0||i===segments;
+   const depth=end?1.15:Math.max(1.3,dot(sub(rimChord,deep),dir)-inset);
+   const back=end?deep:add(deep,mul(dir,depth));
+   sections.push({deep,back,center:end?deep:lerp(deep,back,.5),dir,end,t});
   }
   for(let i=0;i<=segments;i++){
-   const tangent=unit(sub(centers[Math.min(segments,i+1)],centers[Math.max(0,i-1)])),ref=[0,1,0],v=unit(sub(ref,mul(tangent,dot(ref,tangent)))),w=unit(cross(tangent,v)),d=sections[i].depth,h=sections[i].thickness;
-   rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(centers[i],add(mul(v,d*x),mul(w,h*y)));return [...pos,...unit(add(mul(v,x/d),mul(w,y/h)))];}));
+   const q=sections[i],tangent=unit(sub(sections[Math.min(segments,i+1)].center,sections[Math.max(0,i-1)].center)),projected=sub(q.dir,mul(tangent,dot(q.dir,tangent))),v=length(projected)>1e-6?unit(projected):unit(cross(tangent,Math.abs(tangent[2])<.9?[0,0,1]:[1,0,0])),w=unit(cross(tangent,v));
+   rings.push(Array.from({length:sides},(_,j)=>{
+    const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),f=(1+x)*.5;
+    // The thin lamella broadens into the coronal, collagenous dorsal raphe.
+    // These thickness values are illustrative model choices, not measurements.
+    const halfWidth=q.end?1.45:.43+2.0*Math.pow(f,5);
+    const p=q.end?add(q.center,add(mul(v,1.15*x),mul(w,halfWidth*y))):add(lerp(q.deep,q.back,f),mul(w,halfWidth*y));
+    return [...p,...unit(add(mul(v,x),mul(w,y)))];
+   }));
   }
   const data=packBandRings(rings,s,segments,sides);
-  // Face normals avoid reversed normals where the thin sheet meets its rim.
+  // Surface normals follow actual triangles, including the thin septal margin.
   for(let i=0;i<data.length;i+=18){const a=data.slice(i,i+3),d=data.slice(i+6,i+9),z=data.slice(i+12,i+15),n=unit(cross(sub(d,a),sub(z,a)));for(const k of [3,9,15])for(let j=0;j<3;j++)data[i+k+j]=n[j];}
   return data;
  }
@@ -1192,7 +1210,7 @@ function createAxialEnds(bones,vertices,anchor){
  emit(neck,mid,'NUCH','Выйная связка',occ,19,nearOcc(0,37,29),seed(19,.5,.98,.48),4.6,1.5,0,q=>q[2]<aC[2]+55);
  const nuchal=bands.find(b=>b.id==='NUCH');
  if(nuchal){
-  const nodes=[nuchal.A];
+  const nodes=[nuchal.A],backRefs=[anchor(occ,add(nuchal.A.rest,[0,10,0]))];
   for(const id of [atlas,axisId,8,11,14,17]){
    const lo=bones[id][2],hi=bones[id][3],midX=(lo[0]+hi[0])/2;
    let best=Infinity,point=null;
@@ -1202,9 +1220,9 @@ function createAxialEnds(bones,vertices,anchor){
     if(cost<best){best=cost;point=p;}
    }
    if(!point)throw Error('Missing nuchal septum landmark '+id);
-   nodes.push(anchor(id,point));
+   nodes.push(anchor(id,point));backRefs.push(anchor(id,add(point,[0,10,0])));
   }
-  nodes.push(nuchal.B);nuchal.nuchalNodes=nodes;
+  nodes.push(nuchal.B);backRefs.push(anchor(19,add(nuchal.B.rest,[0,10,0])));nuchal.nuchalNodes=nodes;nuchal.nuchalBackRefs=backRefs;
  }
  for(const s of [-1,1]){
   const side=s>0?'left':'right',hip=s>0?101:0,mirror=x=>s>0?x:1-x,P=(id,x,y,z)=>seed(id,mirror(x),y,z);
