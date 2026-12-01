@@ -61,13 +61,23 @@ body{padding-top:env(safe-area-inset-top,0px)}.stage canvas{height:clamp(150px,c
 .ae-tool-stack{display:flex;flex-direction:column;gap:5px;padding:4px;border:1px solid var(--ae-border);border-radius:24px;background:var(--ae-glass);box-shadow:0 8px 24px #0004;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .ae-tool-stack .ae-tool-button{background:#ffffff08;box-shadow:none}
 .ae-tool-stack #collisionLayer[aria-pressed=true]{background:#225237;outline:1px solid #49e879}
-.ae-zoom-panel{top:0;left:50px;width:54px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--ae-glass);border:1px solid var(--ae-border);border-radius:19px;transform-origin:top left;transform:translateX(-8px) scale(.8);box-shadow:0 8px 24px #0004;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-#zoomScaleValue{font:600 10px system-ui;color:#dfc28b;font-variant-numeric:tabular-nums}
-#zoomScaleRange{writing-mode:vertical-lr;direction:rtl;width:34px;height:clamp(72px,18dvh,132px);margin:0;touch-action:none;accent-color:#d8b779}
+
+
+
 .stage #opacityBtn{left:6px;top:86px}
 .stage #opacityPanel{left:48px;top:86px;right:auto;z-index:10;background:var(--ae-glass);border:1px solid var(--ae-border);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .stage #fpsControls{z-index:9}
 .stage #collisionLegend{top:auto;bottom:22px;left:50%;z-index:4}
 @media(max-width:350px){.ae-pill{width:86px}.ae-assembly-panel{width:154px}.stage #opacityBtn{left:6px;top:86px}.stage #opacityPanel{left:48px;top:86px}.stage #fpsMeter{max-width:48px}}
-@media(max-height:550px){.stage canvas{height:clamp(255px,calc(100dvh - 220px),750px)}#opacityTrack{height:112px}#zoomScaleRange{height:90px}}
+@media(max-height:550px){.stage canvas{height:clamp(255px,calc(100dvh - 220px),750px)}#opacityTrack{height:112px}}
 @media(prefers-reduced-motion:reduce){.ae-panel,.ae-panel.ae-open,.ae-trigger,.ae-tool-button,.ae-assembly-grid button{transition:none!important}}
+
+/* Reset and ring opacity live inside the settings island; zoom stays on the canvas. */
+.ae-tools{left:6px;top:48px}
+.stage #toolsPanel #resetView,.stage #toolsPanel #opacityBtn{position:relative!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;z-index:auto;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:50%;padding:0;display:grid;place-items:center;transform:none}
+.stage #toolsPanel #resetView{font-size:23px}
+.stage #toolsPanel #opacityBtn{color:#75cfff}
+.stage #toolsPanel #opacityPanel{position:absolute;left:50px;top:41px;right:auto;z-index:10;background:var(--ae-glass);border:1px solid var(--ae-border);border-radius:19px;box-shadow:0 8px 24px #0004}
+.stage #toolsPanel #opacityPanel:not([hidden]){animation:ae-opacity-in 300ms var(--ae-motion) both;transform-origin:top left}
+@keyframes ae-opacity-in{from{opacity:0;transform:translateX(-8px) scale(.8)}to{opacity:1;transform:translateX(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.stage #toolsPanel #opacityPanel:not([hidden]){animation:none}}
