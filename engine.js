@@ -152,7 +152,7 @@ const ligamentGroups=[
 const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
 // Opt-in preview only: limit the experiment to one anatomical group at a time.
-let ligamentCorrectionGroup=null;
+let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
 function ligamentPushFor(b){
  const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+8;
  const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
@@ -173,13 +173,24 @@ window.anatomyLigamentCorrection=(group=null)=>{
  ligamentCorrectionGroup=group;jointDirty=true;render();
  return {group,enabled:group!==null,annularAndLegacyExcluded:true,maxDisplacementMm:6,clinicalValidated:false};
 };
+window.anatomyLigamentMechanics=(group=null)=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ ligamentMechanicsGroup=group;jointDirty=true;render();
+ return {group,enabled:group!==null,clinicalValidated:false};
+};
+window.anatomyLigamentTension=({group=null}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
+ return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,annularAndLegacyExcluded:true,clinicalValidated:false};
+};
 function drawJoints(){
  if(jointDirty){
   if(ligamentCorrectionGroup!==null)prepareSdfContact();
   const chunks=ligamentGroups.map(([key,,g])=>{
    const bands=g.bands.filter(b=>ligamentVisible(key,b));
    const pushFor=key===ligamentCorrectionGroup?ligamentPushFor:null;
-   return key==='elbow'?AnatomyLigaments.elbowVertices({bands,rings:g.rings.filter(b=>ligamentVisible(key,b))},pushFor):AnatomyLigaments.vertices(bands,pushFor);
+   const mechanics=key===ligamentMechanicsGroup;
+   return key==='elbow'?AnatomyLigaments.elbowVertices({bands,rings:g.rings.filter(b=>ligamentVisible(key,b))},pushFor,mechanics):AnatomyLigaments.vertices(bands,pushFor,mechanics);
   });
   const legacy=[];v6BandTriangles(legacy);chunks.push(Float32Array.from(legacy));
   const data=new Float32Array(chunks.reduce((n,x)=>n+x.length,0));let offset=0;
@@ -190,7 +201,7 @@ function drawJoints(){
 }
 window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),elbows:AnatomyLigaments.elbowDiagnostics(elbowLigaments),elbowErrors:elbowLigaments.errors,jaw:AnatomyLigaments.diagnostics(jawLigaments.bands),jawErrors:jawLigaments.errors,hips:AnatomyLigaments.diagnostics(hipLigaments.bands),hipErrors:hipLigaments.errors,ankles:AnatomyLigaments.diagnostics(ankleLigaments.bands),ankleErrors:ankleLigaments.errors,hands:AnatomyLigaments.diagnostics(handLigaments.bands),handErrors:handLigaments.errors,shoulders:AnatomyLigaments.diagnostics(shoulderLigaments.bands),shoulderErrors:shoulderLigaments.errors,spine:AnatomyLigaments.diagnostics(spineLigaments.bands),spineErrors:spineLigaments.errors,axialEnds:AnatomyLigaments.diagnostics(axialEndLigaments.bands),axialEndErrors:axialEndLigaments.errors,thorax:AnatomyLigaments.diagnostics(thoraxLigaments.bands),thoraxErrors:thoraxLigaments.errors,legacyShoulderBands:v6Bands.length,selected:[...ligamentSelections],clinicalValidated:false});
 // Explicit, read-only audit of current posed ligament surfaces against loaded bone SDFs.
-window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=false}={})=>{
+window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=false,mechanics=false}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  prepareSdfContact();
  const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length);
@@ -209,10 +220,10 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  for(const [key,,g] of ligamentGroups){
   if(group!==null&&key!==group)continue;
   for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
-   reports.push({group:key,...AnatomyLigaments.auditBand(b,sample,ring,toleranceMm,corrected&&!ring?ligamentPushFor(b):null),missingAnchorFields:[...new Set(b.bones)].filter(id=>!fieldIds.has(id))});
+   reports.push({group:key,...AnatomyLigaments.auditBand(b,sample,ring,toleranceMm,corrected&&!ring?ligamentPushFor(b):null,mechanics&&!ring),missingAnchorFields:[...new Set(b.bones)].filter(id=>!fieldIds.has(id))});
   }
  }
- return {corrected,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
+ return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
 };
 const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
 
