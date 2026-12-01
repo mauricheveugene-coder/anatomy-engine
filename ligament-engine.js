@@ -782,9 +782,32 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return best;
  }
+ // V2: differentiate broad flat bands from round cords, without expanding the
+ // previous envelope or moving the bone attachment rings. Approximate, not measured footprints.
+ function visualSection(b,t){
+  const edge=t<=0||t>=1?0:Math.sin(Math.PI*t)**2;
+  const ratio=b.width/Math.max(.001,b.depth),flat=Math.max(0,Math.min(1,(ratio-1.6)/2.4));
+  return {width:1-edge*(.025+.075*flat),depth:1-edge*(.025+.125*flat)};
+ }
+ // Pose-independent material coordinates for the exact packed triangle order.
+ function fibreCoordinates(segments,sides,width,depth,caps=true,legacy=false){
+  const out=new Float32Array((segments*sides*6+(caps?sides*6:0))*3);
+  const cycles=Math.max(4,Math.min(24,Math.round(Math.PI*(width+depth)/1.8)));
+  let o=0;
+  function put(i,j){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t);
+   out[o++]=phase+.13*Math.sin(2*Math.PI*t);
+   out[o++]=phase+.11*Math.sin(4*Math.PI*t+.5);
+   out[o++]=.35+.65*Math.max(0,edge);
+  }
+  for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
+   if(legacy){put(i,j);put(i+1,j);put(i+1,j+1);put(i,j);put(i+1,j+1);put(i,j+1);}
+   else{put(i,j);put(i,j+1);put(i+1,j);put(i,j+1);put(i+1,j+1);put(i+1,j);}
+  }
+  return out;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),width=b.width*scale*flare*section.width,depth=b.depth*scale*flare*section.depth;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
   const audited=typeof push?.penetration==='function';
@@ -1447,6 +1470,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

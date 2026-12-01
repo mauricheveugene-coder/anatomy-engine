@@ -751,3 +751,15 @@ console.log('PASS shared knee rigid map, inverse consistency and packed tissue p
  }
  console.log('KNEE_GEOMETRY_EXHAUSTIVE '+JSON.stringify(summaries));
 }
+
+ {
+  const flat={width:6,depth:1.5},round={width:2,depth:2};
+  for(const b of [flat,round]){assert.deepEqual(A.visualSection(b,0),{width:1,depth:1});assert.deepEqual(A.visualSection(b,1),{width:1,depth:1});
+   for(let i=0;i<=12;i++){const p=A.visualSection(b,i/12);assert(p.width>0&&p.width<=1&&p.depth>0&&p.depth<=1);}}
+  assert(A.visualSection(flat,.5).depth<A.visualSection(round,.5).depth);
+  for(const [seg,sides,w,d,caps,legacy] of [[12,10,6,1.5,true,false],[20,10,3.1,1.15,true,false],[12,8,1.6,1.6,false,true]]){
+   const uv=A.fibreCoordinates(seg,sides,w,d,caps,legacy);assert.equal(uv.length,(seg*sides*6+(caps?sides*6:0))*3);assert(uv.every(Number.isFinite));
+   assert(uv.some(x=>x!==0));if(caps)assert(uv.slice(-sides*18).every(x=>x===0));
+  }
+  console.log('PASS collagen material layout, cap masks and bounded section profiles');
+ }
