@@ -161,6 +161,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      },{joint,side});
      assert.equal(sample.models.length,4);
      sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
+     sample.reviewedPcl=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true}),side);
+     assert.equal(sample.reviewedPcl.models+sample.reviewedPcl.errors.length*2,2);
+     for(const r of sample.reviewedPcl.reports){
+      assert(r.topology.closed&&r.contacts.anchorsFixed);
+      if(sample.reviewedPcl.completeFieldCoverage){
+       assert(r.contacts.after&&r.contacts.correctedTopology.closed);
+       assert(r.contacts.after.maxDepthMm<=r.contacts.before.maxDepthMm+1e-6);
+      }
+     }
      assert.equal(sample.pclCandidates.models+sample.pclCandidates.errors.length*2,2);
      for(const r of sample.pclCandidates.reports){
       assert(r.topology.closed&&Number.isFinite(r.pathLengthMm));
@@ -198,7 +207,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      id:r.id,registrationMm:r.registrationMm,separationMm:r.separationMm,areaShare:r.areaShare,
      samples:samples.map(s=>{const b=s.pclCandidates.reports.find(x=>x.id===r.id);return {angle:s.angle,chordMm:b.lengthMm,pathMm:b.pathLengthMm,contacts:b.contacts};})
     }));
-    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
+    const reviewedPcl=samples[0].reviewedPcl.reports.map(r=>({
+     id:r.id,shiftMm:r.reviewShiftMm,separationMm:r.separationMm,
+     samples:samples.map(s=>{
+      const b=s.reviewedPcl.reports.find(x=>x.id===r.id),old=s.pclCandidates.reports.find(x=>x.id===r.id);
+      return {angle:s.angle,chordMm:b.lengthMm,oldChordMm:old.lengthMm,depthMm:b.contacts.after?.maxDepthMm??null,oldDepthMm:old.contacts.after?.maxDepthMm??null,correctedPathMm:b.contacts.correctedPathMm,oldCorrectedPathMm:old.contacts.correctedPathMm};
+     })
+    }));
+    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
@@ -209,6 +225,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('KNEE_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,comparisons:r.comparisons?.map(({id,fromMm,toMm,expected,observed,directionMatches,registrationMm})=>({id,fromMm,toMm,expected,observed,directionMatches,registrationMm}))}))));
   console.log('KNEE_ROTATION_EVIDENCE '+JSON.stringify(evidenceReports.map(r=>({side:r.side,status:r.status,rotationEvidence:r.rotationEvidence}))));
   console.log('PCL_BUNDLE_CANDIDATES '+JSON.stringify(evidenceReports.map(r=>({side:r.side,errors:r.pclRegistrationErrors,pclCandidates:r.pclCandidates?.map(b=>({id:b.id,registrationMm:b.registrationMm,separationMm:b.separationMm,samples:b.samples.map(s=>({angle:s.angle,chordMm:s.chordMm,pathMm:s.pathMm,depthBefore:s.contacts.before.maxDepthMm,depthAfter:s.contacts.after?.maxDepthMm??null,anchorsFixed:s.contacts.anchorsFixed,correctedPathMm:s.contacts.correctedPathMm}))}))}))));
+  console.log('PCL_REVIEWED_COMPARISON '+JSON.stringify(evidenceReports.map(r=>({side:r.side,reviewed:r.reviewedPcl,errors:r.reviewedErrors}))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
