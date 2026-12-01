@@ -221,6 +221,25 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return rings;
  }
+ // Bounded per-model refinement. Localized translations taper to the fixed endpoints.
+ function residualRoute(original,current,push,s,b,ringIndex,direction,amount,spread){
+  const N=original.length-1,cap=['ACL','PCL'].includes(b.id)?12:6;
+  const dir=unit(direction),out=original.map((r,i)=>{
+   if(i===0||i===N)return r.map(p=>p.slice());
+   const old=sub(current[i][0].slice(0,3),r[0].slice(0,3));
+   const taper=Math.sin(Math.PI*i/N),peak=Math.max(.1,Math.sin(Math.PI*ringIndex/N));
+   const envelope=Math.exp(-Math.pow((i-ringIndex)/spread,2))*Math.min(1,taper/peak);
+   let offset=add(old,mul(dir,amount*envelope)),d=length(offset);
+   const limit=cap*Math.min(1,i/2,(N-i)/2);
+   if(d>limit)offset=mul(offset,limit/d);
+   return r.map(p=>[...add(p.slice(0,3),offset),...p.slice(3)]);
+  });
+  for(let i=1;i<N;i++)for(let j=0;j<out[i].length;j++){
+   const m=out[i].length,p=out[i][j],a=sub(out[i+1][j].slice(0,3),out[i-1][j].slice(0,3)),q=sub(out[i][(j+1)%m].slice(0,3),out[i][(j+m-1)%m].slice(0,3)),c=cross(a,q);
+   if(length(c)>1e-8){const n=unit(c);p.splice(3,3,...(dot(n,p.slice(3))<0?mul(n,-1):n));}
+  }
+  return out;
+ }
  function chooseSafeCorrection(original,local,routed,push,s,segments,sides,shortAxial=false,b=null){
   const pack=r=>packBandRings(r,s,segments,sides);
   const base=pack(original),baseAudit=auditTopology(base);
@@ -237,9 +256,9 @@ const AnatomyLigaments=Object.freeze((()=>{
    return [worst,count,sum];
   };
   const better=(a,b)=>a[0]<b[0]-1e-6||(Math.abs(a[0]-b[0])<=1e-6&&(a[1]<b[1]||(a[1]===b[1]&&a[2]<b[2]-1e-6)));
-  let best=base,bestScore=score(original);
+  let best=base,bestScore=score(original),bestRings=original;
   if(bestScore[0]<=1e-8)return base;
-  const consider=r=>{const v=score(r);if(!better(v,bestScore))return;const data=pack(r);if(acceptable(auditTopology(data))){best=data;bestScore=v;}};
+  const consider=r=>{const v=score(r);if(!better(v,bestScore))return;const data=pack(r);if(acceptable(auditTopology(data))){best=data;bestScore=v;bestRings=r;}};
   const blend=(target,t)=>original.map((ring,i)=>ring.map((p,j)=>{
    const q=target[i][j],pos=p.slice(0,3).map((v,k)=>v+(q[k]-v)*t);
    const n=unit(p.slice(3).map((v,k)=>v+(q[k+3]-v)*t));
@@ -252,6 +271,22 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   if(routed)consider(routed.rings);
   if(bestScore[0]>1e-8)for(const t of [.75,.5,.25]){consider(blend(local,t));if(routed)consider(blend(routed.rings,t));}
+  if(push.individual===true&&b){
+   for(let pass=0;pass<2&&bestScore[0]>1e-8;pass++){
+    let deepest=null,depth=0;
+    for(let i=1;i<segments-1;i++)for(const p of bestRings[i]){
+     const d=push.penetration(p.slice(0,3));if(Number.isFinite(d)&&d>depth){depth=d;deepest={i,p:p.slice(0,3)};}
+    }
+    if(!deepest)break;
+    const start=bestRings,dirs=[];
+    const force=push(deepest.p);if(Array.isArray(force)&&force.length===3&&force.every(Number.isFinite)&&length(force)>1e-8)dirs.push(unit(force));
+    const gradient=[0,1,2].map(k=>{const a=deepest.p.slice(),z=deepest.p.slice();a[k]+=.25;z[k]-=.25;return push.penetration(z)-push.penetration(a);});
+    if(gradient.every(Number.isFinite)&&length(gradient)>1e-8)dirs.push(unit(gradient));
+    dirs.push(s.v,mul(s.v,-1),unit(cross(s.u,s.v)),mul(unit(cross(s.u,s.v)),-1));
+    for(const dir of dirs)for(const amount of [Math.min(3,Math.max(.5,depth)),.5])consider(residualRoute(original,start,push,s,b,deepest.i,dir,amount,2.2));
+    if(bestRings===start)break;
+   }
+  }
   return best;
  }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
