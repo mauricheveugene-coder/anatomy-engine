@@ -164,6 +164,14 @@ const assert=require('node:assert/strict');
    }
 
    assert.equal(await page.locator('#layer').getAttribute('aria-pressed'),'true');
+   const clearanceReport=await page.evaluate(()=>{
+    const before=JSON.stringify(window.anatomyLigaments());
+    const report=window.anatomyLigamentMuscleContact({group:'elbow',mode:'surface',clearancePreview:true});
+    return {report,unchanged:before===JSON.stringify(window.anatomyLigaments())};
+   });
+   assert(clearanceReport.unchanged);assert(clearanceReport.report.previewOnly);
+   for(const r of clearanceReport.report.reports){assert(r.clearance);if(r.clearance.before){assert(r.clearance.after.count<=r.clearance.before.count);assert(r.clearance.after.worst<=r.clearance.before.worst+1e-8);}}
+   console.log(name+': LIGAMENT_CLEARANCE '+JSON.stringify({completeBoneCoverage:clearanceReport.report.completeBoneCoverage,results:clearanceReport.report.reports.map(r=>({key:r.key,...r.clearance}))}));
    await clickControl(page,'skeletal');
    await page.waitForTimeout(500);
    assert.equal(await page.locator('#skeletal').getAttribute('aria-pressed'),'false');
