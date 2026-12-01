@@ -479,3 +479,20 @@ const unknownClearance=A.tissueClearance(probe,clearanceData,clearanceSurface,()
 assert.equal(unknownClearance.status,'unavailable');assert.deepEqual(unknownClearance.data,clearanceData);
 assert.throws(()=>A.tissueClearance(probe,clearanceData,clearanceSurface,()=>0,3));
 console.log('PASS tissue clearance preview, fixed caps, bounded displacement and missing bone fields');
+
+// Stage 29: bounded reusable index cache, exact revision keys and LRU eviction.
+const tissueCache=A.createTissueIndexCache(2);
+let indexBuilds=0;
+const makeIndex=()=>({serial:++indexBuilds});
+const cachedA=tissueCache.get('pose:0:surface:left',makeIndex);
+assert.equal(tissueCache.get('pose:0:surface:left',makeIndex),cachedA);
+const cachedB=tissueCache.get('pose:0:surface:right',makeIndex);
+tissueCache.get('pose:0:surface:left',makeIndex);
+tissueCache.get('pose:1:surface:left',makeIndex);
+assert.equal(tissueCache.stats().entries,2);
+assert.equal(tissueCache.stats().evictions,1);
+assert.notEqual(tissueCache.get('pose:0:surface:right',makeIndex),cachedB);
+tissueCache.clear();assert.equal(tissueCache.stats().entries,0);
+assert.notEqual(tissueCache.get('pose:0:surface:left',makeIndex),cachedA);
+assert.throws(()=>A.createTissueIndexCache(0));
+console.log('PASS tissue proximity cache reuse, bounded eviction and revision invalidation');
