@@ -52,9 +52,25 @@ const AnatomyLigaments=Object.freeze((()=>{
    const n=unit(c),ref=p.slice(3);p.splice(3,3,...(dot(n,ref)<0?mul(n,-1):n));
   }
  }
- function mesh(b,segments=12,sides=10,push=null){
-  const s=state(b),q=Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),width=b.width*q*flare,depth=b.depth*q*flare;
+ // Experimental tension-only law. Parameters are illustrative, not tissue measurements.
+ function tensionLaw(strain,toe=.06){
+  if(!Number.isFinite(strain)||!Number.isFinite(toe)||toe<=0)throw Error('Invalid tension parameters');
+  if(strain<=0)return 0;
+  return strain<toe?strain*strain/(2*toe):strain-toe/2;
+ }
+ function curveLength(chord,bow,segments=12){
+  let total=0,last=0;
+  for(let i=1;i<=segments;i++){const y=bow*Math.sin(Math.PI*i/segments);total+=Math.hypot(chord/segments,y-last);last=y;}
+  return total;
+ }
+ function bandMechanics(b){
+  const s=state(b),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),reference=curveLength(b.restLength,b.bow),current=curveLength(s.L,bow);
+  const strain=current/Math.max(reference,1e-8)-1,scale=Math.max(.65,Math.min(1.3,Math.sqrt(reference/Math.max(current,1e-8))));
+  return {referencePathMm:reference,pathLengthMm:current,pathStrain:strain,tensionIndex:tensionLaw(strain),phase:strain<=0?'slack':strain<.06?'toe':'linear',crossSectionScale:scale,assumedSlackLength:true,includesCollisionPath:false,clinicalValidated:false};
+ }
+ function mesh(b,segments=12,sides=10,push=null,mechanics=false){
+  const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
   if(push)correctRings(rings,push);
@@ -62,7 +78,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
   return out;
  }
- function vertices(list,pushFor=null){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null);data.set(part,offset);offset+=part.length;}return data;}
+ function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
 
 // Stage 2: original experimental elbow ligament geometry. All lengths are mm.
@@ -122,7 +138,7 @@ function ringMesh(b){
  for(const i of [0,p.length-1]){const n=unit(i===0?sub(p[0],p[1]):sub(p[i],p[i-1]));for(let j=0;j<N;j++){const a=[...rings[i][j].slice(0,3),...n],z=[...rings[i][(j+1)%N].slice(0,3),...n];out.push(...p[i],...n,...(i===0?z:a),...(i===0?a:z));}}
  return out;
 }
-function elbowVertices(group,pushFor=null){const count=group.bands.length*260+group.rings.reduce((n,b)=>n+20*b.path.length,0);const data=new Float32Array(count*18);let offset=0;for(const b of group.bands){const part=mesh(b,12,10,pushFor?pushFor(b):null);data.set(part,offset);offset+=part.length;}for(const b of group.rings){const part=ringMesh(b);data.set(part,offset);offset+=part.length;}return data;}
+function elbowVertices(group,pushFor=null,mechanics=false){const count=group.bands.length*260+group.rings.reduce((n,b)=>n+20*b.path.length,0);const data=new Float32Array(count*18);let offset=0;for(const b of group.bands){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}for(const b of group.rings){const part=ringMesh(b);data.set(part,offset);offset+=part.length;}return data;}
 function elbowDiagnostics(group){
  return [...diagnostics(group.bands),...group.rings.map(b=>{const p=b.path.map(a=>a.now),L=p.slice(1).reduce((s,q,i)=>s+length(sub(q,p[i])),0);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:p[0].slice(),to:p[p.length-1].slice(),restLengthMm:b.restLength,lengthMm:L,strain:L/b.restLength-1,registrationMm:b.registrationMm,path:p.map(q=>q.slice())};})];
 }
@@ -502,9 +518,9 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
 // Read-only discrete surface audit; excludes attachment-adjacent rings.
 // Distances in mm. Negative signed distances indicate possible penetration.
 // Missing fields, untested poses, and between-sample intersections are not cleared.
-function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null){
+function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null,mechanics=false){
  if(typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid ligament audit configuration');
- const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push);
+ const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
  let sampled=0,unknown=0,penetrating=0,maxDepthMm=0;
  // First and last strips and the end caps are deliberately omitted.
  for(let i=1;i<segments-1;i++)for(let j=0;j<sides;j++){
@@ -516,6 +532,6 @@ function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null){
  return {id:b.id,side:b.side,sampled,unknown,penetrating,maxDepthMm,toleranceMm,attachmentStripsExcluded:true};
 }
 
- return {auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
