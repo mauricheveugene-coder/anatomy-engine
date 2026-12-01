@@ -1,0 +1,6 @@
+# C21 result candidate — final inspection stage
+- Opt-in only: `index.html?shoulder=c21&c21flex=1&c21sc=1&c21audit=1&c21lig=1`. Serve this branch with an HTTP server; published main is intentionally unchanged.
+- Enable cartilage and wait for all regional fields; set a pose, press «Примерить связки» to render ten measured geometric candidates as actual 3D tubes. Moving the skeleton or changing field residency clears the preview automatically. Press «Исходные связки» to return. This is a fixed-pose visualization, not a real-time wrapped ligament force solver.
+- All ten projected humeral anchors were geometrically within 0.15 mm of the signed-field zero surface in WebKit. All 50 tested combinations improved relative to original paths. Remaining max depth at 180° was 13.82 mm; the candidate is not anatomically registered, collision-free, or clinically validated.
+- Tests now compare actual WebGL frames with original and proposed ligament tubes, in addition to the centerline overlays. These new tests must complete in both browsers before review.
+- Final review: anatomically register attachment footprints (including labrum/capsule side), resolve remaining high-abduction collisions, test continuous movement and cartilage/ligament contacts, then decide whether to promote to main. Do not equate geometry proposals with actual anatomy or bypass the release gate.

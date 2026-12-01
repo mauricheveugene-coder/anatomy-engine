@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  for(const mode of ['legacy','c21-preview','c21-flex','c21-sc']){
   const page=await browser.newPage({viewport:{width:520,height:940},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   let phase='navigation';const poses=[];try{
-   await page.goto('http://127.0.0.1:8000/index.html?c21audit=1'+(mode==='legacy'?'':'&shoulder=c21'+(['c21-flex','c21-sc'].includes(mode)?'&c21flex=1':'')+(mode==='c21-sc'?'&c21sc=1':'')),{waitUntil:'load',timeout:120000});
+   await page.goto('http://127.0.0.1:8000/index.html?c21audit=1'+(mode==='legacy'?'':'&shoulder=c21'+(['c21-flex','c21-sc'].includes(mode)?'&c21flex=1':'')+(mode==='c21-sc'?'&c21sc=1&c21lig=1':'')),{waitUntil:'load',timeout:120000});
    phase='SDF readiness';await page.waitForFunction(()=>window.anatomyShoulderMechanics?.()&&window.anatomyRegionalSdf()?.ready,{},{timeout:120000});
    assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().mode),['c21-flex','c21-sc'].includes(mode)?'c21-preview':mode);assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().flexCandidate),['c21-flex','c21-sc'].includes(mode));assert.equal(await page.evaluate(()=>window.anatomyShoulderMechanics().scCandidate),mode==='c21-sc');
    if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'organLayer');
@@ -52,6 +52,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
       assert.equal(audit.ligamentPaths.length,10);
       for(const path of audit.ligamentPaths){assert.equal(path.before.length,13);assert.equal(path.after.length,13);assert.deepEqual(path.before[0],path.after[0]);assert.deepEqual(path.before[12],path.after[12]);assert(path.before.flat().every(Number.isFinite)&&path.after.flat().every(Number.isFinite));}
       for(const variant of ['before','after'])savePng('-ligament-'+variant,await composite(variant));
+      const off=await page.evaluate(()=>window.anatomyC21LigamentPreview(false));assert.equal(off.active,false);
+      const oldFrame=await page.evaluate(()=>window.anatomyC21CaptureFrame());savePng('-3d-original',oldFrame.png);
+      const on=await page.evaluate(()=>window.anatomyC21LigamentPreview(true));assert(on.active&&on.count===10&&!on.clinicalValidated&&!on.forceModelChanged);
+      for(const path of on.paths){const b=audit.shoulderBands.find(b=>b.id===path.id);assert(b&&b.humeralProposal.valid);assert.deepEqual(path.points,b.humeralProposal.route.points);}
+      const newFrame=await page.evaluate(()=>window.anatomyC21CaptureFrame());savePng('-3d-proposed',newFrame.png);
+      const rendered=await page.evaluate(()=>window.anatomyLigaments());assert(rendered.visible&&rendered.triangles>0);
+      console.log('C21_3D_PREVIEW '+JSON.stringify({name,mode,label,count:on.count,triangles:rendered.triangles,originalForeground:oldFrame.foreground,proposedForeground:newFrame.foreground,identicalFrames:oldFrame.png===newFrame.png}));
+      await page.evaluate(()=>window.anatomyC21LigamentPreview(false));
      }
     }
    }
