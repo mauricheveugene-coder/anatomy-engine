@@ -1,0 +1,24 @@
+name: MyoSuite replacement atlas audit
+on:
+  push:
+    branches: [main]
+    paths: ['tests/myosuite-atlas-audit.cjs','.github/workflows/myosuite-atlas-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original CC BY 4.0 asset
+        run: |
+          curl --fail --location --retry 3 --max-time 180 'https://huggingface.co/datasets/myohub/myosuite-assets/resolve/main/muscles/fullbody_atlas_light.glb' --output /tmp/myosuite.glb
+      - name: Inspect geometry and skin metadata
+        run: node tests/myosuite-atlas-audit.cjs /tmp/myosuite.glb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: myosuite-muscle-atlas-audit
+          path: myosuite-audit/
