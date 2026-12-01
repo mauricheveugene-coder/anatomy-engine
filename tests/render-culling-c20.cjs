@@ -16,6 +16,9 @@ for(let i=0;i<2000;i++){
 }
 assert.equal(R.resolutionScale(1),.75);assert.equal(R.resolutionScale(2),1);
 console.log('C20_CULLING_MATH '+JSON.stringify({cases:2000,points:40000,passed:true}));
+const packed=new Float32Array(2*3*6);for(let i=0;i<6;i++){packed[i*6]=i<3?0:10000;packed[i*6+2]=782.895;}
+const clusters=R.triangleClusters(packed,1),ranges=R.visibleTriangleRanges(clusters,{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:2,panX:0,panY:0});
+assert.equal(ranges.submitted,3);assert.equal(ranges.hidden,3);assert.equal(ranges.ranges.length,1);assert.equal(ranges.ranges[0].first,0);
 const {chromium,webkit}=require('playwright');
 (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
@@ -29,5 +32,20 @@ const {chromium,webkit}=require('playwright');
  await page.locator('#resetView').click();await page.waitForFunction(()=>window.anatomyC20Render().zoom===1);
  const reset=await page.evaluate(()=>window.anatomyC20Render());assert.equal(reset.renderScale,.75);assert.equal(reset.visibleBones,far.visibleBones);
  await page.locator('#cartilageLayer').click();await page.waitForFunction(()=>{const x=window.anatomyCartilage();return x.meshes===601&&x.contacts.length===546&&x.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+ await page.locator('#layer').click();
+ await page.waitForFunction(()=>window.anatomyC20Render().dynamic?.muscles.fullTriangles>0,{},{timeout:120000});
+ const fullDynamic=await page.evaluate(()=>window.anatomyC20Render().dynamic);
+ assert(fullDynamic.cartilage.fullTriangles>0&&fullDynamic.muscles.fullTriangles>0&&fullDynamic.dental.fullTriangles>0);
+ for(const d of Object.values(fullDynamic)){assert.equal(d.fullTriangles,d.submittedTriangles);assert.equal(d.culledTriangles,0);}
+ const poseBefore=await page.evaluate(()=>JSON.stringify({muscles:window.anatomyMuscleDiagnostics?.(),contacts:window.anatomyCartilage().contacts}));
+ const zoomButton=page.locator('#zoom');if(await zoomButton.getAttribute('aria-pressed')!=='true')await zoomButton.click();
+ await page.evaluate(()=>{const c=document.querySelector('#c'),r=c.getBoundingClientRect(),capture=c.setPointerCapture;c.setPointerCapture=()=>{};function ev(t,id,x,y){c.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:r.left+x,clientY:r.top+y,bubbles:true,pointerType:'touch',buttons:1}));}const x=r.width/2-45,y=r.height*.38;ev('pointerdown',1,x,y);ev('pointerdown',2,x+50,y);ev('pointermove',2,x+200,y);ev('pointerup',1,x,y);ev('pointerup',2,x+200,y);c.setPointerCapture=capture;});
+ await page.waitForFunction(()=>window.anatomyC20Render().zoom>=3.9);
+ const nearDynamic=await page.evaluate(()=>window.anatomyC20Render().dynamic);
+ for(const d of Object.values(nearDynamic)){assert.equal(d.fullTriangles,d.submittedTriangles+d.culledTriangles);assert(d.clusters>0);}
+ assert(nearDynamic.cartilage.culledTriangles>0);
+ assert(nearDynamic.muscles.culledTriangles>0||nearDynamic.dental.culledTriangles>0);
+ assert.equal(await page.evaluate(()=>JSON.stringify(window.anatomyMuscleDiagnostics?.())),JSON.stringify(JSON.parse(poseBefore).muscles));
+ console.log('C20_DYNAMIC_BROWSER '+JSON.stringify({name,fullDynamic,nearDynamic}));
  assert.deepEqual(errors,[]);console.log('C20_RENDER_BROWSER '+JSON.stringify({name,far,near,reset,cartilageCount:601}));
  }finally{await browser.close()}}})().catch(e=>{console.error(e);process.exitCode=1});
