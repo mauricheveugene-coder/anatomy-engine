@@ -1,0 +1,17 @@
+name: Sculpt 0.3 symmetry and mobile verification
+on:
+  pull_request:
+    paths: ['sculpt.html','tests/sculpt-mirror.cjs','.github/workflows/sculpt-mirror.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/sculpt-http.log 2>&1 &
+          node tests/sculpt-mirror.cjs

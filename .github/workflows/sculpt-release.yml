@@ -1,0 +1,99 @@
+name: Sculpt 0.2 isolated release gate
+on:
+  pull_request:
+    branches: [main]
+    paths: ['sculpt.html','sculpt-data.json','index.html','sw.js','.github/workflows/sculpt-release.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'sculpt-release-02'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Fetch exact tested 0.2 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/15441848652/zip > /tmp/sculpt-tested.zip
+          echo 'd5298934248ab4c9790f0b85c8bf400175abaebb4d381d252b0b189368b5de5d  /tmp/sculpt-tested.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import json, pathlib, re, zipfile
+          with zipfile.ZipFile('/tmp/sculpt-tested.zip') as z:
+              names=[n for n in z.namelist() if n.endswith('Anatomy-Sculpt-0.2.html')]
+              assert len(names)==1,names
+              html=z.read(names[0]).decode()
+          data=re.search(r'<script id="embedded" type="application/json">(.*?)</script>',html,re.S).group(1)
+          models=json.loads(data)['meshes']
+          assert len(models)==56 and len({m['id'] for m in models})==56
+          assert pathlib.Path('sculpt.html').read_text().replace('__SCULPT_DATA__',data)==html
+          pathlib.Path('sculpt-data.json').write_text(data)
+          PY
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/sculpt-http.log 2>&1 &
+          node - <<'JS'
+          const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
+            const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
+            const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,acceptDownloads:true});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:8000/sculpt.html');
+            await page.waitForFunction(()=>window.sculptDiagnostics?.().vertices>0);
+            assert.equal(await page.locator('#model option').count(),56);
+            await page.locator('[data-mode=grab]').click();const b=await page.locator('#view').boundingBox();
+            const x=b.x+b.width/2,y=b.y+b.height*.57;
+            await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+22,y+7,{steps:6});await page.mouse.up();
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            await page.locator('#undo').click();assert.equal(await page.evaluate(()=>sculptDiagnostics().changed),false);
+            await page.locator('#redo').click();assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            await page.locator('#model').selectOption('1');assert.equal(await page.evaluate(()=>sculptDiagnostics().changed),false);
+            await page.locator('#model').selectOption('0');assert(await page.evaluate(()=>sculptDiagnostics().changed));
+            assert(await page.evaluate(()=>sculptDiagnostics().finite));assert.deepEqual(errors,[]);
+            await page.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})});
+            const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);
+            const path=await download.path();const fs=require('node:fs');const data=JSON.parse(fs.readFileSync(path,'utf8'));
+            assert.equal(data.format,'anatomy-sculpt-review-v1');assert.equal(data.status,'unapproved');assert.equal(data.units,'mm');assert.equal(data.originalVertices.length,data.modifiedVertices.length);assert(data.originalVertices.some((v,i)=>v!==data.modifiedVertices[i]));assert.equal(data.engineAnchorMm.length,3);
+            await page.locator('#file').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Файл открыт'));
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));assert.equal(await page.evaluate(()=>sculptDiagnostics().meshId),data.meshId);
+            const [again]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);
+            const againData=JSON.parse(fs.readFileSync(await again.path(),'utf8'));for(const key of ['originalVertices','modifiedVertices','triangles','engineAnchorMm','baseFingerprint'])assert.deepEqual(againData[key],data[key]);
+            const bad={...data,baseFingerprint:'00000000'};await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Контрольная сумма'));
+            assert(await page.evaluate(()=>sculptDiagnostics().changed));assert.equal(await page.evaluate(()=>sculptDiagnostics().meshId),data.meshId);assert.deepEqual(errors,[]);
+            console.log('SCULPT_ROUNDTRIP '+JSON.stringify({name,export:true,import:true,baselinePreserved:true,modifiedVerticesPreserved:true,corruptRejected:true}));
+            await page.goto('http://127.0.0.1:8000/index.html');const launch=page.locator('#sculptOpen');assert.equal(await launch.getAttribute('href'),'./sculpt.html');const a=await launch.boundingBox(),r=await page.locator('#resetView').boundingBox();assert(a.y>=r.y+r.height);
+            console.log('SCULPT_BROWSER '+JSON.stringify({name,models:56,brush:true,undo:true,redo:true,isolatedMeshes:true,launcher:true}));
+            }finally{await browser.close()}}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node - <<'JS'
+          const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
+            const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
+            const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'allow'});const page=await context.newPage();
+            await page.goto('http://127.0.0.1:8000/index.html');await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:120000});
+            const [editor]=await Promise.all([context.waitForEvent('page'),page.locator('#sculptOpen').click()]);
+            await editor.waitForFunction(()=>window.sculptDiagnostics?.().vertices>0,{},{timeout:120000});
+            assert.equal(await editor.locator('#model option').count(),56);assert(editor.url().endsWith('/sculpt.html'));
+            await page.locator('#cartilageLayer').click();await page.waitForFunction(()=>{const s=window.anatomyCartilage?.();return s?.meshes===601&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+            console.log('SCULPT_RELEASE_ROUTE '+JSON.stringify({name,serviceWorker:true,editor:true,baselineCount:601}));
+            }finally{await browser.close()}}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - name: Store verified model data on isolated release branch
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add sculpt-data.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Include exact tested 56 draft models for Sculpt 0.2'
+            git push origin HEAD:refs/heads/sculpt-release-02
+          fi
