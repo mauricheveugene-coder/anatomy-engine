@@ -127,7 +127,7 @@ const point=q=>j.p.map((x,i)=>x+q[i]*(i===0?side:1));const A=anchor(sc,point(a))
 function v6BandState(a,b,slack){const d=sub(b,a),L=Math.hypot(...d)/1000,e=Math.max(0,L-slack),tension=e<.005?1000*e*e/.01:1000*(e-.0025);return {L,tension};}
 // Slack bands use a curved centreline; taut bands straighten, with fixed bone anchors.
 function v6BandCurve(a,z,slack){const d=sub(z,a),L=Math.hypot(...d),u=unit(d),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]);const target=Math.max(L,slack*1000),N=12;const curve=h=>Array.from({length:N+1},(_,i)=>a.map((x,j)=>x+d[j]*i/N+v[j]*h*Math.sin(Math.PI*i/N)));const length=p=>p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(...sub(q,p[i])),0);let lo=0,hi=target;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(length(curve(m))<target)lo=m;else hi=m;}return {points:curve(target-L<1e-8?0:(lo+hi)/2),L,target};}
-function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
+function v6BandTriangles(data,bands=v6Bands){for(const b of bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
 // V6 experimental generalized-coordinate feedback; radians, metres, seconds.
@@ -139,8 +139,169 @@ window.v6LigamentDiagnostics=()=>v6Bands.map(b=>({name:b.name,side:b.k,...v6Band
 let v6CartilageEnd=0;
 function drawLegacyJointMarkers(){if(jointDirty){const data=[];for(const j of jointShapes){const a=j.a.now,axes=j.axes.map(q=>sub(q.now,a));function vert(i,k){const t=Math.PI*i/8,p=2*Math.PI*k/12,n=[Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)];const xyz=a.map((x,h)=>x+axes.reduce((v,q,l)=>v+q[h]*n[l],0));const normal=unit(a.map((_,h)=>axes.reduce((v,q,l)=>v+q[h]*n[l]/(j.r[l]*j.r[l]),0)));return [...xyz,...normal];}for(let i=0;i<8;i++)for(let k=0;k<12;k++){const A=vert(i,k),B=vert(i+1,k),C=vert(i+1,k+1),D=vert(i,k+1);data.push(...A,...B,...C,...A,...C,...D);}}v6CartilageTriangles(data);v6CartilageEnd=data.length/6;v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.25,.58,.85);gl.drawArrays(gl.TRIANGLES,0,v6CartilageEnd);gl.uniform3f(tint,.88,.81,.65);gl.drawArrays(gl.TRIANGLES,v6CartilageEnd,jointCount-v6CartilageEnd);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 const kneeLigaments=AnatomyLigaments.create(bones,v,anchor);
-function drawJoints(){if(jointDirty){const data=Array.from(AnatomyLigaments.vertices(kneeLigaments.filter(b=>!ligamentSelections.size||ligamentSelections.has('knee:'+b.side+':'+b.id))));v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.94,.91,.84);gl.drawArrays(gl.TRIANGLES,0,jointCount);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
-window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+const elbowLigaments=AnatomyLigaments.createElbows(bones,v,anchor);
+const jawLigaments=AnatomyLigaments.createJaw(bones,v,anchor,AnatomyJaw.data.centers);
+const hipLigaments=AnatomyLigaments.createHips(bones,v,anchor,[joints[3].p,joints[9].p]);
+const ankleLigaments=AnatomyLigaments.createAnkles(bones,v,anchor,[joints[5].ids,joints[11].ids]);
+const handLigaments=AnatomyLigaments.createHands(bones,v,anchor,[joints[2].ids,joints[8].ids],fingerGroups);
+const shoulderLigaments=AnatomyLigaments.createShoulders(bones,v,anchor);
+const spineLigaments=AnatomyLigaments.createSpine(bones,v,anchor,[...cervical.slice(1),...thoracic,...lumbar,195]);
+const axialEndLigaments=AnatomyLigaments.createAxialEnds(bones,v,anchor);
+const thoraxLigaments=AnatomyLigaments.createThorax(bones,v,anchor,thoracic,cartilageData);
+const ligamentGroups=[
+ ['knee','Колено',{bands:kneeLigaments,errors:[]}],['elbow','Локоть',elbowLigaments],['jaw','Челюсть',jawLigaments],['hip','Тазобедренный сустав',hipLigaments],['ankle','Голеностоп',ankleLigaments],['hand','Кисть',handLigaments],['shoulder-girdle','Плечевой пояс',shoulderLigaments],['spine','Позвоночник',spineLigaments],['axial','Таз и шея',axialEndLigaments],['thorax','Грудная клетка',thoraxLigaments]
+];
+const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
+const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
+// Opt-in preview only: limit the experiment to one anatomical group at a time.
+let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;
+function ligamentPushFor(b){
+ const a=b.A.now,z=b.B.now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+8;
+ const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=Math.min(a[k],z[k])-pad&&lo<=Math.max(a[k],z[k])+pad));
+ return p=>{
+  let best=null,mag=0;
+  for(const f of near){
+   if(!sdfContainsWorld(f,...p))continue;
+   const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+   if(!Number.isFinite(d)||d>=-0.5)continue;
+   const v=sdfPush(f,...p);if(!v||v.length!==3||!Array.from(v).every(Number.isFinite))continue;
+   const n=Math.hypot(...v);if(n>mag){mag=n;best=Array.from(v);}
+  }
+  return best;
+ };
+}
+window.anatomyLigamentCorrection=(group=null)=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ ligamentCorrectionGroup=group;jointDirty=true;render();
+ return {group,enabled:group!==null,annularAndLegacyExcluded:true,maxDisplacementMm:6,clinicalValidated:false};
+};
+window.anatomyLigamentMechanics=(group=null)=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ ligamentMechanicsGroup=group;jointDirty=true;render();
+ return {group,enabled:group!==null,clinicalValidated:false};
+};
+// Session-only individual calibration; does not mutate skeleton, anchors or joint ranges.
+const ligamentLimitProfiles=new Map();
+const ligamentLimitModels=new Map(ligamentGroups.flatMap(([group,,g])=>g.bands.map(b=>[ligamentKey(group,b),{group,b}])));
+window.anatomyLigamentSetLimit=(key,profile=null)=>{
+ if(!ligamentLimitModels.has(key))throw Error('Unknown or unsupported ligament model');
+ if(profile===null)ligamentLimitProfiles.delete(key);
+ else ligamentLimitProfiles.set(key,AnatomyLigaments.validateLimit(profile));
+ return {key,profile:ligamentLimitProfiles.get(key)||null,sessionOnly:true,blocksJoints:false};
+};
+window.anatomyLigamentLimits=({group=null}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ const reports=[...ligamentLimitModels].filter(([,v])=>group===null||v.group===group).map(([key,{group,b}])=>({key,group,id:b.id,side:b.side,...AnatomyLigaments.limitState(b,ligamentLimitProfiles.get(key)||null)}));
+ return {models:reports.length,calibrated:reports.filter(x=>x.status!=='uncalibrated').length,uncalibrated:reports.filter(x=>x.status==='uncalibrated').length,warnings:reports.filter(x=>x.status==='warning').length,overLimit:reports.filter(x=>x.status==='over-limit').length,reports,blocksJoints:false,clinicalValidated:false};
+};
+// Explicit on-demand interaction audit. Only current posed muscle geometry is admitted.
+window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2}={})=>{
+ if(!['elbow','shoulder-girdle'].includes(group))throw Error('Muscle contact audit currently supports shoulder and elbow');
+ if(!Number.isFinite(radiusMm)||radiusMm<=0||radiusMm>10)throw Error('Invalid proximity radius');
+ const sets=ligamentGroups.find(([key])=>key===group)[2],reports=[],coverage=[];
+ if(!muscleDirty&&showMuscles)prepareSdfContact();
+ for(const [side,k] of [['left',0],['right',6]]){
+  const meshes=anatomyMeshes.filter(m=>m.k===k),current=meshes.filter(m=>showMuscles&&!muscleDirty&&m.ligamentContactPose===c20PoseRevision&&m.ligamentContactFields===c20FieldRevision&&lastComputed.includes(m.name));
+  const points=[];
+  for(const m of current)for(let i=0;i<m.pos.length;i+=3){
+   const w=m.points[i/3*4+3],edge=Math.min(w,1-w),width=m.del?(w<.5?.009:.075):.23;
+   points.push({point:[m.pos[i],m.pos[i+1],m.pos[i+2]],kind:edge<width?'tendon-region':'muscle',mesh:m.name});
+  }
+  const index=AnatomyLigaments.proximityIndex(points,radiusMm);
+  coverage.push({side,availableMeshes:current.length,totalMeshes:meshes.length,indexedVertices:index.indexed});
+  for(const [list,ring] of [[sets.bands,false],[sets.rings||[],true]])for(const b of list.filter(b=>b.side===side)){
+   const result=current.length?AnatomyLigaments.bandProximity(b,index,ring,!ring&&ligamentCorrectionGroup===group?ligamentPushFor(b):null,ligamentMechanicsGroup===group):null;
+   reports.push({key:ligamentKey(group,b),side,status:!result?'unavailable':result.nearMuscle+result.nearTendon?'nearby-vertices':'none-sampled',...result,completeMuscleCoverage:current.length===meshes.length&&meshes.length>0});
+  }
+ }
+ return {group,radiusMm,coverage,reports,poseRevision:c20PoseRevision,vertexProximityOnly:true,forceCoupling:false,clinicalValidated:false};
+};
+// On-demand geometry audit; no mutation of the current pose or render buffers.
+window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ if(corrected)prepareSdfContact();
+ const reports=[];
+ for(const [key,,g] of ligamentGroups){
+  if(group!==null&&key!==group)continue;
+  for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
+   const data=ring?AnatomyLigaments.ringMesh(b):AnatomyLigaments.mesh(b,12,10,corrected?ligamentPushFor(b):null,mechanics);
+   reports.push({key:ligamentKey(key,b),group:key,side:b.side,...AnatomyLigaments.auditTopology(data),registrationMm:b.registrationMm});
+  }
+ }
+ return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
+};
+window.anatomyLigamentTension=({group=null}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
+ return {models:reports.length,slack:reports.filter(x=>x.phase==='slack').length,toe:reports.filter(x=>x.phase==='toe').length,linear:reports.filter(x=>x.phase==='linear').length,reports,annularAndLegacyExcluded:true,clinicalValidated:false};
+};
+const ligamentPackedCache=AnatomyLigaments.createPackedCache();
+const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
+let ligamentGpuReady=false;
+window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),triangles:jointCount/3});
+function drawJoints(){
+ if(jointDirty){
+  if(ligamentCorrectionGroup!==null)prepareSdfContact();
+  const entries=[];
+  for(const [key,,g] of ligamentGroups){
+   const correction=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
+   for(const b of g.bands){
+    if(!ligamentVisible(key,b))continue;
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,mechanics,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
+    entries.push({key:ligamentKey(key,b),size:260*18,signature,build:()=>AnatomyLigaments.mesh(b,12,10,correction?ligamentPushFor(b):null,mechanics)});
+   }
+   for(const b of g.rings||[]){
+    if(!ligamentVisible(key,b))continue;
+    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now]),build:()=>AnatomyLigaments.ringMesh(b)});
+   }
+  }
+  for(const b of v6Bands){
+   const key='shoulder:'+b.k+':'+b.name;
+   if(ligamentSelections.size&&!ligamentSelections.has(key))continue;
+   entries.push({key,size:192*18,signature:JSON.stringify([b.A.now,b.B.now]),build:()=>{const out=[];v6BandTriangles(out,[b]);return out;}});
+  }
+  const {data,full,ranges,rebuilt,reused}=ligamentPackedCache.update(entries);
+  const bytes=ranges.reduce((n,r)=>n+r.count*4,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);
+  let uploaded=0;
+  if(!ligamentGpuReady||full||ranges.length>32||bytes>data.byteLength*.6){
+   gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);ligamentGpuReady=true;uploaded=data.byteLength;ligamentTransfer.fullUploads++;ligamentTransfer.uploadCalls++;
+  }else if(ranges.length){
+   for(const r of ranges){gl.bufferSubData(gl.ARRAY_BUFFER,r.start*4,data.subarray(r.start,r.start+r.count));ligamentTransfer.uploadCalls++;}
+   ligamentTransfer.partialUploads++;uploaded=bytes;
+  }
+  ligamentTransfer.uploadedBytes+=uploaded;ligamentTransfer.avoidedBytes+=data.byteLength-uploaded;
+  ligamentTransfer.lastRebuilt=rebuilt;ligamentTransfer.lastReused=reused;
+  jointCount=data.length/6;jointDirty=false;
+ }else ligamentTransfer.idleDraws++;
+ gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.94,.91,.84);gl.drawArrays(gl.TRIANGLES,0,jointCount);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);
+}
+window.anatomyLigaments=()=>({visible:showJoints,triangles:showJoints?jointCount/3:0,knees:AnatomyLigaments.diagnostics(kneeLigaments),elbows:AnatomyLigaments.elbowDiagnostics(elbowLigaments),elbowErrors:elbowLigaments.errors,jaw:AnatomyLigaments.diagnostics(jawLigaments.bands),jawErrors:jawLigaments.errors,hips:AnatomyLigaments.diagnostics(hipLigaments.bands),hipErrors:hipLigaments.errors,ankles:AnatomyLigaments.diagnostics(ankleLigaments.bands),ankleErrors:ankleLigaments.errors,hands:AnatomyLigaments.diagnostics(handLigaments.bands),handErrors:handLigaments.errors,shoulders:AnatomyLigaments.diagnostics(shoulderLigaments.bands),shoulderErrors:shoulderLigaments.errors,spine:AnatomyLigaments.diagnostics(spineLigaments.bands),spineErrors:spineLigaments.errors,axialEnds:AnatomyLigaments.diagnostics(axialEndLigaments.bands),axialEndErrors:axialEndLigaments.errors,thorax:AnatomyLigaments.diagnostics(thoraxLigaments.bands),thoraxErrors:thoraxLigaments.errors,legacyShoulderBands:v6Bands.length,selected:[...ligamentSelections],clinicalValidated:false});
+// Explicit, read-only audit of current posed ligament surfaces against loaded bone SDFs.
+window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=false,mechanics=false}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ prepareSdfContact();
+ const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length);
+ const fieldIds=new Set(fields.map(f=>f.id)),complete=fieldIds.size===bones.length;
+ const sample=p=>{
+  let best=Infinity,seen=false;
+  for(const f of fields){
+   if(!sdfContainsWorld(f,...p))continue;
+   const q=p.map((x,k)=>x-f.contactOrigin[k]);
+   const d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+   if(Number.isFinite(d)){seen=true;best=Math.min(best,d);}
+  }
+  return seen?best:complete?100:null;
+ };
+ const reports=[];
+ for(const [key,,g] of ligamentGroups){
+  if(group!==null&&key!==group)continue;
+  for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
+   reports.push({group:key,...AnatomyLigaments.auditBand(b,sample,ring,toleranceMm,corrected&&!ring?ligamentPushFor(b):null,mechanics&&!ring),missingAnchorFields:[...new Set(b.bones)].filter(id=>!fieldIds.has(id))});
+  }
+ }
+ return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
+};
 const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
 
 const anatomyMeshes=anatomyMeshData.filter(([name])=>/FJ(?:146[78]|151[23]|147[789]|1480)M?\.obj$/.test(name)).map(([name,a,b,v,f])=>{const decode=x=>AnatomyRenderer.decodeBase64(x).buffer;const points=new Float32Array(decode(v)),faces=new Uint32Array(decode(f));const frame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));const left=name.includes('M.obj'),h=left?77:172,k=left?0:6;return {name,points,faces,A:frame(a),B:frame(b),H:frame(h),k,del:/FJ146[78]|FJ1513/.test(name),bic:/FJ1512|FJ1478/.test(name),pos:new Float32Array(points.length/4*3)};});
@@ -154,7 +315,7 @@ const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyField
 shoulderFields.push(...dental.fields);
 const baseSdfCount=shoulderFields.length,regionIds={"cervical":[8,11,14,17,19,23,24],"thoracic":[1,2,3,5,7,10,13,16,18,20,21,22],"lumbar":[4,6,9,12,15],"ribsLeft":[48,49,50,51,52,53,54,55,56,57,58,59],"ribsRight":[142,143,144,145,146,147,148,149,150,151,152,153],"sternum":[198],"sacral":[195,199],"handLeft":[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],"handRight":[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192],"footLeft":[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],"footRight":[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187],"cranial":[45,46,78,80,83,85,86,87,94,100,121,173,175,178,180,181,182,188,194,196,197],"mandible":[102],"ossicles":[200,201,202,203,204,205],"hyoid":[47],"clavicles":[60,167]},regionalFrames=new Map(Object.values(regionIds).flat().map(id=>[id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))]));
 let regionError='',regionalTask=null,regionalFetches=0,c20FieldRevision=0;
-const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
+const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(ligamentCorrectionGroup!==null)jointDirty=true;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
 function updateSdfStatus(){const count=new Set(shoulderFields.map(f=>f.id)).size,el=document.getElementById('collisionLegend');el.textContent=regionError?'SDF · ошибка загрузки': 'SDF · '+count+'/'+(bones.length+dental.teeth.length);el.style.color='#49e879';}
 function preloadSdf(){if(regionalTask)return regionalTask;regionError='';const priority=['clavicles','sternum','cervical','thoracic','lumbar','sacral',...Object.keys(regionIds)];regionalTask=(async()=>{for(const key of new Set(priority)){if(regionalLoader.loaded().includes(key))continue;try{regionalFetches++;await regionalLoader.load(key);await new Promise(r=>setTimeout(r,0));}catch(e){regionError=String(e.message||e);console.warn('SDF load:',regionError);break;}}})().finally(()=>{regionalTask=null;updateSdfStatus();render();});updateSdfStatus();return regionalTask;}
 window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regionalLoader.bytes(),error:regionError,fieldIds:shoulderFields.slice(baseSdfCount).map(f=>f.id),ready:new Set(shoulderFields.map(f=>f.id)).size===bones.length+dental.teeth.length,fetches:regionalFetches});
@@ -279,7 +440,7 @@ function independentTendon(m,A,B,H,map,phys){return (p,u)=>{const a=phys.proxima
 function drawMuscles(){if(muscleDirty){shoulderCache.clear();prepareSdfContact();lastComputed=[];let off=0;for(const m of v6MeshOrder){if(!computedMuscle(m))continue;lastComputed.push(m.name);const p=m.points,pos=m.pos;const matrix=fr=>{const o=fr[0].now;return [o,...fr.slice(1).map(a=>sub(a.now,o))]};const A=matrix(m.A),B=matrix(m.B),H=matrix(m.H);const j=joints[m.k],e=joints[m.k+1],activity=Math.min(1,(Math.abs(j.m[0].value)+Math.abs(j.m[1].value)+Math.abs(e.m[0].value))/65);const transform=(M,x,y,z,k)=>M[0][k]+M[1][k]*x+M[2][k]*y+M[3][k]*z;const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};const P=j.p,Q=e.p,dx=Q[0]-P[0],dy=Q[1]-P[1],dz=Q[2]-P[2],ll=dx*dx+dy*dy+dz*dz;const activation=recruitment(m);const mapPoint=(M,p)=>p.map((_,k)=>transform(M,...p,k));const armPhysics=m.del?null:musclePhysics(m,Math.hypot(...sub(m.hi,m.lo)),Math.hypot(...sub(mapPoint(B,m.hi),mapPoint(A,m.lo))),activation);const armAxis=m.del?null:sub(mapPoint(B,m.hi),mapPoint(A,m.lo)),armAxisLen=armAxis?Math.hypot(...armAxis)||1:1;const tendon=m.bic?independentTendon(m,A,B,H,mapPoint,armPhysics):null;const fibre=m.del?(/FJ1467/.test(m.name)?bundleGuideV5(m,A,H,transform):fibreGuide(m,A,H,transform)):null;if(m.del&&!fibre){const d=sub(m.hi,m.lo),L=Math.hypot(...d)||1,U=d.map(x=>x/L),a=m.lo.map((_,k)=>transform(A,...m.lo,k)),b=m.hi.map((_,k)=>transform(H,...m.hi,k)),D=sub(b,a),len=Math.hypot(...D)||1,V=D.map(x=>x/len),dot=U.reduce((n,x,k)=>n+x*V[k],0);let q=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0],1+dot];if(q[3]<1e-6)q=Math.abs(U[0])<.9?[0,U[2],-U[1],0]:[-U[2],0,U[0],0];const norm=Math.hypot(...q)||1;q=q.map(x=>x/norm);const rot=(x,y,z)=>{const [a,b,c,w]=q,tx=2*(b*z-c*y),ty=2*(c*x-a*z),tz=2*(a*y-b*x);return [x+w*tx+b*tz-c*ty,y+w*ty+c*tx-a*tz,z+w*tz+a*ty-b*tx]};m.delFrame={a,D,U,L,rot,scale:1/Math.sqrt(Math.max(.45,Math.min(1.7,len/L)))};}for(let i=0,v=0;i<p.length;i+=4,v+=3){const x=p[i],y=p[i+1],z=p[i+2],w=p[i+3],t=((x-P[0])*dx+(y-P[1])*dy+(z-P[2])*dz)/ll;const u=Math.max(0,Math.min(1,w));const body=m.del?0:activity*smooth((t-.06)/.22)*smooth((.98-t)/.22)*.65;const wa=(1-w)*(1-body),wb=w*(1-body),wh=body;
 if(fibre){const result=fibre([x,y,z],u);pos.set(result,v);}else if(m.del){const c=m.delFrame;const t=( (x-m.lo[0])*c.U[0]+(y-m.lo[1])*c.U[1]+(z-m.lo[2])*c.U[2])/c.L;const rx=x-m.lo[0]-c.U[0]*t*c.L,ry=y-m.lo[1]-c.U[1]*t*c.L,rz=z-m.lo[2]-c.U[2]*t*c.L;const q=c.rot(rx,ry,rz);const scale=1+(c.scale-1)*Math.min(1,Math.max(0,Math.min(t,1-t)*12));for(let k=0;k<3;k++)pos[v+k]=c.a[k]+c.D[k]*t+q[k]*scale;
 }else if(m.bic){const q=m.del?smooth(u):smooth((t-.03)/.94);const sa=m.del?1-q:Math.pow(1-q,2.1),sb=m.del?0:Math.pow(q,2.6);const cx=m.del?m.lo[0]+(m.hi[0]-m.lo[0])*u:P[0]+dx*t,cy=m.del?m.lo[1]+(m.hi[1]-m.lo[1])*u:P[1]+dy*t,cz=m.del?m.lo[2]+(m.hi[2]-m.lo[2])*u:P[2]+dz*t;const blend=(col,k)=>H[col][k]+sa*(A[col][k]-H[col][k])+sb*(B[col][k]-H[col][k]);let ex=blend(1,0),ey=blend(1,1),ez=blend(1,2),el=Math.hypot(ex,ey,ez)||1;ex/=el;ey/=el;ez/=el;let fx=blend(2,0),fy=blend(2,1),fz=blend(2,2),d=ex*fx+ey*fy+ez*fz;fx-=d*ex;fy-=d*ey;fz-=d*ez;let fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;const gx=ey*fz-ez*fy,gy=ez*fx-ex*fz,gz=ex*fy-ey*fx;const rx=x-cx,ry=y-cy,rz=z-cz;for(let k=0;k<3;k++){const hv=transform(H,cx,cy,cz,k);pos[v+k]=hv+sa*(transform(A,cx,cy,cz,k)-hv)+sb*(transform(B,cx,cy,cz,k)-hv);}pos[v]+=ex*rx+fx*ry+gx*rz;pos[v+1]+=ey*rx+fy*ry+gy*rz;pos[v+2]+=ez*rx+fz*ry+gz*rz;}
-else{const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;const blend=(col,k)=>A[col][k]*wa+B[col][k]*wb+H[col][k]*wh;let ex=blend(1,0),ey=blend(1,1),ez=blend(1,2),el=Math.hypot(ex,ey,ez)||1;ex/=el;ey/=el;ez/=el;let fx=blend(2,0),fy=blend(2,1),fz=blend(2,2),dot=ex*fx+ey*fy+ez*fz;fx-=dot*ex;fy-=dot*ey;fz-=dot*ez;let fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;const gx=ey*fz-ez*fy,gy=ez*fx-ex*fz,gz=ex*fy-ey*fx;const rx=x-cx,ry=y-cy,rz=z-cz;for(let k=0;k<3;k++)pos[v+k]=transform(A,cx,cy,cz,k)*wa+transform(B,cx,cy,cz,k)*wb+transform(H,cx,cy,cz,k)*wh;pos[v]+=ex*rx+fx*ry+gx*rz;pos[v+1]+=ey*rx+fy*ry+gy*rz;pos[v+2]+=ez*rx+fz*ry+gz*rz;}if(!m.del&&!m.bic){const eu=elasticCoordinate(u,armPhysics),delta=(eu-u)*armPhysics.length;for(let k=0;k<3;k++)pos[v+k]+=delta*armAxis[k]/armAxisLen;}if(m.bic&&t>.08&&t<.82){const gain=Math.max(-.035,Math.min(.10,.30*(armPhysics.radiusScale-1)+.045*armPhysics.tension))*Math.sin(Math.PI*(t-.08)/.74)**2;const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;for(let k=0;k<3;k++)pos[v+k]+=gain*(H[1][k]*(x-cx)+H[2][k]*(y-cy)+H[3][k]*(z-cz));}if(!m.del&&activity>0&&t>.04&&t<.96){const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;const rx=x-cx,ry=y-cy,rz=z-cz,rr=Math.hypot(rx,ry,rz);const radius=Math.min(rr, m.del?29:19)*Math.min(1,activity*2)*smooth(t/.10)*smooth((1-t)/.12);const hx=transform(H,cx,cy,cz,0),hy=transform(H,cx,cy,cz,1),hz=transform(H,cx,cy,cz,2);const ux=pos[v]-hx,uy=pos[v+1]-hy,uz=pos[v+2]-hz;const ax=H[1][0]*dx+H[2][0]*dy+H[3][0]*dz,ay=H[1][1]*dx+H[2][1]*dy+H[3][1]*dz,az=H[1][2]*dx+H[2][2]*dy+H[3][2]*dz;const proj=(ux*ax+uy*ay+uz*az)/ll;let nx=ux-proj*ax,ny=uy-proj*ay,nz=uz-proj*az;let len=Math.hypot(nx,ny,nz);if(len<radius&&rr>1e-5){const bx=H[1][0]*rx+H[2][0]*ry+H[3][0]*rz,by=H[1][1]*rx+H[2][1]*ry+H[3][1]*rz,bz=H[1][2]*rx+H[2][2]*ry+H[3][2]*rz;const f=(radius-len)/rr;pos[v]+=bx*f;pos[v+1]+=by*f;pos[v+2]+=bz*f;}}if(tendon){const target=tendon([x,y,z],u);if(target){const edge=u<armPhysics.proximalFraction?u/armPhysics.proximalFraction:(1-u)/armPhysics.distalFraction;const f=1-smooth(Math.max(0,(edge-.65)/.35));for(let k=0;k<3;k++)pos[v+k]+=(target[k]-pos[v+k])*f;}} }if((m.del||m.bic)&&activity>0){for(let pass=0;pass<1;pass++){for(let i=0;i<m.adj.length;i++){const ns=m.adj[i],w=p[i*4+3],f=(m.del?(/FJ1467/.test(m.name)?.10:.10):.12)*activity*(m.bic?bellyWeight(w):1)*Math.sin(Math.PI*Math.max(0,Math.min(1,w)));for(let k=0;k<3;k++){let d=0;for(const j of ns)d+=pos[j*3+k]-pos[i*3+k];m.tmp[i*3+k]=pos[i*3+k]+f*d/Math.max(1,ns.length);}}pos.set(m.tmp);}}if(activity>0&&!/FJ1467/.test(m.name)){stabilizeFibres(m);localSections(m);}preserveVolume(m);resolveCollision(m);layerTriceps(m,H,P,Q);for(let i=0;i<p.length;i+=4){const w=p[i+3],edge=Math.min(w,1-w);const limit=m.del?(w<.5?.002:.018):.045;if(edge>=limit)continue;const q=i/4*3,M=w<.5?A:(m.del?H:B),f=1-smooth(edge/limit);for(let k=0;k<3;k++)pos[q+k]+=(transform(M,p[i],p[i+1],p[i+2],k)-pos[q+k])*f;}resolveCollision(m);if(m.del&&m.volumeClosed&&Math.abs(m.restVolume)>1){const before=meshVolume(m.pos,m.faces);if(Math.abs(before/m.restVolume-1)>.03){const saved=m.volumeBackup||(m.volumeBackup=new Float32Array(m.pos.length));saved.set(m.pos);preserveVolume(m);resolveCollision(m);const after=meshVolume(m.pos,m.faces);if(!Number.isFinite(after)||Math.abs(after-m.restVolume)>=Math.abs(before-m.restVolume))m.pos.set(saved);}}m.finalVolume=meshVolume(m.pos,m.faces);if(!visibleMuscle(m))continue;for(let i=0;i<m.faces.length;i+=3){const a=m.faces[i]*3,b=m.faces[i+1]*3,c=m.faces[i+2]*3;const ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;for(let k=0;k<3;k++){const q=m.faces[i+k]*3;muscleData[off++]=pos[q];muscleData[off++]=pos[q+1];muscleData[off++]=pos[q+2];muscleData[off++]=nx;muscleData[off++]=ny;muscleData[off++]=nz;}}}gl.bindBuffer(gl.ARRAY_BUFFER,mbuf);c20Upload(mbuf,muscleData.subarray(0,off));muscleCount=off/6;updateTendonMask();muscleDirty=false;window.anatomyMuscleDiagnostics=()=>anatomyMeshes.filter(visibleMuscle).map(m=>({name:m.name,role:muscleRoles[m.name.match(/FJ\d+/)[0]],...m.physics,volumeClosed:m.volumeClosed,restVolume:Math.abs(m.restVolume),volumeBeforeRatio:m.volumeBefore/m.restVolume,volumeRatio:m.finalVolume/m.restVolume}));}gl.bindBuffer(gl.ARRAY_BUFFER,mbuf);bindOffset(0);gl.uniform3f(tint,.64,.19,.16);gl.bindBuffer(gl.ARRAY_BUFFER,tendonMaskBuffer);gl.enableVertexAttribArray(tendonMaskLoc);gl.vertexAttribPointer(tendonMaskLoc,1,gl.FLOAT,false,0,0);c20DrawDynamic(mbuf,muscleCount,'muscles');gl.disableVertexAttribArray(tendonMaskLoc);gl.vertexAttrib1f(tendonMaskLoc,0);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
+else{const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;const blend=(col,k)=>A[col][k]*wa+B[col][k]*wb+H[col][k]*wh;let ex=blend(1,0),ey=blend(1,1),ez=blend(1,2),el=Math.hypot(ex,ey,ez)||1;ex/=el;ey/=el;ez/=el;let fx=blend(2,0),fy=blend(2,1),fz=blend(2,2),dot=ex*fx+ey*fy+ez*fz;fx-=dot*ex;fy-=dot*ey;fz-=dot*ez;let fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;const gx=ey*fz-ez*fy,gy=ez*fx-ex*fz,gz=ex*fy-ey*fx;const rx=x-cx,ry=y-cy,rz=z-cz;for(let k=0;k<3;k++)pos[v+k]=transform(A,cx,cy,cz,k)*wa+transform(B,cx,cy,cz,k)*wb+transform(H,cx,cy,cz,k)*wh;pos[v]+=ex*rx+fx*ry+gx*rz;pos[v+1]+=ey*rx+fy*ry+gy*rz;pos[v+2]+=ez*rx+fz*ry+gz*rz;}if(!m.del&&!m.bic){const eu=elasticCoordinate(u,armPhysics),delta=(eu-u)*armPhysics.length;for(let k=0;k<3;k++)pos[v+k]+=delta*armAxis[k]/armAxisLen;}if(m.bic&&t>.08&&t<.82){const gain=Math.max(-.035,Math.min(.10,.30*(armPhysics.radiusScale-1)+.045*armPhysics.tension))*Math.sin(Math.PI*(t-.08)/.74)**2;const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;for(let k=0;k<3;k++)pos[v+k]+=gain*(H[1][k]*(x-cx)+H[2][k]*(y-cy)+H[3][k]*(z-cz));}if(!m.del&&activity>0&&t>.04&&t<.96){const cx=P[0]+dx*t,cy=P[1]+dy*t,cz=P[2]+dz*t;const rx=x-cx,ry=y-cy,rz=z-cz,rr=Math.hypot(rx,ry,rz);const radius=Math.min(rr, m.del?29:19)*Math.min(1,activity*2)*smooth(t/.10)*smooth((1-t)/.12);const hx=transform(H,cx,cy,cz,0),hy=transform(H,cx,cy,cz,1),hz=transform(H,cx,cy,cz,2);const ux=pos[v]-hx,uy=pos[v+1]-hy,uz=pos[v+2]-hz;const ax=H[1][0]*dx+H[2][0]*dy+H[3][0]*dz,ay=H[1][1]*dx+H[2][1]*dy+H[3][1]*dz,az=H[1][2]*dx+H[2][2]*dy+H[3][2]*dz;const proj=(ux*ax+uy*ay+uz*az)/ll;let nx=ux-proj*ax,ny=uy-proj*ay,nz=uz-proj*az;let len=Math.hypot(nx,ny,nz);if(len<radius&&rr>1e-5){const bx=H[1][0]*rx+H[2][0]*ry+H[3][0]*rz,by=H[1][1]*rx+H[2][1]*ry+H[3][1]*rz,bz=H[1][2]*rx+H[2][2]*ry+H[3][2]*rz;const f=(radius-len)/rr;pos[v]+=bx*f;pos[v+1]+=by*f;pos[v+2]+=bz*f;}}if(tendon){const target=tendon([x,y,z],u);if(target){const edge=u<armPhysics.proximalFraction?u/armPhysics.proximalFraction:(1-u)/armPhysics.distalFraction;const f=1-smooth(Math.max(0,(edge-.65)/.35));for(let k=0;k<3;k++)pos[v+k]+=(target[k]-pos[v+k])*f;}} }if((m.del||m.bic)&&activity>0){for(let pass=0;pass<1;pass++){for(let i=0;i<m.adj.length;i++){const ns=m.adj[i],w=p[i*4+3],f=(m.del?(/FJ1467/.test(m.name)?.10:.10):.12)*activity*(m.bic?bellyWeight(w):1)*Math.sin(Math.PI*Math.max(0,Math.min(1,w)));for(let k=0;k<3;k++){let d=0;for(const j of ns)d+=pos[j*3+k]-pos[i*3+k];m.tmp[i*3+k]=pos[i*3+k]+f*d/Math.max(1,ns.length);}}pos.set(m.tmp);}}if(activity>0&&!/FJ1467/.test(m.name)){stabilizeFibres(m);localSections(m);}preserveVolume(m);resolveCollision(m);layerTriceps(m,H,P,Q);for(let i=0;i<p.length;i+=4){const w=p[i+3],edge=Math.min(w,1-w);const limit=m.del?(w<.5?.002:.018):.045;if(edge>=limit)continue;const q=i/4*3,M=w<.5?A:(m.del?H:B),f=1-smooth(edge/limit);for(let k=0;k<3;k++)pos[q+k]+=(transform(M,p[i],p[i+1],p[i+2],k)-pos[q+k])*f;}resolveCollision(m);if(m.del&&m.volumeClosed&&Math.abs(m.restVolume)>1){const before=meshVolume(m.pos,m.faces);if(Math.abs(before/m.restVolume-1)>.03){const saved=m.volumeBackup||(m.volumeBackup=new Float32Array(m.pos.length));saved.set(m.pos);preserveVolume(m);resolveCollision(m);const after=meshVolume(m.pos,m.faces);if(!Number.isFinite(after)||Math.abs(after-m.restVolume)>=Math.abs(before-m.restVolume))m.pos.set(saved);}}m.finalVolume=meshVolume(m.pos,m.faces);m.ligamentContactPose=c20PoseRevision;m.ligamentContactFields=c20FieldRevision;if(!visibleMuscle(m))continue;for(let i=0;i<m.faces.length;i+=3){const a=m.faces[i]*3,b=m.faces[i+1]*3,c=m.faces[i+2]*3;const ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;for(let k=0;k<3;k++){const q=m.faces[i+k]*3;muscleData[off++]=pos[q];muscleData[off++]=pos[q+1];muscleData[off++]=pos[q+2];muscleData[off++]=nx;muscleData[off++]=ny;muscleData[off++]=nz;}}}gl.bindBuffer(gl.ARRAY_BUFFER,mbuf);c20Upload(mbuf,muscleData.subarray(0,off));muscleCount=off/6;updateTendonMask();muscleDirty=false;window.anatomyMuscleDiagnostics=()=>anatomyMeshes.filter(visibleMuscle).map(m=>({name:m.name,role:muscleRoles[m.name.match(/FJ\d+/)[0]],...m.physics,volumeClosed:m.volumeClosed,restVolume:Math.abs(m.restVolume),volumeBeforeRatio:m.volumeBefore/m.restVolume,volumeRatio:m.finalVolume/m.restVolume}));}gl.bindBuffer(gl.ARRAY_BUFFER,mbuf);bindOffset(0);gl.uniform3f(tint,.64,.19,.16);gl.bindBuffer(gl.ARRAY_BUFFER,tendonMaskBuffer);gl.enableVertexAttribArray(tendonMaskLoc);gl.vertexAttribPointer(tendonMaskLoc,1,gl.FLOAT,false,0,0);c20DrawDynamic(mbuf,muscleCount,'muscles');gl.disableVertexAttribArray(tendonMaskLoc);gl.vertexAttrib1f(tendonMaskLoc,0);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 const organOrigin=[0,-102,1387.2],organFrame=[organOrigin,...[0,1,2].map(k=>organOrigin.map((x,i)=>x+(i===k?10:0)))].map(p=>anchor(47,p));
 const bronchOrigin=[0,-105,1279.6],bronchFrame=[bronchOrigin,...[0,1,2].map(k=>bronchOrigin.map((x,i)=>x+(i===k?10:0)))].map(p=>anchor(thoracic[3],p));
 airway=AnatomyOrgans.create({gl,frame:organFrame,bronchFrame,bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,status:document.getElementById("organRenderError")});window.anatomyAirwayCartilage=()=>airway.diagnostics();
@@ -465,7 +626,7 @@ buildStructureList('bone',bones.map((b,i)=>[i,b[0]]).sort((a,b)=>a[1].localeComp
 const baseMuscleItems=[['deltoid','Дельтовидные'],['biceps','Двуглавые мышцы плеча'],['triceps','Трёхглавые мышцы плеча']];
 let musclePreview=null;buildStructureList('muscle',baseMuscleItems);if(typeof AnatomyMusclePreview!=='undefined'){musclePreview=AnatomyMusclePreview.create({gl,bones,anchor,bindOffset,tint,baseBuffer:buf,baseIndex:ib,render,applyPose,revision:()=>c20PoseRevision,fieldRevision:()=>c20FieldRevision,contactFields:()=>{prepareSdfContact();return shoulderFields;},onReady(){buildStructureList('muscle',[...baseMuscleItems,...Object.entries(AnatomyMusclePreview.labels).map(([k,v])=>['preview:'+k,v+' · черновик'])]);updateStructureUI();showMuscles=true;layerUI();}});window.anatomyMusclePreview=()=>musclePreview.stats();}
 buildStructureList('cartilage',Array.from(cartilageSelect.options).filter(o=>o.value!=='all').map(o=>[o.value,o.textContent]));
-buildStructureList('ligament',[...kneeLigaments.map(b=>['knee:'+b.side+':'+b.id,sideName(b.side)+' · '+b.name]),...v6Bands.map(b=>['shoulder:'+b.k+':'+b.name,(b.k===0?'Левая':'Правая')+' · '+bandNames[b.name]])]);
+buildStructureList('ligament',[...ligamentGroups.flatMap(([key,title,g])=>[...g.bands,...(g.rings||[])].map(b=>[ligamentKey(key,b),title+' · '+(b.side==='left'?'Левая сторона':b.side==='right'?'Правая сторона':b.side==='midline'?'Средняя линия':'Позвоночник')+' · '+b.name+' ['+b.id+']'])),...v6Bands.map(b=>['shoulder:'+b.k+':'+b.name,(b.k===0?'Левая':'Правая')+' · '+bandNames[b.name]])]);
 buildStructureList('organ',[['left','Левое глазное яблоко'],['right','Правое глазное яблоко']]);
 buildStructureList('nerve',[['left','Левый зрительный нерв'],['right','Правый зрительный нерв']]);
 document.getElementById('filterReset').onclick=()=>{for(const kind of Object.keys(structureSelections))setStructureSelection(kind,[],false);};
