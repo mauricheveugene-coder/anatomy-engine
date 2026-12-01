@@ -561,3 +561,14 @@ assert.equal(A.kneeRotationPreview(rotationLeft,[0,0,0],[0,0,-10],0).deltaMm,0);
 assert.equal(JSON.stringify([rotationLeft,rotationRight]),rotationBefore);
 assert.throws(()=>A.kneeRotationPreview(rotationLeft,[0,0,0],[0,0,0],18));
 console.log('PASS isolated knee axial rotation sensitivity, bilateral symmetry and immutable anchors');
+
+// Stage 35: compare rotation sensitivity against extension reference, not the flexed control.
+const rotationEvidence=A.kneeRotationEvidence('PCL',32,[{id:'PCL',internalDeg:18,rotatedChordMm:33},{id:'PCL',internalDeg:0,rotatedChordMm:18}]);
+assert(rotationEvidence.trendRecovered);
+assert.equal(rotationEvidence.maxRotationEffectMm,15);
+assert.deepEqual(rotationEvidence.matchingAngles,[18]);
+assert.equal(rotationEvidence.baseline.directionMatches,false);
+assert.equal(rotationEvidence.clinicalValidated,false);
+assert.throws(()=>A.kneeRotationEvidence('PCL',32,[{id:'PCL',internalDeg:18,rotatedChordMm:33}]));
+assert.throws(()=>A.kneeRotationEvidence('PCL',32,[{id:'ACL',internalDeg:0,rotatedChordMm:33}]));
+console.log('PASS rotation sensitivity benchmark against extension chord');
