@@ -5,8 +5,123 @@ const labels={head:'Голова и гортань',neck:'Шея',chest:'Гру�
 // M02: allowed anatomical attachments for 18 paired muscle subdivisions.
 // Rib and vertebral surfaces are represented by their bounds; attachment footprints remain approximate.
 const fittedIds=new Set([1446,1447,1456,1459,1460,1464,1488,1500,1504,1506,1507,1508,1520,1521,1532,1536,1537,1554]);
+
+// M11: anatomical candidate bones for 25 paired atlas subdivisions.
+// Reference: https://www.ncbi.nlm.nih.gov/books/NBK536975/
+// Long finger muscles use phalanx proxies, not individual routed tendon branches.
+const forearmProfiles={
+1472:['H U','M5'],1473:['H','PIS'],1474:['H','R'],1475:['H U R','MID'],1484:['R U','M1'],
+1485:['H','U'],1486:['H','U'],1487:['H','R'],1489:['H','M3'],1490:['H','M2'],
+1491:['H','LITTLE'],1492:['H','DIG'],1493:['U','INDEX'],1494:['R','TP'],1495:['U','TD'],
+1496:['H','M2 M3'],1497:['U','DIST'],1498:['R','TD'],1499:['H U R','MID'],
+1502:['H','PALM'],1503:['U','R'],1505:['H U','R'],1516:['U','R'],1517:['H U','M5'],1518:['U','PIS']
+};
+function forearmFit(fid,name,v,bones){
+ const profile=forearmProfiles[fid];if(!profile)return null;
+ const side=/\bleft\b/i.test(name)?'left':/\bright\b/i.test(name)?'right':null;if(!side)return null;
+ const find=n=>bones.findIndex(b=>b[0].toLowerCase()===n),one=n=>find(side+' '+n),ords=['first','second','third','fourth','fifth'],digits=['index','middle','ring','little'];
+ const ph=(p,d)=>find(p+' phalanx of '+side+' '+(d==='thumb'?d:d+' finger'));
+ const key={H:[one('humerus')],U:[one('ulna')],R:[one('radius')],PIS:[one('pisiform')],PALM:[one('second metacarpal bone'),one('third metacarpal bone')],TP:[ph('proximal','thumb')],TD:[ph('distal','thumb')],MID:digits.map(d=>ph('middle',d)),DIST:digits.map(d=>ph('distal',d)),DIG:digits.map(d=>ph('middle',d)),LITTLE:[ph('middle','little')],INDEX:[ph('middle','index')]};
+ for(let i=0;i<5;i++)key['M'+(i+1)]=[one(ords[i]+' metacarpal bone')];
+ const resolve=str=>[...new Set(str.split(' ').flatMap(k=>key[k]||[]))].filter(i=>i>=0);
+ const origins=resolve(profile[0]),ends=resolve(profile[1]);if(!origins.length||!ends.length)return null;
+ const ids=[...new Set([...origins,...ends])],slots=new Uint16Array(v.length),weights=new Float32Array(v.length);
+ // Distance uses the actual atlas bone bounds. Same-side candidates only.
+ function dist(i,p){const b=bones[i];let d=0;for(let k=0;k<3;k++){const a=b[2][k],z=b[3][k],q=Math.max(a-p[k],0,p[k]-z);d+=q*q+.04*(p[k]-(a+z)*.5)**2;}return Math.sqrt(d);}
+ for(let j=0;j<v.length;j+=3){const p=[v[j],v[j+1],v[j+2]],o=origins.map(i=>[i,dist(i,p)]).sort((a,b)=>a[1]-b[1]),e=ends.map(i=>[i,dist(i,p)]).sort((a,b)=>a[1]-b[1]),a=o[0],b=e[0],t=a[1]/Math.max(1,a[1]+b[1]),u=t*t*(3-2*t),second=o[1]||a,f=second===a?0:.5*Math.exp(-(second[1]-a[1])/15);slots[j]=ids.indexOf(a[0]);slots[j+1]=ids.indexOf(second[0]);slots[j+2]=ids.indexOf(b[0]);weights[j]=(1-u)*(1-f);weights[j+1]=(1-u)*f;weights[j+2]=u;}
+ return {ids,slots,weights,region:'forearm',side,origins,ends};
+}
+
+
+// M12: atlas lower limb subdivisions. Broad bony regions, not exact enthesis or routed tendons.
+// Source: https://medicine.uams.edu/neuroscience/education/medical-school-courses/human-structure-module/anatomy-tables/muscle-tables/muscles-of-the-lower-limb/
+const legProfiles={
+1394:['F','C'],1395:['P','B'],1397:['F','C'],1401:['P','F'],1402:['P','F'],1403:['P','F'],1404:['P','F'],
+1406:['T B','D'],1408:['B','D1'],1409:['B','M5'],1410:['B','M1 W'],1411:['B','M5'],
+1414:['T','D'],1415:['B','D1'],1416:['P','F'],1417:['P','F'],1418:['P S','F T'],1419:['P','F'],1420:['P','F'],
+1421:['P','T'],1422:['P','F'],1425:['P','F'],1426:['P','F'],1427:['P','F'],1428:['S','F'],
+1429:['F','C'],1430:['F','T'],1431:['L','F'],1432:['P','F'],1433:['P','K'],1434:['P','T'],
+1435:['P','T'],1436:['P','T'],1437:['T B','C'],1438:['P','T'],1439:['T','W M1'],
+1440:['T B','N W M2 M3 M4'],1441:['F','K'],1442:['F','K'],1443:['F','K'],1444:['F','B']
+};
+function legFit(fid,name,v,bones){
+ const profile=legProfiles[fid];if(!profile)return null;
+ const side=/\bleft\b/i.test(name)?'left':/\bright\b/i.test(name)?'right':null;if(!side)return null;
+ const find=n=>bones.findIndex(b=>b[0].toLowerCase()===n),one=n=>find(side+' '+n),ords=['first','second','third','fourth','fifth'];
+ const key={P:[one('hip bone')],S:[find('sacrum')],L:ords.map(o=>find(o+' lumbar vertebra')),F:[one('femur')],T:[one('tibia')],B:[one('fibula')],K:[one('patella')],C:[one('calcaneus')],W:[one('medial cuneiform bone')],N:[find('navicular bone of '+side+' foot')],D1:[find('distal phalanx of '+side+' big toe')],D:['second','third','fourth','little'].map(d=>find('distal phalanx of '+side+' '+d+' toe'))};
+ for(let i=0;i<5;i++)key['M'+(i+1)]=[one(ords[i]+' metatarsal bone')];
+ const resolve=str=>[...new Set(str.split(' ').flatMap(k=>key[k]||[]))].filter(i=>i>=0);
+ const origins=resolve(profile[0]),ends=resolve(profile[1]);if(!origins.length||!ends.length)return null;
+ const ids=[...new Set([...origins,...ends])],slots=new Uint16Array(v.length),weights=new Float32Array(v.length);
+ function dist(i,p){const b=bones[i];let d=0;for(let k=0;k<3;k++){const a=b[2][k],z=b[3][k],q=Math.max(a-p[k],0,p[k]-z);d+=q*q+.04*(p[k]-(a+z)*.5)**2;}return Math.sqrt(d);}
+ for(let j=0;j<v.length;j+=3){const p=[v[j],v[j+1],v[j+2]],o=origins.map(i=>[i,dist(i,p)]).sort((a,b)=>a[1]-b[1]),e=ends.map(i=>[i,dist(i,p)]).sort((a,b)=>a[1]-b[1]),a=o[0],b=e[0],t=a[1]/Math.max(1e-8,a[1]+b[1]),u=t*t*(3-2*t),second=o[1]||a,f=second===a?0:.5*Math.exp(-(second[1]-a[1])/15);slots[j]=ids.indexOf(a[0]);slots[j+1]=ids.indexOf(second[0]);slots[j+2]=ids.indexOf(b[0]);weights[j]=(1-u)*(1-f);weights[j+1]=(1-u)*f;weights[j+2]=u;}
+ return {ids,slots,weights,region:'leg',side,origins,ends};
+}
+function legContactBone(b){return /^(left|right) (hip bone|femur|tibia|fibula|patella|calcaneus)$/i.test(b?.[0]||'')||/^sacrum$/i.test(b?.[0]||'');}
+
+
+// M13: intrinsic hand/foot muscle bone candidates. Tendon-origin lumbricals and
+// quadratus plantae remain on the fallback until routed tendon attachments exist.
+// Sources: https://www.ncbi.nlm.nih.gov/books/NBK537229/ ; https://www.ncbi.nlm.nih.gov/books/NBK539705/
+const digitProfiles={
+1384:['foot','M3','P3'],1386:['foot','M4','P4'],1388:['foot','M5','P5'],
+1390:['foot','C','P5'],1391:['foot','M5','P5'],1393:['foot','CU LC','P1'],1396:['foot','CU LC','P1'],
+1398:['foot','M2 M3 M4','P1'],1399:['foot','M5 CU','M5'],1400:['foot','C','P1'],
+1407:['foot','C','P1'],1413:['foot','C','I2 I3 I4 I5'],1445:['foot','M3 M4 M5','P1'],
+1466:['hand','PI','P5'],1469:['hand','TR TZ','P1'],1470:['hand','HA','P5'],
+1481:['hand','M2 M3 CA','P1'],1482:['hand','HA','M5'],1483:['hand','TR SC','P1'],
+1501:['hand','TR','M1'],1509:['hand','M1 M2 M3 M4 M5','P2 P3 P4'],
+1511:['hand','M2 M4 M5','P2 P4 P5'],1514:['hand','TR','P1'],1515:['hand','M3','P1']
+};
+function digitFit(fid,name,v,bones){
+ const p=digitProfiles[fid];if(!p)return null;
+ const side=/\bleft\b/i.test(name)?'left':/\bright\b/i.test(name)?'right':null;if(!side)return null;
+ const region=p[0],hand=region==='hand',find=n=>bones.findIndex(b=>b[0].toLowerCase()===n),one=n=>find(side+' '+n),ord=['first','second','third','fourth','fifth'],digits=hand?['thumb','index finger','middle finger','ring finger','little finger']:['big toe','second toe','third toe','fourth toe','little toe'];
+ const keys={PI:[one('pisiform')],HA:[one('hamate')],TR:[one('trapezium')],TZ:[one('trapezoid')],CA:[one('capitate')],SC:[one('scaphoid')],C:[one('calcaneus')],CU:[one('cuboid bone')],LC:[one('lateral cuneiform bone')]};
+ for(let k=0;k<5;k++){keys['M'+(k+1)]=[one(ord[k]+(hand?' metacarpal bone':' metatarsal bone'))];keys['P'+(k+1)]=[find('proximal phalanx of '+side+' '+digits[k])];keys['I'+(k+1)]=[find('middle phalanx of '+side+' '+digits[k])];}
+ const resolve=a=>[...new Set(a.split(' ').flatMap(k=>keys[k]||[]))].filter(i=>i>=0);
+ const origins=resolve(p[1]),ends=resolve(p[2]);if(!origins.length||!ends.length)return null;
+ const ids=[...new Set([...origins,...ends])],slots=new Uint16Array(v.length),weights=new Float32Array(v.length);
+ function dist(i,j){const b=bones[i];let d=0;for(let k=0;k<3;k++){const a=b[2][k],z=b[3][k],x=v[j+k],q=Math.max(a-x,0,x-z);d+=q*q+.04*(x-(a+z)*.5)**2;}return Math.sqrt(d);}
+ for(let j=0;j<v.length;j+=3){const o=origins.map(i=>[i,dist(i,j)]).sort((a,b)=>a[1]-b[1]),e=ends.map(i=>[i,dist(i,j)]).sort((a,b)=>a[1]-b[1]),a=o[0],b=e[0],t=a[1]/Math.max(1e-8,a[1]+b[1]),u=t*t*(3-2*t),second=o[1]||a,f=second===a?0:.5*Math.exp(-(second[1]-a[1])/8);slots[j]=ids.indexOf(a[0]);slots[j+1]=ids.indexOf(second[0]);slots[j+2]=ids.indexOf(b[0]);weights[j]=(1-u)*(1-f);weights[j+1]=(1-u)*f;weights[j+2]=u;}
+ return {ids,slots,weights,region,side,origins,ends};
+}
+function digitContactBone(b){return /^(left|right) (first|second|third|fourth|fifth) (metacarpal|metatarsal) bone$/i.test(b?.[0]||'')||/^(proximal|middle|distal) phalanx of (left|right) /i.test(b?.[0]||'')||/^(left|right) (pisiform|hamate|trapezium|trapezoid|capitate|scaphoid|lunate|triquetral|calcaneus|cuboid bone|talus|(?:medial|intermediate|lateral) cuneiform bone)$/i.test(b?.[0]||'')||/^navicular bone of (left|right) foot$/i.test(b?.[0]||'');}
+
+
+// M14: explicit atlas IDs (not mirrored suffix conventions) for bony neck muscle attachments.
+// References: https://www.kenhub.com/en/library/anatomy/muscles-of-the-neck-an-overview
+// https://www.ncbi.nlm.nih.gov/books/NBK557555/
+// Digastric duplicates and laryngeal, ocular and cutaneous muscles are deliberately deferred.
+const neckProfiles={
+1557:['T1 T2 T3','C5 C6'],1559:['MAND','HY'],1561:['C3 C4 C5 C6','OCC'],
+1562:['MAND','HY'],1563:['C2','C1'],1564:['C1','OCC'],1565:['SC','HY'],
+1566:['C1','OCC'],1567:['C2','OCC'],1568:['C1','OCC'],1569:['C1','OCC'],
+1570:['C3 C4 C5 C6','R1'],1571:['C2 C3 C4 C5 C6 C7','R1'],1572:['C4 C5 C6','R2'],
+1573:['ST CL','TEMP'],1574:['ST CL','HY'],1576:['TEMP','HY'],
+1580:['MAND','HY'],1582:['C3 C4 C5 C6','OCC'],1583:['MAND','HY'],1584:['C2','C1'],
+1585:['C1','OCC'],1586:['SC','HY'],1588:['C1','OCC'],1589:['C2','OCC'],
+1590:['C1','OCC'],1591:['C1','OCC'],1592:['C3 C4 C5 C6','R1'],1593:['C2 C3 C4 C5 C6 C7','R1'],
+1594:['C4 C5 C6','R2'],1595:['ST CL','TEMP'],1596:['ST CL','HY'],1598:['TEMP','HY'],
+1600:['C3 C4 C5','C1'],1601:['C5 C6 C7 T1 T2 T3','C2 C3 C4']
+};
+function neckFit(fid,name,v,bones){
+ const p=neckProfiles[fid];if(!p)return null;
+ const left=/\bleft\b/i.test(name),right=/\bright\b/i.test(name);if(left===right)return null;
+ const side=left?'left':'right',find=(...names)=>bones.findIndex(b=>names.includes(b[0].toLowerCase())),one=n=>find(side+' '+n),ord=['first','second','third','fourth','fifth','sixth','seventh'];
+ const keys={C1:[find('atlas','first cervical vertebra')],C2:[find('axis','second cervical vertebra')],OCC:[find('occipital bone')],TEMP:[one('temporal bone')],MAND:[find('mandible')],HY:[find('hyoid bone','hyoid')],SC:[one('scapula')],CL:[one('clavicle')],ST:[find('sternum','manubrium of sternum','manubrium')],R1:[one('first rib')],R2:[one('second rib')]};
+ for(let k=2;k<7;k++)keys['C'+(k+1)]=[find(ord[k]+' cervical vertebra')];for(let k=0;k<3;k++)keys['T'+(k+1)]=[find(ord[k]+' thoracic vertebra')];
+ const resolve=a=>[...new Set(a.split(' ').flatMap(k=>keys[k]||[]))].filter(i=>i>=0);
+ const origins=resolve(p[0]),ends=resolve(p[1]);if(!origins.length||!ends.length)return null;
+ const ids=[...new Set([...origins,...ends])],slots=new Uint16Array(v.length),weights=new Float32Array(v.length);
+ function dist(i,j){const b=bones[i];let d=0;for(let k=0;k<3;k++){const a=b[2][k],z=b[3][k],x=v[j+k],q=Math.max(a-x,0,x-z);d+=q*q+.04*(x-(a+z)*.5)**2;}return Math.sqrt(d);}
+ for(let j=0;j<v.length;j+=3){const o=origins.map(i=>[i,dist(i,j)]).sort((a,b)=>a[1]-b[1]),e=ends.map(i=>[i,dist(i,j)]).sort((a,b)=>a[1]-b[1]),a=o[0],b=e[0],t=a[1]/Math.max(1e-8,a[1]+b[1]),u=t*t*(3-2*t),second=o[1]||a,f=second===a?0:.5*Math.exp(-(second[1]-a[1])/8);slots[j]=ids.indexOf(a[0]);slots[j+1]=ids.indexOf(second[0]);slots[j+2]=ids.indexOf(b[0]);weights[j]=(1-u)*(1-f);weights[j+1]=(1-u)*f;weights[j+2]=u;}
+ return {ids,slots,weights,region:'neck',side,origins,ends};
+}
+function neckContactBone(b){return /^(atlas|axis|mandible|hyoid(?: bone)?|occipital bone|sternum|manubrium(?: of sternum)?|(?:first|second|third|fourth|fifth|sixth|seventh) cervical vertebra|(?:first|second|third) thoracic vertebra|(?:left|right) (?:temporal bone|clavicle|scapula|first rib|second rib))$/i.test(b?.[0]||'');}
+
 function fittedWeights(id,name,v,bones){
- const fid=Number(id.match(/^FJ(\d+)/)?.[1]);if(!fittedIds.has(fid))return null;
+ const fid=Number(id.match(/^FJ(\d+)/)?.[1]);if(neckProfiles[fid])return neckFit(fid,name,v,bones);if(digitProfiles[fid])return digitFit(fid,name,v,bones);if(legProfiles[fid])return legFit(fid,name,v,bones);if(forearmProfiles[fid])return forearmFit(fid,name,v,bones);if(!fittedIds.has(fid))return null;
  const left=/\bleft\b/i.test(name),right=/\bright\b/i.test(name);if(left===right)return null;
  const S=left?92:186,C=left?60:167,H=left?77:172,sign=left?1:-1;
  if(![S,C,H].every(i=>bones[i]&&/scapula|clavicle|humerus/i.test(bones[i][0])))return null;
@@ -35,13 +150,14 @@ function fittedWeights(id,name,v,bones){
 // M03: bounded SDF projection against six shoulder bones. Existing attachment overlap is tolerated
 // only for strongly weighted attachment vertices, with a 2 mm cap.
 const shoulderBoneIds=new Set([60,77,92,167,172,186]);
+const forearmBoneIds=new Set([90,99,154,193,77,172]);
 function contactDistance(f,x,y,z){const o=f.contactOrigin,u=f.contactAxes,dx=x-o[0],dy=y-o[1],dz=z-o[2];return sdfSample(f,u[0][0]*dx+u[0][1]*dy+u[0][2]*dz,u[1][0]*dx+u[1][1]*dy+u[1][2]*dz,u[2][0]*dx+u[2][1]*dy+u[2][2]*dz);}
 function restContact(f,x,y,z){return sdfSample(f,x,y,z);}
-function correctContact(m,vertices,fields,stats){
+function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneIds=new Set(),neckBoneIds=new Set()){
  if(!m.fit||!fields.length)return;
  const start=m.offset*6,end=start+m.v.length*2,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
  for(let j=start;j<end;j+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],vertices[j+k]);hi[k]=Math.max(hi[k],vertices[j+k]);}
- const near=fields.filter(f=>f.worldBounds.every(([a,b],k)=>a<=hi[k]+12&&b>=lo[k]-12));if(!near.length)return;
+ const near=fields.filter(f=>(m.fit.region==='neck'?neckBoneIds:m.fit.region==='hand'||m.fit.region==='foot'?digitBoneIds:m.fit.region==='leg'?legBoneIds:m.fit.region==='forearm'?forearmBoneIds:shoulderBoneIds).has(f.id)&&f.worldBounds.every(([a,b],k)=>a<=hi[k]+12&&b>=lo[k]-12));if(!near.length)return;
  stats.meshes++;let changed=false;
  function target(f,i){let weight=0;for(let q=0;q<3;q++)if(m.fit.ids[m.fit.slots[i+q]]===f.id)weight+=m.fit.weights[i+q];if(weight<.85)return .2;const d=restContact(f,m.v[i],m.v[i+1],m.v[i+2]);return Math.min(.2,Math.max(-2,d));}
  for(let i=0,j=start;j<end;i+=3,j+=6){
@@ -81,7 +197,7 @@ function volumeSetup(m){
  return {proxy,w,axial,eligible:proxy>1&&ends.every(n=>n>1),backup:new Float32Array(count*3)};
 }
 function proxyError(r){return Number.isFinite(r)&&r>0?Math.abs(Math.log(r)):Infinity;}
-function volumeCorrect(m,v,stats){
+function volumeCorrect(m,v,stats,motion=null,motionStats=null,pairedRadius=null,pairs=null,cuffRadius=null,cuff=null){
  const st=m.volume||(m.volume=volumeSetup(m));if(!st.eligible){stats.skipped++;return;}
  const start=m.offset*6,count=m.v.length/3,before=shapeProxy(v,start,count,6).value/st.proxy;
  if(!Number.isFinite(before)||before<=1e-6){stats.skipped++;return;}
@@ -92,7 +208,7 @@ function volumeCorrect(m,v,stats){
   if(na&&nb){for(let k=0;k<3;k++){A[k]/=na;B[k]/=nb;}const D=B.map((x,k)=>x-A[k]),L=Math.hypot(...D);
    if(L>1){const U=D.map(x=>x/L),gain=Math.max(.78,Math.min(1.25,Math.pow(1/before,.5)));let bestGain=1;
     const trial=g=>{for(let i=0,j=start;i<count;i++,j+=6){const x=st.backup[i*3]-A[0],y=st.backup[i*3+1]-A[1],z=st.backup[i*3+2]-A[2],d=x*U[0]+y*U[1]+z*U[2],p=[x,y,z],scale=(g-1)*st.w[i];for(let k=0;k<3;k++)v[j+k]=st.backup[i*3+k]+scale*(p[k]-d*U[k]);}return shapeProxy(v,start,count,6).value/st.proxy;};
-    for(const g of [gain,1+(gain-1)*.5]){const result=trial(g);if(proxyError(result)<proxyError(best)&&Math.abs(result-1)<Math.abs(best-1)){best=result;bestGain=g;}}trial(bestGain);if(bestGain!==1){stats.adjusted++;recomputeNormals(m,v);}
+    const preferred=motion&&motion.mode!=='neutral'?motion.radius:1;const candidates=[gain,1+(gain-1)*.5];if(Number.isFinite(cuffRadius)&&Math.abs(cuffRadius-1)>.01)candidates.unshift(cuffRadius);if(Number.isFinite(pairedRadius)&&Math.abs(pairedRadius-1)>.01)candidates.unshift(pairedRadius);if(Math.abs(preferred-1)>.01)candidates.unshift(preferred,1+(preferred-1)*.5);for(const g of candidates){const result=trial(g);if(proxyError(result)<proxyError(best)&&Math.abs(result-1)<Math.abs(best-1)){best=result;bestGain=g;}}trial(bestGain);if(bestGain!==1){if(motionStats&&preferred!==1&&Math.abs(bestGain-preferred)<1e-8)motionStats.lengthDriven++;if(pairs&&Number.isFinite(pairedRadius)&&Math.abs(bestGain-pairedRadius)<1e-8)pairs.accepted++;if(cuff&&Number.isFinite(cuffRadius)&&Math.abs(bestGain-cuffRadius)<1e-8)cuff.accepted++;stats.adjusted++;recomputeNormals(m,v);}
    }
   }
  }
@@ -156,10 +272,168 @@ function fibreCoordinates(m){
  return out;
 }
 
-function create({gl,bones,anchor,bindOffset,tint,baseBuffer,baseIndex,render,applyPose,onReady,revision,contactFields=()=>[],fieldRevision=()=>0,fibreLoc=-1,fibreStrength=null,fibreVisibility=()=>0}){
-let groups=[],last=-1,lastField=-1,contactStats=newContactStats(),volumeStats=newVolumeStats(),detailStats=newDetailStats(),loading=false,loaded=false,count=0,triangles=0,source='';
+
+// M07 experimental tendon transition: narrow ends with a dominant bone weight.
+// No separate anatomical tendon meshes or measured material stiffness are implied.
+const smooth01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+function tendonProfile(m){
+ if(!m.fit)return null;const n=m.v.length/3,mask=new Float32Array(n),pins=new Float32Array(n),slots=new Uint16Array(n),ends=new Uint8Array(n);let count=0;
+ for(let i=0;i<n;i++){const j=i*3,t=m.fit.weights[j+2],end=t<.5?0:1,dist=Math.min(t,1-t);let slot=0,max=-1;
+ for(let q=0;q<3;q++){const k=m.fit.slots[j+q];let w=0;for(let b=0;b<3;b++)if(m.fit.slots[j+b]===k)w+=m.fit.weights[j+b];if(w>max){max=w;slot=k;}}
+ const longitudinal=Math.max(0,Math.min(1,(m.v[j+m.axis]-m.lo)/m.span)),tip=Math.min(longitudinal,1-longitudinal);
+ const fade=1-smooth01((dist-.025)/.12),confidence=smooth01((max-.72)/.25),edge=1-smooth01((tip-.12)/.28);
+ mask[i]=.88*fade*confidence*edge; // avoid whitening broad multi-origin surfaces
+ pins[i]=(1-smooth01((dist-.015)/.10))*smooth01((max-.84)/.15)*edge;
+ if(pins[i]>.995)pins[i]=1;
+ slots[i]=slot;ends[i]=end;if(mask[i]>.05)count++;
+ }
+ return {mask,pins,slots,ends,count};
+}
+function tendonAnchor(m,v,F,stats,measure=false){
+ const t=m.tendon;if(!t||!F)return;const start=m.offset*6;let changed=false;
+ if(!measure)stats.meshes++;
+ for(let i=0;i<t.pins.length;i++){const w=t.pins[i];if(w<.001)continue;const j=i*3,k=start+i*6,M=F[t.slots[i]],x=m.v[j],y=m.v[j+1],z=m.v[j+2];
+ const p=[0,1,2].map(a=>M[0][a]+x*M[1][a]+y*M[2][a]+z*M[3][a]);
+ if(measure){if(w===1){const err=Math.hypot(v[k]-p[0],v[k+1]-p[1],v[k+2]-p[2]);stats.maxFinalPinError=Math.max(stats.maxFinalPinError,err);if(err>.05)stats.contactDisplacedPins++;}continue;}
+ const d=Math.hypot(v[k]-p[0],v[k+1]-p[1],v[k+2]-p[2]);if(w===1){stats.hardPins++;stats.maxBeforePinError=Math.max(stats.maxBeforePinError,d);}
+ for(let a=0;a<3;a++)v[k+a]+=(p[a]-v[k+a])*w;
+ if(d*w>1e-5){changed=true;stats.adjusted++;}
+ }
+ if(changed)recomputeNormals(m,v);
+}
+const newTendonStats=()=>({meshes:0,hardPins:0,adjusted:0,maxBeforePinError:0,maxFinalPinError:0,contactDisplacedPins:0});
+
+
+// M08: pose-driven path length measured on weighted material slices.
+// This is kinematic shortening/lengthening, not neural activation or predicted muscle force.
+function motionSetup(m){
+ if(!m.fit)return null;const n=9,bins=Array.from({length:n},()=>({mass:0,rest:[0,0,0],parts:new Map()}));
+ for(let j=0;j<m.v.length;j+=3){const t=Math.max(0,Math.min(1,m.fit.weights[j+2])),u=t*(n-1),a=Math.floor(u),b=Math.min(n-1,a+1);
+ for(const [k,h] of [[a,1-(u-a)],[b,u-a]]){if(h<1e-8)continue;const bin=bins[k];bin.mass+=h;for(let q=0;q<3;q++)bin.rest[q]+=h*m.v[j+q];
+ for(let q=0;q<3;q++){const w=h*m.fit.weights[j+q];if(w<1e-9)continue;const id=m.fit.slots[j+q];let p=bin.parts.get(id);if(!p){p=[0,0,0,0];bin.parts.set(id,p);}p[0]+=w;for(let k=0;k<3;k++)p[k+1]+=w*m.v[j+k];}}}
+ const slices=bins.filter(b=>b.mass>1e-6).map(b=>({rest:b.rest.map(x=>x/b.mass),parts:[...b.parts].map(([slot,p])=>[slot,...p.map(x=>x/b.mass)])}));
+ const length=pathLength(slices.map(s=>s.rest));if(slices.length<3||length<5||!Number.isFinite(length))return null;
+ return {slices,length};
+}
+function pathLength(p){let l=0;for(let i=1;i<p.length;i++)l+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]);return l;}
+function motionState(m,F){
+ const st=m.motion;if(!st||!F)return null;const centers=st.slices.map(s=>{const out=[0,0,0];for(const [slot,w,x,y,z] of s.parts){const M=F[slot];for(let k=0;k<3;k++)out[k]+=w*M[0][k]+x*M[1][k]+y*M[2][k]+z*M[3][k];}return out;});
+ const length=pathLength(centers),ratio=length/st.length;if(!Number.isFinite(ratio)||ratio<.05)return null;
+ return {ratio,length,rest:st.length,mode:ratio<.985?'shortening':ratio>1.015?'lengthening':'neutral',radius:Math.max(.78,Math.min(1.25,1/Math.sqrt(ratio)))};
+}
+const newMotionStats=()=>({measured:0,shortening:0,lengthening:0,neutral:0,unavailable:0,lengthDriven:0,minRatio:1,maxRatio:1,items:[]});
+function trackMotion(m,state,stats){if(!m.fit)return;if(!state){stats.unavailable++;return;}stats.measured++;stats[state.mode]++;stats.minRatio=Math.min(stats.minRatio,state.ratio);stats.maxRatio=Math.max(stats.maxRatio,state.ratio);stats.items.push({id:m.id,mode:state.mode,restMm:state.rest,lengthMm:state.length,ratio:state.ratio,radius:state.radius});}
+
+
+// M09: function-specific opposing sets, verified against the package IDs.
+// References: https://www.ncbi.nlm.nih.gov/books/NBK546633/
+// https://www.ncbi.nlm.nih.gov/books/NBK482410/
+// Length observations only: simultaneous shortening or lengthening is not forced into opposition.
+const opposingGroups=[
+ {id:'shoulder-rotation',a:'internal',b:'external',A:[1446,1447,1464,1504,1507],B:[1500,1508]},
+ {id:'scapula-translation',a:'protraction',b:'retraction',A:[1456,1459],B:[1536,1537,1554]},
+ {id:'wrist-flexion',a:'flexion',b:'extension',A:[1473,1496,1502,1518],B:[1472,1489,1490,1517]},
+ {id:'forearm-rotation',a:'pronation',b:'supination',A:[1474,1503,1516],B:[1505]},
+ {id:'hip-flexion',a:'flexion',b:'extension',A:[1422,1431,1433],B:[1418,1395,1435,1436]},
+ {id:'knee-flexion',a:'flexion',b:'extension',A:[1395,1435,1436,1444],B:[1433,1441,1442,1443]},
+ {id:'ankle-flexion',a:'dorsiflexion',b:'plantarflexion',A:[1406,1408,1411,1439],B:[1394,1397,1414,1415,1437]}
+];
+function coordinateOpponents(items){
+ const index=new Map(items.map(item=>[item.id,item.state])),out=[],preferred=new Map();
+ for(const group of opposingGroups)for(const side of ['right','left']){
+  const suffix=side==='left'?'M':'',read=ids=>ids.map(id=>({id:'FJ'+id+suffix,state:index.get('FJ'+id+suffix)})).filter(x=>x.state&&Number.isFinite(x.state.ratio)&&x.state.ratio>0);
+  const a=read(group.A),b=read(group.B),mean=rows=>rows.length?rows.reduce((sum,x)=>sum+Math.log(x.state.ratio),0)/rows.length:null;
+  const x=mean(a),y=mean(b),dead=Math.log(1.015);let mode='unavailable',contrast=0;
+  if(x!==null&&y!==null){contrast=Math.min(1,Math.abs(x-y)/.35);mode=x<-dead&&y>dead?'a-short-b-long':y<-dead&&x>dead?'b-short-a-long':Math.abs(x)<=dead&&Math.abs(y)<=dead?'neutral':'mixed';}
+  const opposite=mode==='a-short-b-long'||mode==='b-short-a-long';
+  if(opposite){for(const [rows,strain] of [[a,x],[b,y]])for(const item of rows){const local=Math.log(item.state.ratio);if(Math.sign(local)!==Math.sign(strain)||Math.abs(local)<=dead)continue;
+   // Small group-informed radius candidate; the local shape-error acceptance remains authoritative.
+   const combined=local*.8+strain*.2,rad=Math.max(.78,Math.min(1.25,Math.exp(-combined/2)));
+   if((local<0&&rad>1)||(local>0&&rad<1))preferred.set(item.id,rad);
+  }}
+  out.push({id:group.id,side,a:group.a,b:group.b,countA:a.length,countB:b.length,ratioA:x===null?null:Math.exp(x),ratioB:y===null?null:Math.exp(y),mode,contrast});
+ }
+ return {groups:out,preferred};
+}
+const newPairStats=()=>({groups:[],eligible:0,accepted:0,opposing:0,mixed:0,neutral:0,unavailable:0});
+
+
+// M10: exploratory cuff co-recruitment. Pose and path length are inputs, not measured EMG or load.
+// Skeleton transforms remain prescribed by IK. No joint forces or humeral translation are applied.
+const cuffRoles={1500:'infraspinatus',1504:'subscapularis',1506:'supraspinatus',1508:'teres-minor'};
+function coordinateCuff(items,poseBySide){
+ const index=new Map(items.map(x=>[x.id,x.state])),groups=[],preferred=new Map();
+ const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
+ for(const side of ['right','left']){
+  const suffix=side==='left'?'M':'',pose=poseBySide?.[side]||{},valid=['flex','abd','rot'].every(k=>Number.isFinite(pose[k])),rows=Object.entries(cuffRoles).map(([id,role])=>({id:'FJ'+id+suffix,role,state:index.get('FJ'+id+suffix)}));
+  const available=rows.filter(x=>x.state&&Number.isFinite(x.state.ratio)&&x.state.ratio>0);
+  if(!valid||available.length!==4){groups.push({side,mode:'unavailable',available:available.length,muscles:[]});continue;}
+  const elevation=clamp(Math.hypot(pose.flex/150,pose.abd/180)),rotation=clamp(Math.abs(pose.rot)/90),common=.035+.16*elevation+.08*rotation;
+  const muscles=available.map(row=>{const ratio=row.state.ratio,short=clamp((1-ratio)/.25),role=row.role;
+   const demand=role==='supraspinatus'?.30*elevation:.12*rotation;
+   const activation=clamp(common+(1-common)*(.32*short+demand),0,.8);
+   // A conservative shape candidate: common tone slightly moderates radial extremes.
+   // Never invert shortening/lengthening or add bulk to an unchanged-length mesh.
+   const radial=clamp(Math.exp(-.5*Math.log(ratio)*(1-.18*common)),.78,1.25);
+   if(Math.abs(ratio-1)>.015)preferred.set(row.id,radial);
+   return {id:row.id,role,ratio,activation,radius:radial};});
+  groups.push({side,mode:'estimated',available:4,commonTone:common,muscles});
+ }
+ return {groups,preferred};
+}
+const newCuffStats=()=>({groups:[],eligible:0,accepted:0,method:'heuristic pose-driven co-recruitment; no forces or joint dynamics'});
+
+
+// M15: eye muscle atlas entries, attached to exactly the same head frame as the existing eye renderer.
+// Source: BodyParts3D 4.0, FJ1294–FJ1374. This is rigid cranial registration, not gaze mechanics.
+// No invented jaw/face muscles; levator remains static relative to skull until eyelid controls exist.
+const orbitProfiles={
+ FJ1294:['left','inferior-oblique'],FJ1295:['left','inferior-rectus'],FJ1304:['left','lateral-rectus'],FJ1306:['left','levator-palpebrae'],FJ1308:['left','medial-rectus'],FJ1322:['left','superior-oblique'],FJ1323:['left','superior-rectus'],
+ FJ1345:['right','inferior-oblique'],FJ1346:['right','inferior-rectus'],FJ1355:['right','lateral-rectus'],FJ1357:['right','levator-palpebrae'],FJ1359:['right','medial-rectus'],FJ1373:['right','superior-oblique'],FJ1374:['right','superior-rectus']
+};
+function orbitProfile(id,name,headBoneId,bones){
+ const p=orbitProfiles[id];if(!p||!Number.isInteger(headBoneId)||!bones[headBoneId])return null;
+ const n=name.toLowerCase(),left=n.includes('left'),right=n.includes('right');if(left===right)return null;const side=left?'left':'right';if(side!==p[0])return null;
+ return {side,role:p[1],bone:headBoneId};
+}
+function orbitTransform(v,n,F,out,offset){
+ const start=offset*6;for(let i=0,j=start;i<v.length;i+=3,j+=6){
+  const x=v[i],y=v[i+1],z=v[i+2],nx=n[i],ny=n[i+1],nz=n[i+2];
+  for(let k=0;k<3;k++){out[j+k]=F[0][k]+x*F[1][k]+y*F[2][k]+z*F[3][k];out[j+k+3]=nx*F[1][k]+ny*F[2][k]+nz*F[3][k];}
+  const l=Math.hypot(out[j+3],out[j+4],out[j+5])||1;for(let k=3;k<6;k++)out[j+k]/=l;
+ }
+}
+
+
+// M16: approximate insertion influence in atlas coordinates. Levator is unaffected by gaze.
+// Recti use anterior globe proximity; obliques use lateral globe proximity.
+function orbitInfluence(p,orbit,c){if(orbit.role==='levator-palpebrae')return 0;const r=Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2]),near=1-smooth01((r-13)/6);
+ const region=orbit.role.includes('oblique')?smooth01(((orbit.side==='left'?1:-1)*(p[0]-c[0])+1)/9):1-smooth01((p[1]-c[1]+1)/12);
+ return near*region;}
+function orbitGazeTransform(m,F,out,gaze,center,rotate){
+ if(!gaze.yaw&&!gaze.pitch||m.orbit.role==='levator-palpebrae'){orbitTransform(m.v,m.n,F,out,m.offset);return;}
+ const start=m.offset*6;for(let i=0,j=start;i<m.v.length;i+=3,j+=6){const p=[m.v[i],m.v[i+1],m.v[i+2]],w=orbitInfluence(p,m.orbit,center),g={yaw:gaze.yaw*w,pitch:gaze.pitch*w},r=rotate(p.map((x,k)=>x-center[k]),g),n=rotate([m.n[i],m.n[i+1],m.n[i+2]],g);
+ for(let k=0;k<3;k++){out[j+k]=F[0][k]+(r[0]+center[0])*F[1][k]+(r[1]+center[1])*F[2][k]+(r[2]+center[2])*F[3][k];out[j+k+3]=n[0]*F[1][k]+n[1]*F[2][k]+n[2]*F[3][k];}}
+ recomputeNormals(m,out);
+}
+
+
+// M17: diagnostic signed radial distance to a rotated scleral ellipsoid.
+// This is a conservative proxy, not an exact triangle/triangle intersection test.
+function globeAudit(m,F,out,center,gaze,stats){
+ const c=F[0].map((x,k)=>x+center[0]*F[1][k]+center[1]*F[2][k]+center[2]*F[3][k]),a=-gaze.yaw*Math.PI/180,b=-gaze.pitch*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+ let hits=0,depth=0;const start=m.offset*6;
+ for(let j=start;j<start+m.v.length*2;j+=6){const d=[out[j]-c[0],out[j+1]-c[1],out[j+2]-c[2]],p=F.slice(1).map(ax=>ax.reduce((sum,x,k)=>sum+x*d[k],0)),y=p[1]*cb+p[2]*sb,z=-p[1]*sb+p[2]*cb,x=p[0]*ca-y*sa,Y=p[0]*sa+y*ca;
+ const radial=Math.hypot(x/12.10,Y/11.65,z/11.85),error=(1-radial)*11.65;
+ if(error>.5){hits++;depth=Math.max(depth,error);}}
+ stats.meshes++;stats.vertices+=m.v.length/3;stats.inside+=hits;stats.maxDepth=Math.max(stats.maxDepth,depth);stats.items.push({id:m.id,inside:hits,maxDepth:depth});
+}
+const newGlobeStats=()=>({meshes:0,vertices:0,inside:0,maxDepth:0,items:[]});
+
+function create({gl,bones,anchor,bindOffset,tint,baseBuffer,baseIndex,render,applyPose,onReady,revision,contactFields=()=>[],fieldRevision=()=>0,fibreLoc=-1,fibreStrength=null,fibreVisibility=()=>0,tendonLoc=-1,shoulderPose=()=>({}),headBoneId=null,gazeState=()=>({yaw:0,pitch:0,revision:0}),eyeCenter=null,rotateGaze=null}){
+let groups=[],last=-1,lastField=-1,lastGaze=-1,contactStats=newContactStats(),volumeStats=newVolumeStats(),detailStats=newDetailStats(),tendonStats=newTendonStats(),motionStats=newMotionStats(),pairStats=newPairStats(),cuffStats=newCuffStats(),globeStats=newGlobeStats(),loading=false,loaded=false,count=0,triangles=0,source='';
 const status=document.getElementById('musclePreviewStatus'),input=document.getElementById('musclePreviewFile'),report=t=>{if(status)status.textContent=t;};
-const frames=new Map();
+const frames=new Map(),legBoneIds=new Set(bones.map((b,i)=>legContactBone(b)?i:-1).filter(i=>i>=0)),digitBoneIds=new Set(bones.map((b,i)=>digitContactBone(b)?i:-1).filter(i=>i>=0)),neckBoneIds=new Set(bones.map((b,i)=>neckContactBone(b)?i:-1).filter(i=>i>=0));
 function frame(id){if(!frames.has(id))frames.set(id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)));return frames.get(id);}
 function nearest(p){let best=Infinity,idx=0;for(let i=0;i<bones.length;i++){const lo=bones[i][2],hi=bones[i][3];let d=0;for(let k=0;k<3;k++){const x=p[k],q=Math.max(lo[k]-x,0,x-hi[k]);d+=q*q+.012*(x-(lo[k]+hi[k])/2)**2;}if(d<best){best=d;idx=i;}}return idx;}
 function parse(data){
@@ -173,18 +447,18 @@ for(let i=0;i<v.length;i++){let k=i%3;lo[k]=Math.min(lo[k],v[i]);hi[k]=Math.max(
 for(let i=0;i<faces.length;i+=3){const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;if(Math.max(a,b,c)>=v.length)throw Error('Индекс '+id);const x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2],X=v[c]-v[a],Y=v[c+1]-v[a+1],Z=v[c+2]-v[a+2],N=[y*Z-z*Y,z*X-x*Z,x*Y-y*X];for(const k of [a,b,c])for(let j=0;j<3;j++)n[k+j]+=N[j];}
 for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;for(let j=0;j<3;j++)n[i+j]/=l;}
 const axis=[0,1,2].sort((a,b)=>(hi[b]-lo[b])-(hi[a]-lo[a]))[0],mid=lo.map((x,k)=>(x+hi[k])*.5),p=mid.slice(),r=mid.slice(),span=Math.max(1,hi[axis]-lo[axis]);p[axis]=lo[axis]+.16*span;r[axis]=hi[axis]-.16*span;
-g.meshes.push({id,v,n,f:faces,axis,lo:lo[axis],span,b1:nearest(p),b2:nearest(r),fit:fittedWeights(id,name,v,bones),offset:g.nv,detail,sourceFaces:nf});g.nv+=v.length/3;g.nf+=faces.length/3;
+g.meshes.push({id,v,n,f:faces,orbit:orbitProfile(id,name,headBoneId,bones),axis,lo:lo[axis],span,b1:nearest(p),b2:nearest(r),fit:fittedWeights(id,name,v,bones),offset:g.nv,detail,sourceFaces:nf});g.nv+=v.length/3;g.nf+=faces.length/3;
 }return [...out.values()].filter(g=>g.nv);}
 function install(data,origin){const next=parse(data);if(!next.length)throw Error('Пустой пакет');
-for(const g of next){g.vertices=new Float32Array(g.nv*6);g.indices=new Uint16Array(g.nf*3);let off=0;for(const m of g.meshes){m.A=frame(m.b1);m.B=frame(m.b2);if(m.fit)m.fit.frames=m.fit.ids.map(frame);for(let i=0;i<m.f.length;i++)g.indices[off++]=m.f[i]+m.offset;}g.vb=gl.createBuffer();g.ib=gl.createBuffer();if(fibreLoc>=0){const coords=new Float32Array(g.nv*3);for(const m of g.meshes)if(fittedIds.has(Number(m.id.match(/^FJ(\d+)/)?.[1]))){coords.set(fibreCoordinates(m),m.offset*3);m.fibre=true;}if(g.meshes.some(m=>m.fibre)){g.fibreBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.fibreBuffer);gl.bufferData(gl.ARRAY_BUFFER,coords,gl.STATIC_DRAW);}}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.indices,gl.STATIC_DRAW);}
-for(const g of groups){gl.deleteBuffer(g.vb);gl.deleteBuffer(g.ib);if(g.fibreBuffer)gl.deleteBuffer(g.fibreBuffer);}groups=next;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);count=groups.reduce((a,g)=>a+g.meshes.length,0);triangles=groups.reduce((a,g)=>a+g.nf,0);loaded=true;source=origin;last=-1;applyPose();onReady();report(count+' сеток · черновая посадка');render();}
+for(const g of next){g.vertices=new Float32Array(g.nv*6);g.indices=new Uint16Array(g.nf*3);let off=0;for(const m of g.meshes){m.A=frame(m.orbit?m.orbit.bone:m.b1);m.B=m.orbit?m.A:frame(m.b2);if(m.fit){m.fit.frames=m.fit.ids.map(frame);m.tendon=tendonProfile(m);m.motion=motionSetup(m);}for(let i=0;i<m.f.length;i++)g.indices[off++]=m.f[i]+m.offset;}g.vb=gl.createBuffer();g.ib=gl.createBuffer();if(fibreLoc>=0){const coords=new Float32Array(g.nv*3);for(const m of g.meshes)if(m.fit||fittedIds.has(Number(m.id.match(/^FJ(\d+)/)?.[1]))){coords.set(fibreCoordinates(m),m.offset*3);m.fibre=true;}if(g.meshes.some(m=>m.fibre)){g.fibreBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.fibreBuffer);gl.bufferData(gl.ARRAY_BUFFER,coords,gl.STATIC_DRAW);}}if(tendonLoc>=0&&g.meshes.some(m=>m.tendon?.count)){const masks=new Float32Array(g.nv);for(const m of g.meshes)if(m.tendon)masks.set(m.tendon.mask,m.offset);g.tendonBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.tendonBuffer);gl.bufferData(gl.ARRAY_BUFFER,masks,gl.STATIC_DRAW);}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.indices,gl.STATIC_DRAW);}
+for(const g of groups){gl.deleteBuffer(g.vb);gl.deleteBuffer(g.ib);if(g.fibreBuffer)gl.deleteBuffer(g.fibreBuffer);if(g.tendonBuffer)gl.deleteBuffer(g.tendonBuffer);}groups=next;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);count=groups.reduce((a,g)=>a+g.meshes.length,0);triangles=groups.reduce((a,g)=>a+g.nf,0);loaded=true;source=origin;last=-1;applyPose();onReady();report(count+' сеток · черновая посадка');render();}
 function matrix(f){const o=f[0].now;return [o,...f.slice(1).map(a=>a.now.map((x,k)=>x-o[k]))];}
-function update(){const rev=revision(),fr=fieldRevision();if(rev===last&&fr===lastField)return;const fields=contactFields().filter(f=>shoulderBoneIds.has(f.id)&&f.worldBounds&&f.contactAxes);const stats=newContactStats(),vol=newVolumeStats(),detail=newDetailStats();stats.fields=fields.map(f=>f.id);for(const g of groups){for(const m of g.meshes){const A=matrix(m.A),B=matrix(m.B),F=m.fit?.frames.map(matrix);for(let i=0;i<m.v.length;i+=3){const x=m.v[i],y=m.v[i+1],z=m.v[i+2],w=Math.max(0,Math.min(1,(m.v[i+m.axis]-m.lo)/m.span)),t=w*w*(3-2*w),j=(m.offset+i/3)*6;for(let k=0;k<3;k++){if(F){let pos=0,norm=0;for(let q=0;q<3;q++){const M=F[m.fit.slots[i+q]],w=m.fit.weights[i+q];pos+=w*(M[0][k]+x*M[1][k]+y*M[2][k]+z*M[3][k]);norm+=w*(m.n[i]*M[1][k]+m.n[i+1]*M[2][k]+m.n[i+2]*M[3][k]);}g.vertices[j+k]=pos;g.vertices[j+k+3]=norm;continue;}const a=A[0][k]+x*A[1][k]+y*A[2][k]+z*A[3][k],b=B[0][k]+x*B[1][k]+y*B[2][k]+z*B[3][k];g.vertices[j+k]=a+(b-a)*t;const u=m.n[i]*A[1][k]+m.n[i+1]*A[2][k]+m.n[i+2]*A[3][k],v=m.n[i]*B[1][k]+m.n[i+1]*B[2][k]+m.n[i+2]*B[3][k];g.vertices[j+k+3]=u+(v-u)*t;}const l=Math.hypot(g.vertices[j+3],g.vertices[j+4],g.vertices[j+5])||1;for(let k=3;k<6;k++)g.vertices[j+k]/=l;}if(m.fit)smoothSurface(m,g.vertices,detail);if(m.fit)volumeCorrect(m,g.vertices,vol);correctContact(m,g.vertices,fields,stats);if(m.fit)volumeFinal(m,g.vertices,vol);if(m.detail&&m.topology)weldNormals(m,g.vertices);}gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.bufferData(gl.ARRAY_BUFFER,g.vertices,gl.DYNAMIC_DRAW);}last=rev;lastField=fr;contactStats=stats;volumeStats=vol;detailStats=detail;}
-function draw(selection){if(!loaded)return;const visible=groups.filter(g=>!selection.size||selection.has('preview:'+g.key));if(!visible.length)return;try{update();gl.uniform3f(tint,.48,.30,.28);for(const g of visible){gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);bindOffset(0);if(fibreLoc>=0&&fibreStrength!==null){if(g.fibreBuffer){gl.bindBuffer(gl.ARRAY_BUFFER,g.fibreBuffer);gl.enableVertexAttribArray(fibreLoc);gl.vertexAttribPointer(fibreLoc,3,gl.FLOAT,false,0,0);gl.uniform1f(fibreStrength,.12*Math.max(0,Math.min(1,fibreVisibility())));}else{gl.disableVertexAttribArray(fibreLoc);gl.vertexAttrib3f(fibreLoc,0,0,0);gl.uniform1f(fibreStrength,0);}}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.drawElements(gl.TRIANGLES,g.indices.length,gl.UNSIGNED_SHORT,0);}}finally{if(fibreLoc>=0&&fibreStrength!==null){gl.uniform1f(fibreStrength,0);gl.disableVertexAttribArray(fibreLoc);gl.vertexAttrib3f(fibreLoc,0,0,0);}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);}}
+function update(){const rev=revision(),fr=fieldRevision(),gaze=gazeState();if(rev===last&&fr===lastField&&gaze.revision===lastGaze)return;const fields=contactFields().filter(f=>(shoulderBoneIds.has(f.id)||forearmBoneIds.has(f.id)||legBoneIds.has(f.id)||digitBoneIds.has(f.id)||neckBoneIds.has(f.id))&&f.worldBounds&&f.contactAxes);const stats=newContactStats(),vol=newVolumeStats(),detail=newDetailStats(),tend=newTendonStats(),motion=newMotionStats(),globe=newGlobeStats();stats.fields=fields.map(f=>f.id);const poses=new Map(),items=[];for(const g of groups)for(const m of g.meshes){const F=m.fit?.frames.map(matrix),state=motionState(m,F);poses.set(m,{F,state});trackMotion(m,state,motion);if(state)items.push({id:m.id,state});}const paired=coordinateOpponents(items),pairs=newPairStats();pairs.groups=paired.groups;pairs.eligible=paired.preferred.size;const coordinated=coordinateCuff(items,shoulderPose()),cuff=newCuffStats();cuff.groups=coordinated.groups;cuff.eligible=coordinated.preferred.size;for(const p of pairs.groups){if(p.mode==='a-short-b-long'||p.mode==='b-short-a-long')pairs.opposing++;else pairs[p.mode]++;}for(const g of groups){for(const m of g.meshes){const A=matrix(m.A),B=matrix(m.B),{F,state}=poses.get(m);if(m.orbit){if(eyeCenter&&rotateGaze)orbitGazeTransform(m,A,g.vertices,gaze,eyeCenter(m.orbit.side),rotateGaze);else orbitTransform(m.v,m.n,A,g.vertices,m.offset);if(eyeCenter)globeAudit(m,A,g.vertices,eyeCenter(m.orbit.side),gaze,globe);continue;}for(let i=0;i<m.v.length;i+=3){const x=m.v[i],y=m.v[i+1],z=m.v[i+2],w=Math.max(0,Math.min(1,(m.v[i+m.axis]-m.lo)/m.span)),t=w*w*(3-2*w),j=(m.offset+i/3)*6;for(let k=0;k<3;k++){if(F){let pos=0,norm=0;for(let q=0;q<3;q++){const M=F[m.fit.slots[i+q]],w=m.fit.weights[i+q];pos+=w*(M[0][k]+x*M[1][k]+y*M[2][k]+z*M[3][k]);norm+=w*(m.n[i]*M[1][k]+m.n[i+1]*M[2][k]+m.n[i+2]*M[3][k]);}g.vertices[j+k]=pos;g.vertices[j+k+3]=norm;continue;}const a=A[0][k]+x*A[1][k]+y*A[2][k]+z*A[3][k],b=B[0][k]+x*B[1][k]+y*B[2][k]+z*B[3][k];g.vertices[j+k]=a+(b-a)*t;const u=m.n[i]*A[1][k]+m.n[i+1]*A[2][k]+m.n[i+2]*A[3][k],v=m.n[i]*B[1][k]+m.n[i+1]*B[2][k]+m.n[i+2]*B[3][k];g.vertices[j+k+3]=u+(v-u)*t;}const l=Math.hypot(g.vertices[j+3],g.vertices[j+4],g.vertices[j+5])||1;for(let k=3;k<6;k++)g.vertices[j+k]/=l;}if(m.fit)smoothSurface(m,g.vertices,detail);if(m.fit)volumeCorrect(m,g.vertices,vol,state,motion,paired.preferred.get(m.id),pairs,coordinated.preferred.get(m.id),cuff);tendonAnchor(m,g.vertices,F,tend);correctContact(m,g.vertices,fields,stats,legBoneIds,digitBoneIds,neckBoneIds);tendonAnchor(m,g.vertices,F,tend,true);if(m.fit)volumeFinal(m,g.vertices,vol);if(m.detail&&m.topology)weldNormals(m,g.vertices);}gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.bufferData(gl.ARRAY_BUFFER,g.vertices,gl.DYNAMIC_DRAW);}last=rev;lastField=fr;lastGaze=gaze.revision;contactStats=stats;volumeStats=vol;detailStats=detail;tendonStats=tend;motionStats=motion;pairStats=pairs;cuffStats=cuff;globeStats=globe;}
+function draw(selection){if(!loaded)return;const visible=groups.filter(g=>!selection.size||selection.has('preview:'+g.key));if(!visible.length)return;try{update();gl.uniform3f(tint,.48,.30,.28);for(const g of visible){gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);bindOffset(0);if(fibreLoc>=0&&fibreStrength!==null){if(g.fibreBuffer){gl.bindBuffer(gl.ARRAY_BUFFER,g.fibreBuffer);gl.enableVertexAttribArray(fibreLoc);gl.vertexAttribPointer(fibreLoc,3,gl.FLOAT,false,0,0);gl.uniform1f(fibreStrength,.12*Math.max(0,Math.min(1,fibreVisibility())));}else{gl.disableVertexAttribArray(fibreLoc);gl.vertexAttrib3f(fibreLoc,0,0,0);gl.uniform1f(fibreStrength,0);}}if(tendonLoc>=0){if(g.tendonBuffer){gl.bindBuffer(gl.ARRAY_BUFFER,g.tendonBuffer);gl.enableVertexAttribArray(tendonLoc);gl.vertexAttribPointer(tendonLoc,1,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(tendonLoc);gl.vertexAttrib1f(tendonLoc,0);}}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.drawElements(gl.TRIANGLES,g.indices.length,gl.UNSIGNED_SHORT,0);}}finally{if(tendonLoc>=0){gl.disableVertexAttribArray(tendonLoc);gl.vertexAttrib1f(tendonLoc,0);}if(fibreLoc>=0&&fibreStrength!==null){gl.uniform1f(fibreStrength,0);gl.disableVertexAttribArray(fibreLoc);gl.vertexAttrib3f(fibreLoc,0,0,0);}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);}}
 function db(){return new Promise((ok,no)=>{const req=indexedDB.open('anatomy-muscle-preview',1);req.onupgradeneeded=()=>req.result.createObjectStore('packs');req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});}
 async function cached(write){const d=await db();try{return await new Promise((ok,no)=>{const tx=d.transaction('packs',write?'readwrite':'readonly'),store=tx.objectStore('packs'),req=write?store.put(write,'v1'):store.get('v1');let value;req.onsuccess=()=>{value=req.result;};tx.oncomplete=()=>ok(value);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});}finally{d.close();}}
 async function loadDefault(){if(loaded||loading)return;loading=true;try{const local=await cached().catch(()=>null);if(local){install(local,'local');return;}const r=await fetch('./anatomy-muscles-preview.json');if(r.ok)install(await r.json(),'repository');else report('Добавьте JSON-пакет мышц');}catch(e){report('Добавьте JSON-пакет мышц');}finally{loading=false;}}
 if(input)input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;try{if(file.size>20*1024*1024)throw Error('Пакет слишком большой');const data=JSON.parse(await file.text());install(data,'local');await cached(data).catch(()=>{report(count+' сеток · повторный импорт после перезагрузки');});}catch(e){report('Ошибка: '+e.message);}finally{input.value='';}});
-return {draw,loadDefault,stats:()=>({loaded,count,triangles,source,groups:groups.map(g=>({id:g.key,count:g.meshes.length,triangles:g.nf})),fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit).length,0),contact:{...contactStats,fields:contactStats.fields.slice()},volume:{...volumeStats,meanBefore:volumeStats.beforeSum/Math.max(1,volumeStats.measured),meanAfter:volumeStats.afterSum/Math.max(1,volumeStats.measured),meanFinal:volumeStats.finalSum/Math.max(1,volumeStats.finalMeasured),method:'covariance proxy, not enclosed volume'},detail:{...detailStats,refined:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.detail).length,0),sourceTriangles:groups.reduce((n,g)=>n+g.meshes.reduce((a,m)=>a+m.sourceFaces,0),0)},fibres:{meshes:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fibre).length,0),strength:.12,pitchMm:5,method:'approximate rest-space direction; zoom fade'},registration:'M06 procedural fibre shading, unchanged topology'})};}
-return {create,labels,fittedWeights,correctContact,newContactStats,shapeProxy,volumeCorrect,newVolumeStats,volumeFinal,refineSurface,surfaceTopology,smoothSurface,newDetailStats,fibreCoordinates};
+return {draw,loadDefault,stats:()=>({loaded,count,triangles,source,groups:groups.map(g=>({id:g.key,count:g.meshes.length,triangles:g.nf})),fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit).length,0),contact:{...contactStats,fields:contactStats.fields.slice()},volume:{...volumeStats,meanBefore:volumeStats.beforeSum/Math.max(1,volumeStats.measured),meanAfter:volumeStats.afterSum/Math.max(1,volumeStats.measured),meanFinal:volumeStats.finalSum/Math.max(1,volumeStats.finalMeasured),method:'covariance proxy, not enclosed volume'},detail:{...detailStats,refined:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.detail).length,0),sourceTriangles:groups.reduce((n,g)=>n+g.meshes.reduce((a,m)=>a+m.sourceFaces,0),0)},fibres:{meshes:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fibre).length,0),strength:.12,pitchMm:5,method:'approximate rest-space direction; zoom fade'},tendons:{...tendonStats,prepared:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.tendon?.count).length,0),method:'procedural end mask and bone-local endpoint blending; SDF takes priority'},motion:{...motionStats,items:motionStats.items.map(x=>({...x})),method:'kinematic path-length proxy; not activation or force'},opponents:{...pairStats,groups:pairStats.groups.map(x=>({...x})),method:'function-specific, side-separated measured length opposition; no inferred neural drive'},cuff:{...cuffStats,groups:cuffStats.groups.map(g=>({...g,muscles:g.muscles.map(m=>({...m}))}))},forearm:{fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit?.region==='forearm').length,0),profiles:Object.keys(forearmProfiles).length,method:'bone candidates; finger and palm insertion proxies; original low LOD'},legs:{fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit?.region==='leg').length,0),profiles:Object.keys(legProfiles).length,contactBoneIds:[...legBoneIds],method:'bony attachment candidates; patellar and foot tendon routing not modelled'},digits:{hands:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit?.region==='hand').length,0),feet:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit?.region==='foot').length,0),profiles:Object.keys(digitProfiles).length,contactBoneIds:[...digitBoneIds],method:'bone candidates; grouped interossei and tendon insertion proxies; lumbricals and quadratus plantae deferred'},neck:{fitted:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.fit?.region==='neck').length,0),profiles:Object.keys(neckProfiles).length,contactBoneIds:[...neckBoneIds],method:'bone candidates only; skin, eye, laryngeal and duplicate digastric structures deferred'},orbits:{registered:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.orbit).length,0),left:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.orbit?.side==='left').length,0),right:groups.reduce((n,g)=>n+g.meshes.filter(m=>m.orbit?.side==='right').length,0),gaze:gazeState(),contact:{...globeStats,items:globeStats.items.map(x=>({...x})),method:'rotated ellipsoid proxy; 0.5 mm threshold; diagnostic only'},method:'same skull frame; experimental globe-proximity gaze deformation'},registration:'M17 orbital contact diagnostics; eyelid shells in soft tissue module'})};}
+return {create,labels,fittedWeights,correctContact,newContactStats,shapeProxy,volumeCorrect,newVolumeStats,volumeFinal,refineSurface,surfaceTopology,smoothSurface,newDetailStats,fibreCoordinates,tendonProfile,tendonAnchor,newTendonStats,motionSetup,motionState,newMotionStats,trackMotion,coordinateOpponents,newPairStats,coordinateCuff,newCuffStats,forearmFit,forearmProfiles,legFit,legProfiles,legContactBone,digitFit,digitProfiles,digitContactBone,neckProfiles,neckFit,neckContactBone,orbitProfiles,orbitProfile,orbitTransform,orbitInfluence,orbitGazeTransform,globeAudit,newGlobeStats};
 })());
