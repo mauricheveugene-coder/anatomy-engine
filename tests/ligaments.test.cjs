@@ -687,3 +687,18 @@ assert.equal(JSON.stringify(coupledFixture),coupledBefore);
 assert.equal(coupledEnd.fullJointPoseReconstructed,false);
 assert.throws(()=>A.kneeCoupledPreview(coupledFixture,[0,0,0],[0,0,-10],[0,0,-1],120));
 console.log('PASS source-based coupled knee sensitivity with immutable attachments');
+
+// Stage 43: rigid forward/inverse map, shared frames and unsigned triangle proximity.
+const transform=A.kneeCoupledTransform('left',[0,0,0],[0,0,-10],[0,-1,0],120);
+const testPoint=[3,-4,-1],mapped=transform.point(testPoint);
+assert(Math.hypot(...transform.inversePoint(mapped).map((x,i)=>x-testPoint[i]))<1e-10);
+assert(Math.abs(Math.hypot(...transform.vector([1,2,3]))-Math.sqrt(14))<1e-10);
+assert(Math.hypot(...transform.inverseVector(transform.vector([1,2,3])).map((x,i)=>x-[1,2,3][i]))<1e-10);
+assert.equal(A.kneeCoupledTransform('left',[0,0,0],[0,0,-10],[0,-1,0],0).point(testPoint).join(','),testPoint.join(','));
+const shared=A.kneeCoupledPreview(coupledFixture,[0,0,0],[0,0,-10],[0,-1,0],120);
+assert.deepEqual(shared.previewTargetMm,transform.point(coupledFixture.B.now));
+const tissueIndex=A.kneeSurfaceIndex([{id:'synthetic-meniscus',data:[0,-2,4,1,0,0,0,2,4,1,0,0,0,0,20,1,0,0]}],2);
+const kneeNear=A.kneeSurfaceProximity(denseBase,tissueIndex);
+assert(kneeNear.near>0&&kneeNear.nearby.includes('synthetic-meniscus'));
+assert.equal(kneeNear.signed,false);assert.equal(kneeNear.sampled,100);
+console.log('PASS shared knee rigid map, inverse consistency and packed tissue proximity');

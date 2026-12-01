@@ -377,6 +377,87 @@ window.anatomyKneeCoupledPreview=({side}={})=>{
  const bands=[...kneeLigaments,...reviewedPclCandidates.bands].filter(b=>b.side===side);
  return {side,flexionDeg,status:'compared',reports:bands.map(b=>AnatomyLigaments.kneeCoupledPreview(b,frame.pivot.now,frame.distal.now,anterior,angle)),previewOnly:true,clinicalValidated:false};
 };
+// Focused audit uses the application's existing knee assets and deformation
+// engines in independent temporary states. No live pose, UI, or GPU mutations.
+let kneeAuditAssets=null;
+function loadKneeAuditAssets(){
+ if(!kneeAuditAssets)kneeAuditAssets=Promise.all(['./articular-data.json','./meniscus-data.json'].map(url=>fetch(url).then(r=>{if(!r.ok)throw Error('Knee asset '+r.status);return r.json();}))).catch(e=>{kneeAuditAssets=null;throw e;});
+ return kneeAuditAssets;
+}
+window.anatomyKneeSystemAudit=async({side,includeGeometry=false}={})=>{
+ const f=kneeRotationFrames.find(q=>q.side===side);if(!f)throw Error('Unknown knee side');
+ const [articular,meniscus]=await loadKneeAuditAssets();
+ const angle=joints[f.joint].m[0].value;
+ if(angle<0||angle>120)return {side,angle,status:'outside-reference',previewOnly:true};
+ const femur=side==='left'?74:169,tibia=side==='left'?95:189,fibula=side==='left'?75:170,patella=side==='left'?88:183;
+ const ids=[femur,tibia,fibula,patella],moved=new Set([tibia,fibula]);
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(q=>ids.includes(q.id)).map(q=>[q.id,q]));
+ const missing=ids.filter(id=>!fields.has(id));
+ if(missing.length)return {side,angle,status:'missing-fields',missing,previewOnly:true};
+ const cartilage=articular.meshes.filter(m=>m.id.startsWith(side+':knee:'));
+ const menisci=meniscus.meshes.filter(m=>m.id.startsWith(side+':'));
+ if(cartilage.length!==3||menisci.length!==2)throw Error('Knee tissue inventory');
+ const bands=[...kneeLigaments,...reviewedPclCandidates.bands].filter(b=>b.side===side);
+ const pivot=f.pivot.now.slice(),distal=f.distal.now.slice(),anterior=sub(f.anterior.now,pivot);
+ const poseRevision=c20PoseRevision,fieldRevision=c20FieldRevision;
+ const scenario=coupled=>{
+  const map=AnatomyLigaments.kneeCoupledTransform(side,pivot,distal,anterior,coupled?angle:0);
+  const point=(id,p)=>moved.has(id)?map.point(p):p.slice();
+  const vector=(id,p)=>moved.has(id)?map.vector(p):p.slice();
+  const inverse=(id,p)=>moved.has(id)?map.inversePoint(p):p;
+  const frame=id=>{const q=frameNow(articularFrames.get(id));return [point(id,q[0]),...q.slice(1).map(p=>vector(id,p))];};
+  const frames=new Map(ids.map(id=>[id,frame(id)]));
+  const toWorld=(id,p)=>{const q=frames.get(id);return q[0].map((x,k)=>x+q[1][k]*p[0]+q[2][k]*p[1]+q[3][k]*p[2]);};
+  const sample=(id,p)=>{
+   const q=fields.get(id);if(!q)return null;const original=inverse(id,p);
+   if(!sdfContainsWorld(q,...original))return 100;
+   const d=ligamentOwnerDistance(q,original);return Number.isFinite(d)?d:null;
+  };
+  const push=(q,...p)=>{const d=sdfPush(q,...inverse(q.id,p));return d?vector(q.id,d):null;};
+  const minBone=p=>{const ds=ids.map(id=>sample(id,p));return ds.every(Number.isFinite)?Math.min(...ds):null;};
+  const auditBone=(id,other)=>{
+   const b=bones[id],end=(bones[id+1]?.[6]??v.length/6)*6,restPivot=joints[f.joint].p;
+   let sampled=0,unknown=0,penetrating=0,maxDepthMm=0;
+   for(let i=b[6]*6;i<end;i+=6){
+    const p=Array.from(v.slice(i,i+3));if(Math.hypot(...sub(p,restPivot))>65)continue;
+    const d=sample(other,toWorld(id,p));if(!Number.isFinite(d)){unknown++;continue;}
+    sampled++;if(d<-.5){penetrating++;maxDepthMm=Math.max(maxDepthMm,-d);}
+   }
+   return {bone:id,opponent:other,sampled,unknown,penetrating,maxDepthMm};
+  };
+  const boneContacts=[auditBone(femur,tibia),auditBone(tibia,femur),auditBone(patella,femur),auditBone(femur,patella)];
+  const surfaces=[],cartilageReports=[];
+  for(const m of cartilage){
+   const state=AnatomyArticular.create(m),contact=AnatomyArticularContact.create(state);let status=null;
+   // Same simulated settling interval for both scenarios, not a physiological load.
+   for(let step=0;step<40;step++)status=AnatomyArticularContact.update(contact,{toWorld,sample,dt:.1,loadKey:'fixed'});
+   const packed=[];
+   for(let i=0;i<m.tri.length;i+=3){
+    const pts=[0,1,2].map(j=>toWorld(m.bone,Array.from(state.pos.slice(m.tri[i+j]*3,m.tri[i+j]*3+3))));
+    const u=sub(pts[1],pts[0]),w=sub(pts[2],pts[0]),n=unit([u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]);
+    for(const p of pts)packed.push(...p,...n);
+   }
+   surfaces.push({id:m.id,kind:'cartilage',data:packed});
+   cartilageReports.push({id:m.id,bone:m.bone,...status,volumeMm3:Math.abs(AnatomyArticular.volume(state)),samples:m.baseVertexCount});
+  }
+  const clones=AnatomyMeniscus.create(meniscus).filter(m=>m.id.startsWith(side+':'));
+  for(const m of clones){
+   const data=AnatomyMeniscus.vertices([m],{frame,field:id=>fields.get(id),push,sample:(q,p)=>sample(q.id,p),flexion:()=>angle});
+   surfaces.push({id:m.id,kind:'meniscus',data:Array.from(data)});
+  }
+  const indexes=['cartilage','meniscus'].map(kind=>AnatomyLigaments.kneeSurfaceIndex(surfaces.filter(q=>q.kind===kind)));
+  const ligamentReports=bands.map(b=>{
+   const virtual={...b,A:{...b.A,now:point(b.bones[0],b.A.now)},B:{...b.B,now:point(b.bones[1],b.B.now)},axis:{...b.axis,now:point(b.bones[0],b.axis.now)}};
+   const data=AnatomyLigaments.mesh(virtual),bone=AnatomyLigaments.pclPackedAudit(data,minBone);
+   if(includeGeometry)surfaces.push({id:b.id,kind:'ligament',data});
+   return {id:b.id,chordMm:AnatomyLigaments.diagnostics([virtual])[0].lengthMm,pathMm:AnatomyLigaments.meshPath(virtual,data).pathLengthMm,bone,cartilageProximity:AnatomyLigaments.kneeSurfaceProximity(data,indexes[0]),meniscusProximity:AnatomyLigaments.kneeSurfaceProximity(data,indexes[1]),topology:AnatomyLigaments.auditTopology(data)};
+  });
+  return {coupled,reference:map.reference,shiftMm:map.shift,boneContacts,cartilage:cartilageReports,menisci:clones.map(m=>m.status),ligaments:ligamentReports,...(includeGeometry?{surfaces}:{}),forceCoupling:false,exactIntersection:false};
+ };
+ const baseline=scenario(false),coupled=scenario(true);
+ return {side,angle,poseRevision,fieldRevision,status:'compared',baseline,coupled,previewOnly:true,clinicalValidated:false,patellaUnchanged:true,tissuePressureSolved:false};
+};
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
  const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
  const reports=kneeLigaments.filter(b=>b.side===side).map(b=>AnatomyLigaments.kneeRotationPreview(b,frame.pivot.now,frame.distal.now,internalDeg));

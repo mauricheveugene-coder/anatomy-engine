@@ -385,15 +385,44 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Sensitivity only: invert mean femoral AP motion in the posed tibial
  // frame, combine with internal tibial rotation about the approximate shaft.
  // Actual GCA midpoint/axis and cartilage contact are NOT reconstructed.
- function kneeCoupledPreview(b,pivot,distal,anterior,angle){
-  if(!Array.isArray(anterior)||anterior.length!==3||!anterior.every(Number.isFinite))throw Error('Invalid anterior frame');
-  const reference=kneeCoupledReference(angle);
-  const rotation=kneeRotationPreview(b,pivot,distal,reference.rotationDeg);
-  const projected=sub(anterior,mul(rotation.axis,dot(anterior,rotation.axis)));
+ // A single rigid map is shared by every virtual tibial/fibular attachment,
+ // bone distance query and soft-tissue frame in one isolated knee scenario.
+ function kneeCoupledTransform(side,pivot,distal,anterior,angle){
+  if(!['left','right'].includes(side)||![pivot,distal,anterior].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))throw Error('Invalid knee frame');
+  const reference=kneeCoupledReference(angle),d=sub(distal,pivot);
+  if(length(d)<1e-8)throw Error('Degenerate tibial axis');
+  const axis=unit(d),projected=sub(anterior,mul(axis,dot(anterior,axis)));
   if(length(projected)<1e-8)throw Error('Degenerate anterior frame');
-  const shift=mul(unit(projected),-reference.meanFemoralAPMm);
-  const target=add(rotation.previewTargetMm,shift),combinedChordMm=length(sub(target,b.A.now));
-  return {id:b.id,side:b.side,angle,reference,baselineChordMm:rotation.baselineChordMm,rotatedChordMm:rotation.rotatedChordMm,combinedChordMm,deltaMm:combinedChordMm-rotation.baselineChordMm,shiftMm:shift,previewTargetMm:target,previewOnly:true,fullJointPoseReconstructed:false,boneCollisionChecked:false,clinicalValidated:false};
+  const shift=mul(unit(projected),-reference.meanFemoralAPMm),t=reference.rotationDeg*Math.PI/180*(side==='left'?1:-1);
+  const rotate=(r,theta)=>add(add(mul(r,Math.cos(theta)),mul(cross(axis,r),Math.sin(theta))),mul(axis,dot(axis,r)*(1-Math.cos(theta))));
+  return {reference,axis,shift,vector:r=>rotate(r,t),inverseVector:r=>rotate(r,-t),
+   rotatePoint:p=>add(pivot,rotate(sub(p,pivot),t)),
+   point:p=>add(add(pivot,rotate(sub(p,pivot),t)),shift),
+   inversePoint:p=>add(pivot,rotate(sub(sub(p,pivot),shift),-t))};
+ }
+ function kneeCoupledPreview(b,pivot,distal,anterior,angle){
+  const map=kneeCoupledTransform(b.side,pivot,distal,anterior,angle),target=map.point(b.B.now);
+  const baselineChordMm=length(sub(b.B.now,b.A.now)),rotatedChordMm=length(sub(map.rotatePoint(b.B.now),b.A.now)),combinedChordMm=length(sub(target,b.A.now));
+  return {id:b.id,side:b.side,angle,reference:map.reference,baselineChordMm,rotatedChordMm,combinedChordMm,deltaMm:combinedChordMm-baselineChordMm,shiftMm:map.shift,previewTargetMm:target,previewOnly:true,fullJointPoseReconstructed:false,boneCollisionChecked:false,clinicalValidated:false};
+ }
+ // General unsigned proximity to packed anatomical surfaces. The legacy
+ // triangle index is used for lookup only; names identify the actual tissue.
+ function kneeSurfaceIndex(surfaces,radius=2){
+  const triangles=[];
+  for(const {id,data} of surfaces){
+   if(data.length%18)throw Error('Invalid knee tissue geometry');
+   for(let i=0;i<data.length;i+=18)triangles.push({kind:'mixed-region',mesh:id,points:[0,6,12].map(j=>Array.from(data.slice(i+j,i+j+3)))});
+  }
+  return triangleProximityIndex(triangles,radius);
+ }
+ function kneeSurfaceProximity(data,index){
+  if(data.length!==260*18||!index?.surface)throw Error('Invalid knee proximity audit');
+  let near=0,minMm=null;const nearby=new Set();
+  for(let i=1;i<11;i++)for(let j=0;j<10;j++){
+   const k=(i*10+j)*36,hit=index.nearest(Array.from(data.slice(k,k+3)));
+   if(hit){near++;minMm=minMm===null?hit.distanceMm:Math.min(minMm,hit.distanceMm);nearby.add(hit.mesh);}
+  }
+  return {sampled:100,near,minMm,nearby:[...nearby],radiusMm:index.radius,exactIntersection:false,signed:false};
  }
  function kneeRotationPreview(b,pivot,distal,internalDeg){
   if(!['left','right'].includes(b.side)||![pivot,distal,b.A.now,b.B.now].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Number.isFinite(internalDeg)||Math.abs(internalDeg)>30)throw Error('Invalid knee rotation preview');
@@ -1405,6 +1434,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
