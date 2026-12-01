@@ -1,6 +1,9 @@
 name: C21 shoulder contact measurements
 on:
   workflow_dispatch:
+  push:
+    branches: ['c21-preview-stable-2332']
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','.github/workflows/shoulder-contact-c21.yml']
   pull_request:
     paths: ['engine.js','tests/shoulder-contact-c21.cjs','.github/workflows/shoulder-contact-c21.yml']
 permissions:
@@ -8,7 +11,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
