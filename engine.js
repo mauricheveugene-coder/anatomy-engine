@@ -174,6 +174,27 @@ function v6BandState(a,b,slack){const d=sub(b,a),L=Math.hypot(...d)/1000,e=Math.
 // Slack bands use a curved centreline; taut bands straighten, with fixed bone anchors.
 function v6BandCurve(a,z,slack){const d=sub(z,a),L=Math.hypot(...d),u=unit(d),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]);const target=Math.max(L,slack*1000),N=12;const curve=h=>Array.from({length:N+1},(_,i)=>a.map((x,j)=>x+d[j]*i/N+v[j]*h*Math.sin(Math.PI*i/N)));const length=p=>p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(...sub(q,p[i])),0);let lo=0,hi=target;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(length(curve(m))<target)lo=m;else hi=m;}return {points:curve(target-L<1e-8?0:(lo+hi)/2),L,target};}
 // Experimental bounded route candidate, evaluated without modifying bone anchors.
+// Diagnostic SDF projection only; not anatomical enthesis registration.
+function c21ProjectAttachment(start,sample,maxShift=15){
+ const p=start.slice(),initial=sample(p);
+ if(!Number.isFinite(initial))return {valid:false,reason:'missing-field',point:p,initialMm:null,finalMm:null,shiftMm:0};
+ let d=initial;
+ for(let i=0;i<32&&Math.abs(d)>.15;i++){
+  const g=p.map((_,k)=>{const a=p.slice(),b=p.slice();a[k]+=.5;b[k]-=.5;const x=sample(a),y=sample(b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:NaN;});
+  const norm=g.reduce((n,x)=>n+x*x,0);
+  if(!Number.isFinite(norm)||norm<1e-8)break;
+  let advanced=false;
+  for(const scale of [1,.5,.25,.125]){
+   const step=Math.max(-2,Math.min(2,d/Math.sqrt(norm)))*scale;
+   const q=p.map((x,k)=>x-step*g[k]/Math.sqrt(norm)),shift=Math.hypot(...q.map((x,k)=>x-start[k]));
+   if(shift>maxShift)continue;
+   const value=sample(q);
+   if(Number.isFinite(value)&&Math.abs(value)<Math.abs(d)-1e-7){p.splice(0,3,...q);d=value;advanced=true;break;}
+  }
+  if(!advanced)break;
+ }
+ return {valid:Math.abs(d)<=.15,reason:Math.abs(d)<=.15?'surface-candidate':'unresolved',point:p,initialMm:initial,finalMm:d,shiftMm:Math.hypot(...p.map((x,k)=>x-start[k]))};
+}
 function selectBandRoute(points, radius, score){
  const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
  const base=points.map(p=>p.slice()),length=len(base),initial=score(base,radius);
@@ -472,7 +493,16 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
   // Rest attachment coordinates are procedural offsets, not registered entheses.
   const attachmentProfile=(id,points,reverse)=>{const f=fields.get(id);if(!f)return {bone:id,available:false};checkFrame(id);const ordered=reverse?points.slice().reverse():points;const values=ordered.slice(0,5).map((p,i)=>{const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),step=f.step||2;const valid=q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));const d=valid?sdfSample(f,...q):null;return {index:i,signedMm:Number.isFinite(d)?d:null};});return {bone:id,name:bones[id]?.[0],available:true,values,firstNonnegative:values.find(x=>x.signedMm!==null&&x.signedMm>=0)?.index??null};};
   const attachmentProfiles={original:[attachmentProfile(scap,curve.points,false),attachmentProfile(hum,curve.points,true)],candidate:[attachmentProfile(scap,route.points,false),attachmentProfile(hum,route.points,true)]};
-  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,attachmentProfiles,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
+  // Project the humeral endpoint in the unposed field, never changing the
+  // registered anchors or the scapular/capsular side. A valid zero crossing
+  // is a geometric proposal, not proof of the correct anatomical footprint.
+  const hf=fields.get(hum),localSample=q=>{if(!hf)return null;const step=hf.step||2;return q.every((x,k)=>x>=hf.o[k]&&x<hf.o[k]+step*(hf.n[k]-1))?sdfSample(hf,...q):null;};
+  const projection=c21ProjectAttachment(band.B.rest,localSample);
+  let humeralProposal={...projection,clinicalValidated:false};
+  if(projection.valid){checkFrame(hum);const z=hf.contactOrigin.map((x,k)=>x+hf.contactAxes[0][k]*projection.point[0]+hf.contactAxes[1][k]*projection.point[1]+hf.contactAxes[2][k]*projection.point[2]);const slack=Math.hypot(...c21Sub(projection.point,band.A.rest))/1000*1.05,proposed=v6BandCurve(band.A.now,z,slack),pr=1.6*Math.sqrt(slack/Math.max(proposed.L/1000,slack));const reroute=selectBandRoute(proposed.points,pr,routeScore);
+   humeralProposal={...humeralProposal,worldPoint:z,slackMm:slack*1000,radiusMm:pr,route:reroute,improvedAgainstOriginal:reroute.final.unknown<=route.initial.unknown&&reroute.final.maxMm<=route.initial.maxMm+1e-6&&reroute.final.loss<=route.initial.loss+1e-6};
+  }
+  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,attachmentProfiles,humeralProposal,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
  }
  const coverageKeys=['unknownOutsideLocal','unknownMissingField','unknownOutsideGrid','unknownNonfinite','unknownWorldGate'];
  for(const r of rows){if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds||r.unknown!==coverageKeys.reduce((n,k)=>n+r[k],0))throw Error('C21 contact accounting');}
