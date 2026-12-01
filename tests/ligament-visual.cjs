@@ -167,6 +167,61 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      },side);
      assert(sample.coupledKnee.unchanged);
      assert.equal(sample.coupledKnee.status,'compared');
+     // Compare both system states on the same captured pose and same assets.
+     const system=await page.evaluate(async({side,angle})=>{
+      const before=JSON.stringify(window.anatomyLigaments());
+      const report=await window.anatomyKneeSystemAudit({side,includeGeometry:angle===120});
+      const images=[];
+      if(report.status==='compared'&&angle===120){
+       // Use the application's own WebGL shader on cropped, actual model triangles.
+       // Same scale, pivot, colours and camera for both conditions.
+       const canvas=document.createElement('canvas');canvas.width=720;canvas.height=720;
+       const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});if(!gl)throw Error('Knee render WebGL unavailable');
+       const program=AnatomyRenderer.createProgram(gl),buffer=gl.createBuffer(),u=name=>gl.getUniformLocation(program,name);
+       gl.enable(gl.DEPTH_TEST);gl.viewport(0,0,720,720);
+       const colors={bone:[.86,.80,.68],cartilage:[.25,.68,.82],meniscus:[.34,.83,.68],ligament:[.94,.91,.84]};
+       const scale=2/180;
+       gl.uniform2f(u('scale'),scale,scale);gl.uniform1f(u('factor'),1);
+       gl.uniform2f(u('tilt'),1,0);gl.uniform2f(u('twist'),1,0);
+       gl.uniform3f(u('camera'),1,0,.88-853.375*scale);
+       gl.uniform1f(u('fibreStrength'),0);
+       for(const [name,state] of [['baseline',report.baseline],['coupled',report.coupled]]){
+        for(const [view,rot,hideBone] of [['side',Math.PI/2,false],['soft-tissues',Math.PI/2,true],['front',0,false]]){
+         gl.clearColor(.106,.106,.118,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform2f(u('rot'),Math.cos(rot),Math.sin(rot));
+         for(const surface of state.surfaces){
+          if(hideBone&&surface.kind==='bone')continue;
+          const data=Float32Array.from(surface.data);
+          for(let i=0;i<data.length;i+=6){data[i]-=report.pivot[0];data[i+1]-=report.pivot[1]+100;data[i+2]+=782.895-report.pivot[2];}
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW);
+          for(const [attr,offset] of [['pos',0],['norm',12]]){const loc=gl.getAttribLocation(program,attr);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,24,offset);}
+          gl.uniform3fv(u('tint'),colors[surface.kind]);gl.drawArrays(gl.TRIANGLES,0,data.length/6);
+         }
+         if(gl.getError()!==gl.NO_ERROR)throw Error('Knee comparison render failed');
+         images.push({name:side+'-120-'+name+'-'+view+'.png',png:canvas.toDataURL('image/png').split(',')[1]});
+        }
+        delete state.surfaces;
+       }
+       gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      return {report,images,unchanged:before===JSON.stringify(window.anatomyLigaments())};
+     },{side,angle});
+     assert(system.unchanged);assert.equal(system.report.status,'compared');
+     for(const scenario of [system.report.baseline,system.report.coupled]){
+      assert.equal(scenario.cartilage.length,3);assert.equal(scenario.menisci.length,2);
+      assert.equal(scenario.ligaments.length,6);
+      assert(scenario.boneContacts.every(x=>x.sampled>0&&x.unknown===0));
+      assert(scenario.cartilage.every(x=>x.complete&&Number.isFinite(x.residualMm)));
+      assert(scenario.menisci.every(x=>x.complete&&Number.isFinite(x.residualMm)));
+      assert(scenario.ligaments.every(x=>x.bone.sampled===1400&&x.bone.unknown===0&&x.topology.closed));
+     }
+     if(angle===0){
+      assert.deepEqual(system.report.baseline.boneContacts,system.report.coupled.boneContacts);
+      assert.deepEqual(system.report.baseline.cartilage,system.report.coupled.cartilage);
+      assert.deepEqual(system.report.baseline.menisci,system.report.coupled.menisci);
+     }
+     for(const img of system.images)fs.writeFileSync('ligament-visual-audit/'+img.name,Buffer.from(img.png,'base64'));
+     sample.systemAudit=system.report;
+
      for(const r of sample.coupledKnee.reports)assert(Number.isFinite(r.combinedChordMm)&&r.previewOnly);
      sample.pclCandidates=await page.evaluate(side=>window.anatomyPclBundlePreview({side,collision:true}),side);
      sample.reviewedPcl=await page.evaluate(({side,angle})=>window.anatomyPclBundlePreview({side,collision:true,reviewed:true,dense:angle>=90,graph:angle>=90}),{side,angle});
@@ -237,7 +292,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
      })
     }));
     const coupledKnee=samples.map(s=>({angle:s.angle,reports:s.coupledKnee.reports}));
-    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,coupledKnee,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
+    const kneeSystem=samples.map(s=>s.systemAudit);
+    evidenceReports.push({side,status:'compared',comparisons,rotationEvidence,pclCandidates,reviewedPcl,coupledKnee,kneeSystem,reviewedErrors:samples[0].reviewedPcl.errors,pclRegistrationErrors:samples[0].pclCandidates.errors,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
@@ -252,6 +308,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   console.log('PCL_DENSE_REFINEMENT '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.denseReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.denseReview.status,evaluated:s.denseReview.evaluated,depthBefore:s.denseReview.standard.maxDepthMm,depthAfter:s.denseReview.after.maxDepthMm,samplesBefore:s.denseReview.standard.penetrating,samplesAfter:s.denseReview.after.penetrating}))))));
   console.log('PCL_GRAPH_ROUTE '+JSON.stringify(evidenceReports.flatMap(r=>(r.reviewedPcl||[]).flatMap(b=>b.samples.filter(s=>s.graphReview).map(s=>({side:r.side,id:b.id,angle:s.angle,status:s.graphReview.status,states:s.graphReview.states,evaluated:s.graphReview.evaluated,depthBefore:s.graphReview.before.maxDepthMm,depthAfter:s.graphReview.after.maxDepthMm,samplesBefore:s.graphReview.before.penetrating,samplesAfter:s.graphReview.after.penetrating}))))));
   console.log('KNEE_COUPLED_SENSITIVITY '+JSON.stringify(evidenceReports.flatMap(r=>(r.coupledKnee||[]).map(s=>({side:r.side,angle:s.angle,reports:s.reports.map(({id,baselineChordMm,rotatedChordMm,combinedChordMm})=>({id,baselineChordMm,rotatedChordMm,combinedChordMm}))})))));
+  fs.writeFileSync('ligament-visual-audit/knee-system.json',JSON.stringify(evidenceReports.flatMap(r=>r.kneeSystem||[]),null,2));
+  console.log('KNEE_SYSTEM_COMPARISON '+JSON.stringify(evidenceReports.flatMap(r=>(r.kneeSystem||[]).map(s=>({side:r.side,angle:s.angle,baseline:{boneDepth:Math.max(...s.baseline.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.baseline.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.baseline.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.baseline.ligaments.map(x=>x.bone.maxDepthMm))},coupled:{boneDepth:Math.max(...s.coupled.boneContacts.map(x=>x.maxDepthMm)),cartilageDepth:Math.max(...s.coupled.cartilage.map(x=>x.residualMm)),meniscusDepth:Math.max(...s.coupled.menisci.map(x=>x.residualMm)),ligamentDepth:Math.max(...s.coupled.ligaments.map(x=>x.bone.maxDepthMm))}})))));
   // Track sampled solver offsets during both directions of movement.
   const continuity=[];
   for(const [group,joint] of [['knee',4],['elbow',1]]){
