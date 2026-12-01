@@ -76,7 +76,53 @@ function digitsExtra(){for(const g of toeGroups){if(!g.m.value)continue;for(let 
 function thoraxPose(){for(const m of [...thorax.m].reverse()){if(!m.value)continue;for(let n=0;n<12;n++){const id=thoracic[n],below=thoracic[n+1]??4,p=center(id).map((x,i)=>(x+center(below)[i])/2);const ribs=bones.map((_,i)=>i).filter(i=>ribLevel(i)>=0&&ribLevel(i)<=n);const ids=[...thoraxUpper,...thoracic.slice(0,n+1),...ribs];if(n>=5)ids.push(bones.findIndex(b=>b[0]==='Sternum'));moveBones([...new Set(ids)],p,m.axis,m.value*Math.PI/2160);}}}
 
 function shoulderMotionAngle(k,mi){const j=joints[k],a=j.m[1].value; if(mi===0){const u=Math.max(0,Math.min(1,(a-90)/90));return j.m[0].value*(1-u*u*(3-2*u))*Math.PI/180;}const d=sub(joints[k+1].p,j.p),restTilt=Math.atan2(Math.abs(d[0]),-d[2])*180/Math.PI;return (a>0?a*(180-restTilt)/180:a)*Math.PI/180;}
-let pelvisShift=[0,0,0];let ikProbe=false;let swallowLift=0,swallowPhaseValue=null;const currentSwallowState=()=>swallowPhaseValue===null?AnatomySoftTissue.larynxState(swallowLift):AnatomySoftTissue.swallowPhase(swallowPhaseValue);const swallowShift=value=>[0,-3*value,8*value];let c20PoseRevision=0;function applyPose(){airway?.invalidatePose();c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(k===12){if(swallowLift)moveBones([47],[0,0,0],[1,0,0],0,swallowShift(swallowLift));for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
+// C21: research-informed experimental shoulder chain. All angular curves
+// are our approximations, not published regression coefficients. The rest
+// joint positions are estimated from the current cartilage base meshes.
+// Coordinates: +x subject left, +y posterior, +z superior. Degrees internally.
+let c21ShoulderRuntime=!c20TestMode&&new URLSearchParams(location.search).get('shoulder')==='c21';
+// Opt-in candidate: flexion-weighted clavicular protraction and scapular tilt. Not a validated fit.
+let c21FlexCandidate=c21ShoulderRuntime&&new URLSearchParams(location.search).get('c21flex')==='1';
+// C21.9: independent high-abduction candidate screened in WebKit. Off by default.
+let c21ScCandidate=c21FlexCandidate&&new URLSearchParams(location.search).get('c21sc')==='1';
+const c21ShoulderLandmarks={
+ 0:{sc:[16.248106,-137.494545,1315.639015],ac:[136.345173,-66.520636,1344.380716],gh:[161.524431388,-75.536859788,1314.723021611],cl:60,scap:92,side:1},
+ 6:{sc:[-16.68355,-137.675108,1316.043128],ac:[-136.191144,-66.634750,1344.155815],gh:[-161.502832514,-75.638242220,1314.758034137],cl:167,scap:186,side:-1}
+};
+const c21Rad=Math.PI/180;
+const c21Add=(a,b)=>a.map((x,k)=>x+b[k]),c21Sub=(a,b)=>a.map((x,k)=>x-b[k]),c21Dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),c21Cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],c21Unit=a=>{const n=Math.hypot(...a);if(n<1e-10)throw Error('C21 zero vector');return a.map(x=>x/n);};
+function c21Rotate(v,axis,deg){const t=deg*c21Rad,c=Math.cos(t),s=Math.sin(t),d=c21Dot(axis,v)*(1-c),x=c21Cross(axis,v);return v.map((a,k)=>a*c+x[k]*s+axis[k]*d);}
+function c21Curve(x,ys){const xs=[0,30,60,90,120,150,180];x=Math.max(0,Math.min(180,x));let i=Math.min(5,Math.floor(x/30));const u=(x-xs[i])/30,d=(ys[i+1]-ys[i])/30;const slope=j=>{if(j===0)return (ys[1]-ys[0])/30;if(j===6)return (ys[6]-ys[5])/30;const a=(ys[j]-ys[j-1])/30,b=(ys[j+1]-ys[j])/30;return a*b<=0?0:2*a*b/(a+b);};return (2*u*u*u-3*u*u+1)*ys[i]+(u*u*u-2*u*u+u)*30*slope(i)+(-2*u*u*u+3*u*u)*ys[i+1]+(u*u*u-u*u)*30*slope(i+1);}
+function c21ShoulderPlan(k,values=null){const L=c21ShoulderLandmarks[k],j=joints[k],side=L.side,[flex,abd,twist]=values||j.m.map(m=>m.value),rest=c21Unit(c21Sub(joints[k+1].p,L.gh)),restElev=Math.acos(Math.max(-1,Math.min(1,-rest[2])))/c21Rad;
+ // Respect existing combined-motion envelope; the pure abduction endpoint
+ // is explicitly vertical. Build one target direction before moving any bone.
+ const yAxis=[0,-side,0],xAxis=[-1,0,0],u=Math.max(0,Math.min(1,(abd-90)/90)),f=flex*(1-u*u*(3-2*u)),tilt=Math.atan2(Math.abs(rest[0]),-rest[2])/c21Rad,ab=abd>0?abd*(180-tilt)/180:abd;
+ // Smoothly approach the vertical endpoint, including the small anterior
+ // component of the original bone axis. No discontinuous last-frame snap.
+ let target=c21Rotate(c21Rotate(rest,xAxis,f),yAxis,ab);
+ const end=Math.max(0,Math.min(1,(abd-150)/30)),blend=end*end*(3-2*end);
+ target=c21Unit(target.map((v,k)=>(1-blend)*v+(k===2?blend:0)));
+ // Near vertical, transverse projection has no stable azimuth. Preserve the
+ // commanded elevation plane instead of dividing by its vanishing projection.
+ const elev=Math.acos(Math.max(-1,Math.min(1,-target[2])))/c21Rad,plane=Math.max(0,f)/(Math.abs(abd)+Math.abs(f)+1e-10);
+ // Approximate increments from healthy shoulder studies; last 60 degrees
+ // extrapolated toward a 60-degree total scapular upward rotation.
+ const delta=ys=>c21Curve(elev,ys)-c21Curve(restElev,ys),stUp=delta([0,1,12,20,36,49,60]),stTilt=delta([0,2,7,13,20,25,30]),stYaw=delta([0,1,1,0,-2,-5,-8])*(1-2*plane)+plane*delta([0,1,3,6,9,10,10]),scElev=delta([0,1,2.5,4,6,9,12]),scRetract=delta([0,2,5,8,12,15,16])*(1-.8*plane),scSpin=delta([0,3,9,17,25,31,34]),autoTwist=delta([0,2,8,15,23,29,32])*(1-.6*plane);
+ // Rotate the clavicle around its medial SC landmark. The AC point is
+ // transported with the clavicle, then used as the scapular attachment.
+ // Corrections vanish in neutral, pure abduction and the vertical endpoint.
+ const flexWeight=c21FlexCandidate?plane*Math.sin(Math.PI*Math.max(0,Math.min(180,elev))/180)*Math.max(0,Math.min(1,f/90)):0;
+ const clAxis=c21Unit(c21Sub(L.ac,L.sc)),clOps=[[clAxis,-side*scSpin],[yAxis,scElev],[[0,0,side],scRetract-6*flexWeight]],scOps=[[yAxis,stUp],[[0,0,side],stYaw-4*flexWeight],[xAxis,stTilt+4*flexWeight]];
+ if(c21ScCandidate){const t=Math.max(0,Math.min(1,(abd-90)/90));clOps[2][1]-=6*t*t*(3-2*t);}
+ const rot=(v,ops)=>ops.reduce((p,[a,d])=>c21Rotate(p,a,d),v),acNow=c21Add(L.sc,rot(c21Sub(L.ac,L.sc),clOps)),ghNow=c21Add(acNow,rot(c21Sub(L.gh,L.ac),scOps));
+ const dot=Math.max(-1,Math.min(1,c21Dot(rest,target))),cross=c21Cross(rest,target),len=Math.hypot(...cross),alignAxis=len>1e-9?cross.map(x=>x/len):Math.abs(rest[0])<.9?c21Unit(c21Cross(rest,[1,0,0])):c21Unit(c21Cross(rest,[0,1,0])),alignAngle=Math.acos(dot)/c21Rad;
+ return {L,rest,target,elev,restElev,plane,clOps,scOps,acNow,ghNow,alignAxis,alignAngle,axial:twist+side*autoTwist,angles:{scElev,scRetract,scSpin,stUp,stTilt,stYaw,autoTwist}};
+}
+window.anatomyShoulderMechanics=()=>({mode:c21ShoulderRuntime?'c21-preview':'legacy',experimental:c21ShoulderRuntime,flexCandidate:c21FlexCandidate,scCandidate:c21ScCandidate,bendFallbacks:c21BendFallbacks,shoulders:[0,6].map(k=>{const p=c21ShoulderPlan(k),L=p.L,hum=k===0?77:172;const world=(id,v)=>{const f=frameNow(articularFrames.get(id));return f[0].map((x,i)=>x+f[1][i]*v[0]+f[2][i]*v[1]+f[3][i]*v[2]);};const gh=world(hum,L.gh),elbow=world(hum,joints[k+1].p),dir=c21Unit(c21Sub(elbow,gh));return {joint:k,command:joints[k].m.map(m=>m.value),gh,elbow,dir,acGap:Math.hypot(...c21Sub(world(L.cl,L.ac),world(L.scap,L.ac))),ghGap:Math.hypot(...c21Sub(gh,world(L.scap,L.gh))),elevation:Math.acos(Math.max(-1,Math.min(1,-dir[2])))/c21Rad,ikHand:ikHandles[k===0?0:4].a.now.slice()};})});
+function c21ApplyShoulder(k){const p=c21ShoulderPlan(k),L=p.L,ids=joints[k].ids;for(const [axis,a] of p.clOps)moveBones([L.cl],L.sc,axis,a*c21Rad);for(const [axis,a] of p.scOps)moveBones([L.scap],L.ac,axis,a*c21Rad);moveBones([L.scap],L.ac,[1,0,0],0,c21Sub(p.acNow,L.ac));
+ moveBones(ids,L.gh,p.rest,p.axial*c21Rad);moveBones(ids,L.gh,p.alignAxis,p.alignAngle*c21Rad);moveBones(ids,L.gh,[1,0,0],0,c21Sub(p.ghNow,L.gh));return p;}
+
+let pelvisShift=[0,0,0];let ikProbe=false;let swallowLift=0,swallowPhaseValue=null;const currentSwallowState=()=>swallowPhaseValue===null?AnatomySoftTissue.larynxState(swallowLift):AnatomySoftTissue.swallowPhase(swallowPhaseValue);const swallowShift=value=>[0,-3*value,8*value];let c20PoseRevision=0;function applyPose(){airway?.invalidatePose();if(c21LigPreviewEnabled)c21LigInvalidate();c20PoseRevision++;nasalDirty=true;c16Dirty=true;pubicDirty=true;dentalDirty=true;labrumDirty=true;meniscusDirty=true;discDirty=true;cartilageDirty=true;muscleDirty=true;jointDirty=true;collisionVisualDirty=true;for(const group of anchors)for(const a of group){a.now[0]=a.rest[0];a.now[1]=a.rest[1];a.now[2]=a.rest[2];}if(!ikProbe)pose.set(rest);fingerPose();digitsExtra();for(let k=13;k>=0;k--){const j=joints[k];if(c21ShoulderRuntime&&(k===0||k===6)){c21ApplyShoulder(k);continue;}if(k===12){if(swallowLift)moveBones([47],[0,0,0],[1,0,0],0,swallowShift(swallowLift));for(let mi=j.m.length-1;mi>=0;mi--){const m=j.m[mi];distributed([...skull,47],cervical,m,mi===2?[.12,.42,.12,.1,.09,.08,.07]:[.16,.08,.13,.16,.17,.16,.14]);}continue;}
 for(const mi of ((k===0||k===6)?[2,0,1]:Array.from({length:j.m.length},(_,i)=>j.m.length-1-i))){const m=j.m[mi];let t=m.value*Math.PI/180;if((k===0||k===6)&&mi<2)t=shoulderMotionAngle(k,mi);if(!t)continue;const p=m.p||j.p,ids=m.ids||j.ids;if(k===13){const q=AnatomyJaw.pose(m.value);moveBones(ids,q.pivot,q.axis,t,q.shift);moveBones([47],q.pivot,q.axis,t*.12);continue;}if((k===0||k===6)&&mi<2&&m.value>0){const side=k===0?1:-1,sc=k===0?92:186,cl=k===0?60:167,cp=[side*13,-139,1320],ac=[side*139,-65,1332];const share=Math.max(0,t-20*Math.PI/180)*(mi===0?.20:.30);const elevation=share*.35,scAngle=share-elevation;const elevAxis=[0,-side,0];moveBones(ids,p,m.axis,t-(mi===0?0:share));moveBones([...ids,sc],ac,elevAxis,scAngle);if(mi===0){const pro=Math.min(1,t/(150*Math.PI/180))*.12;moveBones([...ids,sc,cl],cp,[0,0,-side],pro);}moveBones([...ids,sc,cl],cp,elevAxis,elevation);continue;}if((k===1||k===7)&&mi===1){moveBones(ids,p,m.axis,t);moveBones([m.ulna],m.ulnaPivot,m.axis,t*.10);continue;}const pat=k===4?88:k===10?183:-1;moveBones(ids.filter(id=>id!==pat),p,m.axis,t);if(pat>=0)moveBones([pat],p,m.axis,t*.45);}}
 thoraxPose();const l=joints[14];for(let mi=l.m.length-1;mi>=0;mi--)distributed(upper,lumbar,l.m[mi],[.2,.2,.2,.2,.2]);for(const m of [...pelvis.m].reverse()){const t=m.value*Math.PI/180;if(!t)continue;for(let n=0;n<lumbar.length;n++){const id=lumbar[n],below=lumbar[n+1]??195,p=center(id).map((x,i)=>(x+center(below)[i])/2);moveBones([...upper,...lumbar.slice(0,n+1)],p,m.axis,-t*.16);}moveBones(bones.map((_,i)=>i),pelvis.p,m.axis,t);}if(pelvisShift.some(Boolean))moveBones(allBoneIds,[0,0,0],[1,0,0],0,pelvisShift);if(!ikProbe){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pose);c20Bounds=null;render()}}
 
@@ -121,13 +167,130 @@ function v6CartilageCompression(gap,thickness=2){const strain=Math.min(.3,Math.m
 function v6CartilageTriangles(data){for(let idx=0;idx<v6Articular.length;idx++){const j=v6Articular[idx],other=v6Articular[idx^1],a=j.a.now,axes=j.axes.map(q=>sub(q.now,a));const oa=other.a.now,ox=unit(sub(other.axes[0].now,oa)).map(x=>x*other.sign);function v(i,k){const t=j.angle*i/8,p=2*Math.PI*k/24,n=[j.sign*Math.cos(t),Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p)];const normal=unit(a.map((_,h)=>axes.reduce((v,q,l)=>v+q[h]*n[l],0)));const base=a.map((x,h)=>x+j.r*normal[h]);const d=sub(base,oa),len=Math.hypot(...d),alignment=len>1e-8?d.reduce((v,x,h)=>v+x*ox[h],0)/len:-1;const gap=Math.abs(len-other.r);const c=alignment>=Math.cos(other.angle)?v6CartilageCompression(gap):{compression:0};const direction=idx%2===0?-1:1;return [...base.map((x,h)=>x+direction*c.compression*normal[h]),...normal];}for(let i=0;i<8;i++)for(let k=0;k<24;k++){const A=v(i,k),B=v(i+1,k),C=v(i+1,k+1),D=v(i,k+1);if(i>0)data.push(...A,...B,...D);data.push(...B,...C,...D);}}}
 // Experimental registered-by-offset ligament bands; mm geometry, SI force.
 const v6Bands=[];
+// Explicit opt-in still-pose 3D preview; never feeds experimental paths into IK or load calculations.
+const c21NativeButton=document.getElementById('c21ShoulderMode');const c21LigPreviewEnabled=!c20TestMode&&!!c21NativeButton;
+let c21LigSnapshot=null,c21LigActive=false,c21LigButton=null,c21LigStatus=null;
+let c21MotionEnabled=c21LigPreviewEnabled&&new URLSearchParams(location.search).get('c21motion')==='1';let c21NativeBusy=false,c21NativeActive=false;
+let c21MotionSeed=null,c21MotionCache=null;
+const c21MotionLocal=(f,p)=>f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin)));
+const c21MotionWorld=(f,p)=>f.contactOrigin.map((x,k)=>x+f.contactAxes[0][k]*p[0]+f.contactAxes[1][k]*p[1]+f.contactAxes[2][k]*p[2]);
+function c21MotionLength(p){return p.slice(1).reduce((n,q,i)=>n+Math.hypot(...c21Sub(q,p[i])),0);}
+function c21MotionCaptureSeed(){
+ prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));const seed=new Map();
+ for(const b of v6Bands){const id='shoulder-band:'+b.k+':'+b.name,p=c21LigSnapshot.paths.get(id),a=fields.get(b.k===0?92:186),z=fields.get(joints[b.k].ids[0]);if(!p||!a||!z)throw Error('Missing motion seed '+id);const localA=p.points.map(q=>c21MotionLocal(a,q)),localB=p.points.map(q=>c21MotionLocal(z,q));seed.set(id,{localA,localB,radiusMm:p.radiusMm,slack:Math.hypot(...c21Sub(localA[0],localB.at(-1)))/1000*1.05});}
+ c21MotionSeed={fields:c20FieldRevision,paths:seed};c21MotionCache=null;
+}
+function c21MotionRefresh(){
+ if(!c21MotionEnabled||!c21LigActive||!c21MotionSeed||c21MotionSeed.fields!==c20FieldRevision)return null;
+ if(c21MotionCache?.pose===c20PoseRevision)return c21MotionCache;
+ const start=performance.now();prepareSdfContact();
+ const fields=new Map(shoulderFields.map(f=>[f.id,f])),bounds=c20Bounds||AnatomyRenderer.posedBounds(pose,bones),paths=new Map(),reports=[];
+ for(const b of v6Bands){
+  const id='shoulder-band:'+b.k+':'+b.name,s=c21MotionSeed.paths.get(id),a=fields.get(b.k===0?92:186),z=fields.get(joints[b.k].ids[0]);
+  if(!s||!a||!z){reports.push({id,accepted:false,reason:'missing-field'});continue;}
+  const original=v6BandCurve(b.A.now,b.B.now,b.slack),or=1.6*Math.sqrt(b.slack/Math.max(original.L/1000,b.slack));
+  const A=c21MotionWorld(a,s.localA[0]),B=c21MotionWorld(z,s.localB.at(-1)),base=v6BandCurve(A,B,s.slack),r=1.6*Math.sqrt(s.slack/Math.max(base.L/1000,s.slack));
+  const transported=s.localA.map((p,i)=>{const u=i/(s.localA.length-1),w=u*u*(3-2*u),x=c21MotionWorld(a,p),y=c21MotionWorld(z,s.localB[i]);return x.map((v,k)=>v*(1-w)+y[k]*w);});
+  const all=[...original.points,...base.points,...transported],lo=[0,1,2].map(k=>Math.min(...all.map(p=>p[k]))-15),hi=[0,1,2].map(k=>Math.max(...all.map(p=>p[k]))+15),near=bounds.map((q,id)=>({q,id})).filter(({q})=>q.lo.every((x,k)=>x<=hi[k]&&q.hi[k]>=lo[k]));
+  const score=(points,r,grad=false)=>{
+   let maxMm=0,loss=0,unknown=0,peak=null;const force=grad?points.map(()=>[0,0,0]):null,peakForce=grad?points.map(()=>[0,0,0]):null;
+   const valid=(f,q)=>{const step=f.step||2;return q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));};
+   for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);
+    for(const {q:box,id} of near){if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}const q=c21MotionLocal(f,p),bone=bones[id];if(Math.hypot(...q.map((x,k)=>Math.max(bone[2][k]-x,x-bone[3][k],0)))>r+.02)continue;if(!valid(f,q)){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}
+     const depth=Math.max(0,r-d);if(depth>maxMm){maxMm=depth;peak={bone:id,name:bone[0],segment:i,fraction:w};if(grad)for(const v of peakForce)v.fill(0);}loss+=depth*depth;
+     if(grad&&depth>0){const g=q.map((_,k)=>{const a=q.slice(),b=q.slice();a[k]+=.5;b[k]-=.5;if(!valid(f,a)||!valid(f,b))return 0;const x=sdfSample(f,...a),y=sdfSample(f,...b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:0;});const n=Math.hypot(...g);if(n>1e-8){const v=f.contactOrigin.map((_,k)=>(f.contactAxes[0][k]*g[0]+f.contactAxes[1][k]*g[1]+f.contactAxes[2][k]*g[2])/n);for(const [idx,weight] of [[i,1-w],[i+1,w]])for(let k=0;k<3;k++){force[idx][k]+=v[k]*depth*weight;if(peak&&peak.bone===id&&peak.segment===i&&peak.fraction===w)peakForce[idx][k]=v[k]*depth*weight;}}}
+    }
+   }return {maxMm,loss,unknown,peak,...(grad?{force,peakForce}:{})};
+  };
+  const initial=score(original.points,or),maxLength=c21MotionLength(base.points)*1.15+1e-6;
+  let best=null;
+  // Compare transported correction and blends back toward the new posed base.
+  // Never reuse stale world-space geometry or apply unmeasured geometry.
+  for(const w of [1,.75,.5,.25,0]){const p=base.points.map((q,i)=>q.map((x,k)=>x*(1-w)+transported[i][k]*w));p[0]=A.slice();p[p.length-1]=B.slice();const len=c21MotionLength(p);if(!p.flat().every(Number.isFinite)||len>maxLength||p.some((q,i)=>Math.hypot(...c21Sub(q,base.points[i]))>12+1e-6))continue;const final=score(p,r);if(final.unknown||final.maxMm>initial.maxMm+1e-6||final.loss>initial.loss+1e-6)continue;if(!best||final.maxMm<best.final.maxMm-1e-6||(final.maxMm<=best.final.maxMm+1e-6&&final.loss<best.final.loss-1e-6))best={points:p,radiusMm:r,initial,final,blend:w,lengthMm:len};}
+  if(best){const beforeOptimization={...best.final};const highAngle=Math.abs(joints[b.k].m[1].value)>=90;const attempt=highAngle&&best.final.maxMm>.15&&best.final.unknown===0;if(attempt){best=refineBandRoute(base.points,r,best,score,2);}paths.set(id,best);reports.push({id,accepted:true,initial,final:best.final,blend:best.blend,beforeOptimization,optimized:!!best.refinementAccepted,optimizationSteps:best.refinementSteps||0,anchorErrorMm:Math.max(Math.hypot(...c21Sub(best.points[0],A)),Math.hypot(...c21Sub(best.points.at(-1),B)))});}
+  else reports.push({id,accepted:false,reason:'geometric gate',initial});
+ }
+ c21MotionCache={pose:c20PoseRevision,fields:c20FieldRevision,paths,reports,ms:performance.now()-start};
+ return c21MotionCache;
+}
+function c21LigCurrent(){return !!(c21LigSnapshot&&c21LigSnapshot.pose===c20PoseRevision&&c21LigSnapshot.fields===c20FieldRevision);}
+function c21LigUpdateUI(){if(!c21LigButton)return;const active=c21LigActive&&(c21LigCurrent()||!!c21MotionSeed);c21LigButton.textContent=active?'Плечевой пояс · исходный режим':'Плечевой пояс · C21';c21LigButton.setAttribute('aria-pressed',String(active));c21LigStatus.textContent=active?(c21MotionEnabled?'Экспериментальное движение · возможен возврат исходных связок':'Экспериментальная геометрия · текущая поза'):'Новые крепления не подтверждены анатомически';}
+function c21LigInvalidate(fieldsChanged=false){if(fieldsChanged&&c21NativeActive){c21NativeActive=false;c21ShoulderRuntime=c21FlexCandidate=c21ScCandidate=c21MotionEnabled=false;queueMicrotask(()=>{applyPose();c21LigUpdateUI();if(c21LigStatus)c21LigStatus.textContent='Режим отключён: изменились поля коллизий';});}if(c21MotionEnabled&&c21LigActive&&!fieldsChanged&&c21MotionSeed){c21LigSnapshot=null;c21MotionCache=null;return;}if(c21LigActive){c21LigActive=false;c21LigUpdateUI();}c21LigSnapshot=null;c21MotionSeed=null;c21MotionCache=null;}
+function c21LigPath(b){const id='shoulder-band:'+b.k+':'+b.name;if(c21MotionEnabled&&c21LigActive&&c21MotionSeed)return c21MotionRefresh()?.paths.get(id)||null;return c21LigActive&&c21LigCurrent()?c21LigSnapshot.paths.get(id):null;}
 for(const k of [0,6]){const j=joints[k],side=k===0?1:-1,sc=k===0?92:186;
 for(const [name,a,b] of [['SGHL',[-12,-8,17],[8,-10,12]],['MGHL',[-15,-13,0],[10,-12,-8]],['IGHL anterior',[-12,-12,-15],[12,-10,-24]],['IGHL posterior',[-12,12,-15],[12,10,-24]],['CHL',[-18,0,24],[9,0,14]]]){
 const point=q=>j.p.map((x,i)=>x+q[i]*(i===0?side:1));const A=anchor(sc,point(a)),B=anchor(j.ids[0],point(b));v6Bands.push({name,k,A,B,slack:Math.hypot(...sub(B.rest,A.rest))/1000*1.05});}}
 function v6BandState(a,b,slack){const d=sub(b,a),L=Math.hypot(...d)/1000,e=Math.max(0,L-slack),tension=e<.005?1000*e*e/.01:1000*(e-.0025);return {L,tension};}
 // Slack bands use a curved centreline; taut bands straighten, with fixed bone anchors.
 function v6BandCurve(a,z,slack){const d=sub(z,a),L=Math.hypot(...d),u=unit(d),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]);const target=Math.max(L,slack*1000),N=12;const curve=h=>Array.from({length:N+1},(_,i)=>a.map((x,j)=>x+d[j]*i/N+v[j]*h*Math.sin(Math.PI*i/N)));const length=p=>p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(...sub(q,p[i])),0);let lo=0,hi=target;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(length(curve(m))<target)lo=m;else hi=m;}return {points:curve(target-L<1e-8?0:(lo+hi)/2),L,target};}
-function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,c=v6BandCurve(a,z,b.slack),r=1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
+// Experimental bounded route candidate, evaluated without modifying bone anchors.
+// Diagnostic SDF projection only; not anatomical enthesis registration.
+function c21ProjectAttachment(start,sample,maxShift=15){
+ const p=start.slice(),initial=sample(p);
+ if(!Number.isFinite(initial))return {valid:false,reason:'missing-field',point:p,initialMm:null,finalMm:null,shiftMm:0};
+ let d=initial;
+ for(let i=0;i<32&&Math.abs(d)>.15;i++){
+  const g=p.map((_,k)=>{const a=p.slice(),b=p.slice();a[k]+=.5;b[k]-=.5;const x=sample(a),y=sample(b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:NaN;});
+  const norm=g.reduce((n,x)=>n+x*x,0);
+  if(!Number.isFinite(norm)||norm<1e-8)break;
+  let advanced=false;
+  for(const scale of [1,.5,.25,.125]){
+   const step=Math.max(-2,Math.min(2,d/Math.sqrt(norm)))*scale;
+   const q=p.map((x,k)=>x-step*g[k]/Math.sqrt(norm)),shift=Math.hypot(...q.map((x,k)=>x-start[k]));
+   if(shift>maxShift)continue;
+   const value=sample(q);
+   if(Number.isFinite(value)&&Math.abs(value)<Math.abs(d)-1e-7){p.splice(0,3,...q);d=value;advanced=true;break;}
+  }
+  if(!advanced)break;
+ }
+ return {valid:Math.abs(d)<=.15,reason:Math.abs(d)<=.15?'surface-candidate':'unresolved',point:p,initialMm:initial,finalMm:d,shiftMm:Math.hypot(...p.map((x,k)=>x-start[k]))};
+}
+function selectBandRoute(points, radius, score){
+ const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
+ const base=points.map(p=>p.slice()),length=len(base),initial=score(base,radius);
+ const d=base.at(-1).map((x,i)=>x-base[0][i]),n=Math.hypot(...d);
+ if(n<1e-8||!Number.isFinite(radius)||radius<=0)return {points:base,initial,final:initial,accepted:false,lengthMm:length};
+ const u=d.map(x=>x/n),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],v0=cross(u,ref),v=v0.map(x=>x/Math.hypot(...v0)),w=cross(u,v);
+ let best={points:base,final:initial,lengthMm:length,accepted:false};
+ for(const amplitude of [2,4,6])for(let a=0;a<8;a++){
+  const t=a*Math.PI/4,dir=v.map((x,k)=>x*Math.cos(t)+w[k]*Math.sin(t));
+  const p=base.map((q,i)=>i===0||i===base.length-1?q.slice():q.map((x,k)=>x+dir[k]*amplitude*Math.sin(Math.PI*i/(base.length-1))**2));
+  const l=len(p);if(l>length*1.15+1e-6)continue;
+  const r=score(p,radius);
+  if(r.unknown>initial.unknown||r.maxMm>initial.maxMm+1e-6||r.loss>initial.loss+1e-6)continue;
+  if(r.maxMm<best.final.maxMm-1e-6||(r.maxMm<=best.final.maxMm+1e-6&&r.loss<best.final.loss-1e-6))best={points:p,final:r,lengthMm:l,accepted:true};
+ }
+ return {...best,initial};
+}
+function refineBandRoute(base, radius, seed, score, passes=12) {
+ const length=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
+ const maxLength=length(base)*1.15+1e-6, baseline=seed.final;
+ let best={...seed,points:seed.points.map(p=>p.slice()),refinementAccepted:false,refinementSteps:0,preRefinement:{...baseline}};
+ const improve=(a,b)=>a.unknown<=b.unknown&&a.maxMm<=b.maxMm+1e-6&&a.loss<=b.loss+1e-6&&(a.maxMm<b.maxMm-1e-6||a.loss<b.loss-1e-6);
+ for(let pass=0;pass<passes&&best.final.maxMm>.15;pass++){
+  const g=score(best.points,radius,true);
+  if(!Array.isArray(g.force)||g.force.length!==base.length)break;
+  let next=null;
+  for(const field of [g.peakForce,g.force]){
+   if(!field)continue;
+   const smooth=field.map((v,i)=>v.map((x,k)=>.65*x+.175*(field[Math.max(0,i-1)][k]+field[Math.min(field.length-1,i+1)][k])));
+   const m=Math.max(...smooth.slice(1,-1).map(q=>Math.hypot(...q)));
+   if(m<1e-8||!Number.isFinite(m))continue;
+   for(const step of [3,1.5,.75,.375]){
+    const p=best.points.map((q,i)=>i===0||i===base.length-1?q.slice():q.map((x,k)=>x+step*smooth[i][k]/m));
+    if(p.some((q,i)=>Math.hypot(...q.map((x,k)=>x-base[i][k]))>12+1e-6))continue;
+    const l=length(p);if(l>maxLength)continue;
+    const r=score(p,radius);
+    if(!improve(r,best.final))continue;
+    if(!next||r.maxMm<next.final.maxMm-1e-6||(r.maxMm<=next.final.maxMm+1e-6&&r.loss<next.final.loss))next={points:p,final:r,lengthMm:l};
+   }
+  }
+  if(!next)break;
+  best={...best,...next,accepted:true,refinementAccepted:true,refinementSteps:best.refinementSteps+1};
+ }
+ return best;
+}
+function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,preview=c21LigPath(b),c=preview?{points:preview.points}:v6BandCurve(a,z,b.slack),r=preview?preview.radiusMm:1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
 // V6 experimental generalized-coordinate feedback; radians, metres, seconds.
@@ -154,7 +317,7 @@ const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyField
 shoulderFields.push(...dental.fields);
 const baseSdfCount=shoulderFields.length,regionIds={"cervical":[8,11,14,17,19,23,24],"thoracic":[1,2,3,5,7,10,13,16,18,20,21,22],"lumbar":[4,6,9,12,15],"ribsLeft":[48,49,50,51,52,53,54,55,56,57,58,59],"ribsRight":[142,143,144,145,146,147,148,149,150,151,152,153],"sternum":[198],"sacral":[195,199],"handLeft":[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],"handRight":[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192],"footLeft":[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],"footRight":[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187],"cranial":[45,46,78,80,83,85,86,87,94,100,121,173,175,178,180,181,182,188,194,196,197],"mandible":[102],"ossicles":[200,201,202,203,204,205],"hyoid":[47],"clavicles":[60,167]},regionalFrames=new Map(Object.values(regionIds).flat().map(id=>[id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))]));
 let regionError='',regionalTask=null,regionalFetches=0,c20FieldRevision=0;
-const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
+const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(c21LigPreviewEnabled){c21LigInvalidate(true);jointDirty=true;}const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
 function updateSdfStatus(){const count=new Set(shoulderFields.map(f=>f.id)).size,el=document.getElementById('collisionLegend');el.textContent=regionError?'SDF · ошибка загрузки': 'SDF · '+count+'/'+(bones.length+dental.teeth.length);el.style.color='#49e879';}
 function preloadSdf(){if(regionalTask)return regionalTask;regionError='';const priority=['clavicles','sternum','cervical','thoracic','lumbar','sacral',...Object.keys(regionIds)];regionalTask=(async()=>{for(const key of new Set(priority)){if(regionalLoader.loaded().includes(key))continue;try{regionalFetches++;await regionalLoader.load(key);await new Promise(r=>setTimeout(r,0));}catch(e){regionError=String(e.message||e);console.warn('SDF load:',regionError);break;}}})().finally(()=>{regionalTask=null;updateSdfStatus();render();});updateSdfStatus();return regionalTask;}
 window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regionalLoader.bytes(),error:regionError,fieldIds:shoulderFields.slice(baseSdfCount).map(f=>f.id),ready:new Set(shoulderFields.map(f=>f.id)).size===bones.length+dental.teeth.length,fetches:regionalFetches});
@@ -345,6 +508,148 @@ function refreshCartilage(){airway.setVisible(showCartilage&&cartilageHas('airwa
 cartilageToggle.onclick=()=>{showCartilage=!showCartilage;refreshCartilage()};
 const cartilageSelect=document.getElementById('cartilageSelect');cartilageSelect.onchange=()=>setStructureSelection('cartilage',cartilageSelect.value==='all'?[]:[cartilageSelect.value]);
 window.anatomyCartilage=()=>({visible:showCartilage,filter:cartilageFilter,meshes:cartilageMeshes.length+articularMeshes.length+discs.length+menisci.length+labra.length+(pubic?1:0)+c16Discs.length+nasalMeshes.length+earMeshes.length+airway.diagnostics().meshes.length+7,airwayMeshes:airway.diagnostics().meshes.length+7,laryngealExtraMeshes:7,earMeshes:earMeshes.length,nasalMeshes:nasalMeshes.length,labrumMeshes:labra.length,costalMeshes:cartilageMeshes.length,articularMeshes:articularMeshes.length,vertices:cartilageCount+articularCount+discCount+meniscusCount+labrumCount+pubicCount+c16Count+nasalCount+earMeshes.reduce((n,m)=>n+m.rest.length/3,0),error:articularError||nasalError||earError||airway.diagnostics().error,contacts:articularMeshes.map(m=>({id:m.state.mesh.id,...m.status}))});
+// Read-only, opt-in shoulder contact audit. Missing SDF coverage is never
+// treated as a measured positive gap. Rest-shell geometry is deterministic;
+// this is discrete vertex sampling, not continuous triangle collision proof.
+if(c21LigPreviewEnabled||new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21CaptureFrame=()=>{
+ if(!showSkeleton)throw Error('C21 capture requires skeleton visibility');
+ draw();const w=c.width,h=c.height,rawPixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rawPixels);
+ const pixels=new Uint8ClampedArray(rawPixels.length);let foreground=0;
+ for(let y=0;y<h;y++){const off=y*w*4;pixels.set(rawPixels.subarray(off,off+w*4),(h-1-y)*w*4);}
+ for(let i=0;i<pixels.length;i+=4)if(Math.max(Math.abs(pixels[i]-27),Math.abs(pixels[i+1]-27),Math.abs(pixels[i+2]-30))>18)foreground++;
+ if(foreground<Math.max(100,w*h*.001))throw Error('C21 capture: empty rendered skeleton '+foreground);
+ const frame=document.createElement('canvas');frame.width=w;frame.height=h;frame.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0);
+ return {png:frame.toDataURL('image/png'),foreground,width:w,height:h};
+};
+if(c21LigPreviewEnabled||new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21ContactAudit=()=>{
+ if(!showCartilage||articularMeshes.length!==546||cartilageFilter!=='all'||!window.anatomyRegionalSdf().ready)throw Error('Load all cartilage and regional SDF first');
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length).map(f=>[f.id,f]));
+ const bounds=AnatomyRenderer.posedBounds(pose,bones),mobile=new Set([60,77,92,167,172,186]),rows=[],frames=new Map();
+ const inside=(p,b)=>p.every((v,k)=>v>=b.lo[k]-.1&&v<=b.hi[k]+.1),overlap=(a,b)=>a.lo.every((x,k)=>x<=b.hi[k]+1&&b.lo[k]<=a.hi[k]+1);
+ const range=id=>[bones[id][6]*6,id+1<bones.length?bones[id+1][6]*6:pose.length];
+ // Exact rest-vertex AABB, transformed back through a verified rigid SDF frame.
+ // This tighter bound explains conservative world-AABB false alarms; retain
+ // original unknown totals until the new diagnostic is independently validated.
+ const localBounds=new Map();
+ function localBox(id){if(localBounds.has(id))return localBounds.get(id);const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],[a,b]=range(id);for(let i=a;i<b;i+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],rest[i+k]);hi[k]=Math.max(hi[k],rest[i+k]);}const box={lo,hi};if(![...lo,...hi].every(Number.isFinite))throw Error('C21 local bounds '+id);localBounds.set(id,box);return box;}
+ function checkFrame(id){if(frames.has(id))return frames.get(id);const f=fields.get(id);if(!f)return null;const o=f.contactOrigin,u=f.contactAxes;let maxError=0,maxOrth=0;for(let i=0;i<3;i++)for(let j=0;j<3;j++)maxOrth=Math.max(maxOrth,Math.abs(c21Dot(u[i],u[j])-(i===j?1:0)));const [start,end]=range(id);for(let i=start;i<end;i+=6){const q=o.map((x,k)=>x+u[0][k]*rest[i]+u[1][k]*rest[i+1]+u[2][k]*rest[i+2]);maxError=Math.max(maxError,Math.hypot(q[0]-pose[i],q[1]-pose[i+1],q[2]-pose[i+2]));}const r={id,maxErrorMm:maxError,maxOrth,det:c21Dot(c21Cross(u[0],u[1]),u[2])};frames.set(id,r);if(!Number.isFinite(maxError)||maxError>.02||maxOrth>1e-5||Math.abs(r.det-1)>1e-5)throw Error('C21 SDF frame mismatch '+JSON.stringify(r));return r;}
+ function row(kind,id,opponent,part,thresholdMm){const f=fields.get(opponent);if(f)checkFrame(opponent);return {kind,id,opponent,part,thresholdMm,stepMm:f?(f.step||2):null,sampled:0,inGrid:0,unknown:0,unknownOutsideLocal:0,unknownMissingField:0,unknownOutsideGrid:0,unknownNonfinite:0,unknownWorldGate:0,outsideBounds:0,contradictory:0,penetrating:0,maxMm:0,loss:0,point:null};}
+ function sample(r,p){r.sampled++;const f=fields.get(r.opponent),contained=inside(p,bounds[r.opponent]);let d=null,q=null,reason='unknownMissingField';if(f){q=f.contactAxes.map(a=>c21Dot(a,p.map((x,k)=>x-f.contactOrigin[k])));const step=f.step||2,grid=q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));if(!grid)reason='unknownOutsideGrid';else if(!sdfContainsWorld(f,...p))reason='unknownWorldGate';else{reason='unknownNonfinite';const value=sdfSample(f,...q);if(Number.isFinite(value))d=value;}}
+ if(d===null){if(contained){r.unknown++;if(q&&!inside(q,localBox(r.opponent)))r.unknownOutsideLocal++;else r[reason]++;}else r.outsideBounds++;return;}
+ r.inGrid++;if(d< -r.thresholdMm&&!contained){r.contradictory++;return;}
+ const depth=Math.max(0,-d);if(depth>r.maxMm){r.maxMm=depth;r.point=p.slice();}if(depth>r.thresholdMm){r.penetrating++;r.loss+=depth*depth;}
+ }
+ for(let id=0;id<bones.length;id++)for(let opp=0;opp<bones.length;opp++){if(id===opp||!(mobile.has(id)||mobile.has(opp))||!overlap(bounds[id],bounds[opp]))continue;const r=row('bone',id,opp,'surface',1),[start,end]=range(id);for(let i=start;i<end;i+=6)sample(r,[pose[i],pose[i+1],pose[i+2]]);rows.push(r);}
+ const cart=articularMeshes.filter(x=>['shoulder','acromioclavicular','sternoclavicular'].includes(x.state.mesh.joint));
+ // Compare undeformed and current deformed shell geometry independently.
+ const renderedState=[],equilibriumState=[];
+ // Clone the exact runtime contact model: fixed time steps, independent of
+ // browser frame rate. Never mutate the displayed cartilage or its history.
+ const auditToWorld=(id,p)=>{const f=frameNow(articularFrames.get(id));return f[0].map((x,k)=>x+f[1][k]*p[0]+f[2][k]*p[1]+f[3][k]*p[2]);};
+ const auditContactSample=(id,p)=>{const f=fields.get(id);if(!f)return null;if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>c21Dot(a,q)));};
+ for(const entry of cart){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone)),pos=entry.state.pos,valid=!!pos&&pos.length>=m.baseVertexCount*6&&Array.from(pos).every(Number.isFinite);
+  renderedState.push({id:m.id,valid,active:!!entry.state.active,dirty:!!entry.dirty});
+  const eq=AnatomyArticular.create(m),contact=AnatomyArticularContact.create(eq),ctx={toWorld:auditToWorld,sample:auditContactSample,dt:.1,loadKey:'fixed-pose'};
+  AnatomyArticularContact.update(contact,ctx);
+  let steps=1;while(eq.active&&steps<160){AnatomyArticular.step(eq,contact.load,.1);steps++;}
+  const eqStatus=AnatomyArticularContact.update(contact,ctx),eqValid=Array.from(eq.pos).every(Number.isFinite);
+  equilibriumState.push({id:m.id,valid:eqValid,active:eq.active,steps:steps+1,missing:eqStatus.missing,complete:eqStatus.complete});
+  for(const opp of m.opponents)for(const part of ['base','outer'])for(const [kind,vertices] of [['cartilage',m.v],...(valid?[['cartilageRendered',pos]]:[]),...(eqValid?[['cartilageEquilibrium',eq.pos]]:[])]){const r=row(kind,m.id,opp,part,.1);for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*vertices[j]+f[2][k]*vertices[j+1]+f[3][k]*vertices[j+2]);sample(r,p);}rows.push(r);}}
+ // C21.10: diagnostic only. Sample legacy shoulder-band centrelines away
+ // from attachment zones; this does not certify full tube/mesh clearance.
+ const shoulderBands=[];
+ for(const band of v6Bands){
+  const k=band.k,scap=k===0?92:186,hum=joints[k].ids[0],curve=v6BandCurve(band.A.now,band.B.now,band.slack),state=v6BandState(band.A.now,band.B.now,band.slack);
+  const pts=[];for(let i=0;i<curve.points.length-1;i++)for(let j=0;j<4;j++){const u=(i+j/4)/(curve.points.length-1);if(u<=.1||u>=.9)continue;pts.push(curve.points[i].map((x,h)=>x+(curve.points[i+1][h]-x)*j/4));}
+  const attachError=(id,a)=>{const f=fields.get(id);if(!f)return null;checkFrame(id);const p=f.contactOrigin.map((x,h)=>x+f.contactAxes[0][h]*a.rest[0]+f.contactAxes[1][h]*a.rest[1]+f.contactAxes[2][h]*a.rest[2]);return Math.hypot(...c21Sub(p,a.now));};
+  const source='shoulder-band:'+k+':'+band.name,restMm=Math.hypot(...c21Sub(band.A.rest,band.B.rest)),lengthMm=state.L*1000,pathMm=curve.points.slice(1).reduce((n,p,i)=>n+Math.hypot(...c21Sub(p,curve.points[i])),0);
+  const bandBounds={lo:[0,1,2].map(i=>Math.min(...pts.map(p=>p[i]))),hi:[0,1,2].map(i=>Math.max(...pts.map(p=>p[i])))};
+  for(let opp=0;opp<bones.length;opp++){if(!overlap(bandBounds,bounds[opp]))continue;const r=row('ligamentCenterline',source,opp,'interior',.5);for(const p of pts)sample(r,p);rows.push(r);}
+  const radius=1.6*Math.sqrt(band.slack/Math.max(curve.L/1000,band.slack));
+  // Radius-aware SDF clearance at interior segment samples; missing or
+  // out-of-grid samples near a possible contact remain unknown.
+  const routeScore=(points,r,grad=false)=>{
+   let maxMm=0,loss=0,unknown=0,peak=null;const force=grad?points.map(()=>[0,0,0]):null,peakForce=grad?points.map(()=>[0,0,0]):null;
+   const valid=(f,q)=>{const step=f.step||2;return q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));};
+   for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);
+   for(let id=0;id<bones.length;id++){const box=bounds[id];if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}checkFrame(id);const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),local=localBox(id);const lower=Math.hypot(...q.map((x,k)=>Math.max(local.lo[k]-x,x-local.hi[k],0)));if(lower>r+.02)continue;
+    if(!valid(f,q)){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);
+    if(depth>maxMm){maxMm=depth;peak={bone:id,name:bones[id]?.[0],segment:i,fraction:w,point:p.slice()};if(grad)for(const v of peakForce)v.fill(0);}
+    loss+=depth*depth;
+    if(grad&&depth>0){
+     const g=q.map((_,k)=>{const a=q.slice(),b=q.slice();a[k]+=.5;b[k]-=.5;if(!valid(f,a)||!valid(f,b))return 0;const x=sdfSample(f,...a),y=sdfSample(f,...b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:0;});
+     const n=Math.hypot(...g);if(n>1e-8){const v=f.contactOrigin.map((_,k)=>(f.contactAxes[0][k]*g[0]+f.contactAxes[1][k]*g[1]+f.contactAxes[2][k]*g[2])/n);
+      for(const [idx,wgt] of [[i,1-w],[i+1,w]])for(let k=0;k<3;k++){force[idx][k]+=v[k]*depth*wgt;if(peak&&peak.bone===id&&peak.segment===i&&peak.fraction===w)peakForce[idx][k]=v[k]*depth*wgt;}
+     }
+    }
+   }}
+   return {maxMm,loss,unknown,peak,...(grad?{force,peakForce}:{})};
+  };
+  const route=selectBandRoute(curve.points,radius,routeScore);
+  // Distinguish an embedded attachment from an obstructed interior path.
+  // Rest attachment coordinates are procedural offsets, not registered entheses.
+  const attachmentProfile=(id,points,reverse)=>{const f=fields.get(id);if(!f)return {bone:id,available:false};checkFrame(id);const ordered=reverse?points.slice().reverse():points;const values=ordered.slice(0,5).map((p,i)=>{const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),step=f.step||2;const valid=q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));const d=valid?sdfSample(f,...q):null;return {index:i,signedMm:Number.isFinite(d)?d:null};});return {bone:id,name:bones[id]?.[0],available:true,values,firstNonnegative:values.find(x=>x.signedMm!==null&&x.signedMm>=0)?.index??null};};
+  const attachmentProfiles={original:[attachmentProfile(scap,curve.points,false),attachmentProfile(hum,curve.points,true)],candidate:[attachmentProfile(scap,route.points,false),attachmentProfile(hum,route.points,true)]};
+  // Project the humeral endpoint in the unposed field, never changing the
+  // registered anchors or the scapular/capsular side. A valid zero crossing
+  // is a geometric proposal, not proof of the correct anatomical footprint.
+  const hf=fields.get(hum),localSample=q=>{if(!hf)return null;const step=hf.step||2;return q.every((x,k)=>x>=hf.o[k]&&x<hf.o[k]+step*(hf.n[k]-1))?sdfSample(hf,...q):null;};
+  const projection=c21ProjectAttachment(band.B.rest,localSample);
+  let humeralProposal={...projection,clinicalValidated:false};
+  if(projection.valid){checkFrame(hum);const z=hf.contactOrigin.map((x,k)=>x+hf.contactAxes[0][k]*projection.point[0]+hf.contactAxes[1][k]*projection.point[1]+hf.contactAxes[2][k]*projection.point[2]);const slack=Math.hypot(...c21Sub(projection.point,band.A.rest))/1000*1.05,proposed=v6BandCurve(band.A.now,z,slack),pr=1.6*Math.sqrt(slack/Math.max(proposed.L/1000,slack));const seed=selectBandRoute(proposed.points,pr,routeScore),reroute=refineBandRoute(proposed.points,pr,seed,routeScore);
+   humeralProposal={...humeralProposal,worldPoint:z,slackMm:slack*1000,radiusMm:pr,baselinePathMm:proposed.points.slice(1).reduce((n,p,i)=>n+Math.hypot(...c21Sub(p,proposed.points[i])),0),route:reroute,improvedAgainstOriginal:reroute.final.unknown<=route.initial.unknown&&reroute.final.maxMm<=route.initial.maxMm+1e-6&&reroute.final.loss<=route.initial.loss+1e-6};
+  }
+  const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,attachmentProfiles,humeralProposal,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
+ }
+ const coverageKeys=['unknownOutsideLocal','unknownMissingField','unknownOutsideGrid','unknownNonfinite','unknownWorldGate'];
+ for(const r of rows){if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds||r.unknown!==coverageKeys.reduce((n,k)=>n+r[k],0))throw Error('C21 contact accounting');}
+ const coverage={};for(const kind of ['bone','cartilage','cartilageRendered','cartilageEquilibrium','ligamentCenterline']){const a=rows.filter(r=>r.kind===kind),counts=Object.fromEntries(coverageKeys.map(k=>[k,a.reduce((n,r)=>n+r[k],0)]));const byOpponent=new Map();for(const r of a){if(!r.unknown)continue;const x=byOpponent.get(r.opponent)||{id:r.opponent,name:bones[r.opponent]?.[0],unknown:0,...Object.fromEntries(coverageKeys.map(k=>[k,0]))};x.unknown+=r.unknown;for(const k of coverageKeys)x[k]+=r[k];byOpponent.set(r.opponent,x);}coverage[kind]={...counts,unresolved:coverageKeys.slice(1).reduce((n,k)=>n+counts[k],0),byOpponent:[...byOpponent.values()].sort((a,b)=>(b.unknown-b.unknownOutsideLocal)-(a.unknown-a.unknownOutsideLocal))};}
+ const sum=kind=>{const a=rows.filter(r=>r.kind===kind);return {rows:a.length,sampled:a.reduce((s,r)=>s+r.sampled,0),inGrid:a.reduce((s,r)=>s+r.inGrid,0),unknown:a.reduce((s,r)=>s+r.unknown,0),contradictory:a.reduce((s,r)=>s+r.contradictory,0),penetrating:a.reduce((s,r)=>s+r.penetrating,0),maxMm:Math.max(0,...a.map(r=>r.maxMm)),loss:a.reduce((s,r)=>s+r.loss,0)};};
+ const bone=sum('bone'),cartilage=sum('cartilage'),cartilageRendered=sum('cartilageRendered'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const renderedComplete=renderedState.length>0&&renderedState.every(x=>x.valid&&!x.active&&!x.dirty)&&cartilageRendered.rows===cartilage.rows;
+ const renderedClear=renderedComplete&&[bone,cartilageRendered].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const cartilageEquilibrium=sum('cartilageEquilibrium'),equilibriumComplete=equilibriumState.length>0&&equilibriumState.every(x=>x.valid&&!x.active&&x.complete)&&cartilageEquilibrium.rows===cartilage.rows;
+ const equilibriumClear=equilibriumComplete&&[bone,cartilageEquilibrium].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ const topPairs=kind=>rows.filter(r=>r.kind===kind&&(r.penetrating||r.unknown||r.contradictory)).sort((a,b)=>b.maxMm-a.maxMm||b.unknown-a.unknown||b.contradictory-a.contradictory).slice(0,12).map(({id,opponent,part,maxMm,penetrating,unknown,contradictory,loss})=>({id,opponent,sourceName:typeof id==='number'?bones[id]?.[0]:id,opponentName:bones[opponent]?.[0],part,maxMm,penetrating,unknown,contradictory,loss}));
+ const view=ikView(),marks=rows.filter(r=>r.penetrating>0&&r.point).map(r=>({kind:r.kind,id:r.id,opponent:r.opponent,depthMm:r.maxMm,point:r.point,pixel:projectIK(r.point,view)}));
+ if(c21LigPreviewEnabled){const eligible=shoulderBands.length===10&&shoulderBands.every(b=>b.humeralProposal.valid&&b.humeralProposal.improvedAgainstOriginal&&b.humeralProposal.route.final.unknown===0&&b.humeralProposal.route.points.length===13&&b.humeralProposal.route.points.flat().every(Number.isFinite));c21LigSnapshot=eligible?{pose:c20PoseRevision,fields:c20FieldRevision,paths:new Map(shoulderBands.map(b=>[b.id,{points:b.humeralProposal.route.points.map(p=>p.slice()),radiusMm:b.humeralProposal.radiusMm,initial:b.routeCandidate.initial,final:b.humeralProposal.route.final}]))}:null;if(!eligible&&c21LigActive){c21LigActive=false;jointDirty=true;render();c21LigUpdateUI();}}
+ const ligamentPaths=shoulderBands.map(b=>({id:b.id,name:b.name,side:b.side,radiusMm:b.radiusMm,accepted:b.routeCandidate.accepted,before:b.originalPoints.map(p=>projectIK(p,view)),after:b.routeCandidate.points.map(p=>projectIK(p,view)),initial:b.routeCandidate.initial,final:b.routeCandidate.final}));
+ return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,cartilageRendered,renderedState,renderedComplete,renderedClear,cartilageEquilibrium,equilibriumState,equilibriumComplete,equilibriumClear,coverage,shoulderBands,ligamentPaths,ligamentCenterline:sum('ligamentCenterline'),topPairs:{bone:topPairs('bone'),cartilage:topPairs('cartilage'),cartilageRendered:topPairs('cartilageRendered'),cartilageEquilibrium:topPairs('cartilageEquilibrium'),ligamentCenterline:topPairs('ligamentCenterline')},frames:[...frames.values()],marks,view:{width:view.w,height:view.h,scale:view.s,mag:view.mag},rows};
+};
+if(c21LigPreviewEnabled){
+ window.anatomyC21LigamentPreview=(enabled=true)=>{
+  if(enabled&&!c21LigCurrent())window.anatomyC21ContactAudit();
+  if(enabled&&!c21LigCurrent())throw Error('C21 ligament proposal does not satisfy the geometric comparison');
+  if(c21MotionEnabled){if(enabled)c21MotionCaptureSeed();else{c21MotionSeed=null;c21MotionCache=null;}}c21LigActive=!!enabled;showJoints=true;jointToggle.setAttribute('aria-pressed','true');jointDirty=true;c21LigUpdateUI();render();
+  return window.anatomyC21LigamentPreviewStatus();
+ };
+ window.anatomyC21LigamentPreviewStatus=()=>({active:c21LigActive&&c21LigCurrent(),count:c21LigActive&&c21LigCurrent()?c21LigSnapshot.paths.size:0,clinicalValidated:false,forceModelChanged:false,poseRevision:c20PoseRevision,paths:c21LigActive&&c21LigCurrent()?[...c21LigSnapshot.paths.entries()].map(([id,p])=>({id,radiusMm:p.radiusMm,points:p.points.map(q=>q.slice()),initial:p.initial,final:p.final})):[]});
+ window.anatomyC21MotionStatus=()=>{const c=c21MotionRefresh();return {active:!!(c21LigActive&&c21MotionSeed),poseRevision:c20PoseRevision,count:c?.paths.size||0,fallback:c?10-c.paths.size:10,ms:c?.ms??null,reports:c?.reports||[],clinicalValidated:false,forceModelChanged:false,cartilageForceCoupled:false};};
+ c21LigButton=c21NativeButton;c21LigStatus=document.getElementById('c21ShoulderStatus');c21LigUpdateUI();
+ c21LigButton.onclick=async()=>{
+  if(c21NativeBusy)return;
+  if(c21NativeActive){
+   c21NativeActive=false;window.anatomyC21LigamentPreview(false);c21ShoulderRuntime=c21FlexCandidate=c21ScCandidate=c21MotionEnabled=false;c21LigInvalidate();applyPose();c21LigUpdateUI();return;
+  }
+  c21NativeBusy=true;c21LigButton.disabled=true;c21LigStatus.textContent='Подготовка суставных поверхностей…';
+  try{
+   stopPoseLoop();cancelBend();
+   if(!showCartilage||cartilageFilter!=='all')setStructureSelection('cartilage',[],true);
+   preloadSdf();
+   const deadline=performance.now()+60000;
+   while(!window.anatomyRegionalSdf().ready||articularMeshes.length!==546){if(performance.now()>deadline||regionError||articularError)throw Error('Не загружены поля или хрящи');await new Promise(ok=>setTimeout(ok,100));}
+   stopPoseLoop();cancelBend();ikTarget=null;ikDrag=null;
+   c21ShoulderRuntime=c21FlexCandidate=c21ScCandidate=c21MotionEnabled=true;
+   c21LigInvalidate();applyPose();
+   window.anatomyC21LigamentPreview(true);c21NativeActive=true;c21LigUpdateUI();
+  }catch(err){
+   c21NativeActive=false;c21LigActive=false;c21ShoulderRuntime=c21FlexCandidate=c21ScCandidate=c21MotionEnabled=false;c21LigInvalidate();applyPose();c21LigUpdateUI();c21LigStatus.textContent='Сохранён исходный режим: '+String(err.message||err);
+  }finally{c21NativeBusy=false;c21LigButton.disabled=false;}
+ };
+ window.anatomyC21InApp=()=>({enabled:c21NativeActive,busy:c21NativeBusy,experimental:true,clinicalValidated:false});
+
+}
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
 function articularVertices(){const profile=window.anatomyC20Profile===true?{start:performance.now(),updated:0,reused:0,contactMs:0,packingMs:0,combineMs:0}:null;const now=performance.now(),dt=articularTime?Math.min(.1,(now-articularTime)/1000):.016;articularTime=now;
@@ -383,9 +688,16 @@ function drawCartilage(){if(cartilageHas('airway')){airway.draw();softTissue.dra
 function layerUI(){document.getElementById('layer').setAttribute('aria-pressed',String(showMuscles));document.getElementById('skeletal').setAttribute('aria-pressed',String(showSkeleton));render();}
 document.getElementById('layer').onclick=()=>{showMuscles=!showMuscles;if(showMuscles)musclePreview?.loadDefault();layerUI()};document.getElementById('skeletal').onclick=()=>{showSkeleton=!showSkeleton;layerUI()};
 
-js.onchange=()=>syncJoint();motion.onchange=()=>syncJoint(false);let bendFrame=0,bendTarget=null,bendPointer=null;
+js.onchange=()=>syncJoint();motion.onchange=()=>syncJoint(false);let bendFrame=0,bendTarget=null,bendPointer=null,c21BendFallbacks=0;
 function cancelBend(){if(bendFrame)cancelAnimationFrame(bendFrame);bendFrame=0;bendTarget=null;bendPointer=null;}
-function bendStep(){bendFrame=0;if(!bendTarget)return;const {m,value}=bendTarget;bendTarget=null;if(m!==joints[+js.value].m[+motion.value])return;const old=m.value;const target=Math.max(m.lo,Math.min(m.hi,value));m.value=target;if(window.anatomyHybrid&&Math.abs(target-old)>.25){try{m.value=window.anatomyHybrid.step(old,target,m.lo,m.hi,+js.value,+motion.value,window.anatomyDeltoidLoads());if(Math.abs(target-m.value)>.25){bendTarget={m,value:target};bendFrame=requestAnimationFrame(bendStep);}else m.value=target;}catch(e){console.error(e);m.value=target;}}if(old===m.value)return;if(pelvis.m.includes(m))constrainPelvisRotation(m,old);syncJoint(false);applyPose();if(footLocks.some(f=>f.m.includes(m)))captureFeet();}
+function bendStep(){bendFrame=0;if(!bendTarget)return;const {m,value,steps=0}=bendTarget;bendTarget=null;if(m!==joints[+js.value].m[+motion.value])return;const old=m.value;const target=Math.max(m.lo,Math.min(m.hi,value));m.value=target;if(window.anatomyHybrid&&Math.abs(target-old)>.25){try{m.value=window.anatomyHybrid.step(old,target,m.lo,m.hi,+js.value,+motion.value,window.anatomyDeltoidLoads());if(Math.abs(target-m.value)>.25){
+ // In the experimental shoulder mode the bounded hybrid controller must
+ // not spin forever at a passive-force equilibrium. Finish the requested
+ // kinematic command only if the preview solver stalls or exceeds budget.
+ const shoulderPreview=c21ShoulderRuntime&&(+js.value===0||+js.value===6),progress=Math.abs(target-old)-Math.abs(target-m.value);
+ if(shoulderPreview&&(steps>=119||progress<1e-5)){m.value=target;c21BendFallbacks++;}
+ else{bendTarget={m,value:target,steps:steps+1};bendFrame=requestAnimationFrame(bendStep);}
+ }else m.value=target;}catch(e){console.error(e);m.value=target;}}if(old===m.value)return;if(pelvis.m.includes(m))constrainPelvisRotation(m,old);syncJoint(false);applyPose();if(footLocks.some(f=>f.m.includes(m)))captureFeet();}
 function targetBend(v){const m=joints[+js.value].m[+motion.value];bendTarget={m,value:v};if(!bendFrame)bendFrame=requestAnimationFrame(bendStep);}
 function pointerBend(e){const r=bend.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-8.5)/Math.max(1,r.width-17))),m=joints[+js.value].m[+motion.value];targetBend(m.lo+f*(m.hi-m.lo));}
 bend.oninput=()=>targetBend(Number(bend.value)||0);
@@ -459,7 +771,7 @@ bend.addEventListener('pointerdown',()=>stopPoseLoop(true),true);
 bend.addEventListener('input',()=>stopPoseLoop(true),true);
 document.getElementById('v6move')?.addEventListener('click',()=>stopPoseLoop(true),true);
 window.anatomyPosePlayback=()=>({selected:poseSelect.value,playing:poseLoop,phase:posePhase});
-window.anatomyUpdateBusy=()=>poseLoop||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
+window.anatomyUpdateBusy=()=>c21NativeBusy||poseLoop||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
 poseUI();
 
 const structureSelections={bone:selectedBones,muscle:muscleSelections,cartilage:cartilageSelections,ligament:ligamentSelections,organ:organSelections,nerve:nerveSelections,vascular:new Set(),lymph:new Set()};

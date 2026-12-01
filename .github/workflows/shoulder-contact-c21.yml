@@ -1,0 +1,67 @@
+name: C21 shoulder contact measurements
+on:
+  workflow_dispatch:
+  push:
+    branches: ['c21-in-app-v110']
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','tests/shoulder-in-app-c21.cjs','index.html','sw.js','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
+  pull_request:
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','tests/shoulder-in-app-c21.cjs','index.html','sw.js','tools/evaluate-c21-contact.cjs','.github/workflows/shoulder-contact-c21.yml']
+concurrency:
+  group: c21-contact-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      C21_BROWSER: ${{ matrix.browser }}
+      C21_MOTION: ${{ github.ref_name == 'c21-in-app-v110' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: |
+          node --check engine.js
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/shoulder-in-app-c21.cjs
+          node tests/shoulder-contact-c21.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c21-contact-report-${{ matrix.browser }}
+          path: c21-contact-report/
+  release-gate:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/evaluate-c21-contact.cjs --selftest
+      - uses: actions/download-artifact@v4
+        with:
+          name: c21-contact-report-chromium
+          path: gate-input/chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: c21-contact-report-webkit
+          path: gate-input/webkit
+      - name: Evaluate both browser reports
+        run: |
+          mkdir -p gate-output
+          set +e
+          node tools/evaluate-c21-contact.cjs gate-input/chromium/chromium.json gate-input/webkit/webkit.json > gate-output/decision.json
+          code=$?
+          set -e
+          node -e 'const r=require("./gate-output/decision.json");for(const b of r.results)console.log(b.browser+": regression="+!b.noRegression+", measuredClear="+b.measuredClear+", liveClear="+b.liveClear);console.log("Release eligible: "+r.releaseEligible)' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c21-release-decision
+          path: gate-output/

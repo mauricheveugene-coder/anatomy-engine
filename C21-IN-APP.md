@@ -1,0 +1,2 @@
+# C21 native integration / V110
+Based on main e2a92e54b379a112485c3e90c6cf4e12333910c9. V110 lymphatic system, organ and muscle updates preserved. Experimental shoulder mode off by default; embedded on the Anatomy island. WebKit tested on the earlier V100 integration (25 motion poses, 250 accepted bands); V110 requires its own tests. Residual contacts and anatomical attachment validation prevent clearance release.
