@@ -572,3 +572,22 @@ assert.equal(rotationEvidence.clinicalValidated,false);
 assert.throws(()=>A.kneeRotationEvidence('PCL',32,[{id:'PCL',internalDeg:18,rotatedChordMm:33}]));
 assert.throws(()=>A.kneeRotationEvidence('PCL',32,[{id:'ACL',internalDeg:0,rotatedChordMm:33}]));
 console.log('PASS rotation sensitivity benchmark against extension chord');
+
+// Stage 36: candidate footprints on actual bones, not in the production list.
+const pclCandidate=A.createPclCandidates(bones,v,anchor);
+assert.equal(pclCandidate.bands.length+pclCandidate.errors.length*2,4);
+assert.equal(l.length,8);
+for(const b of pclCandidate.bands){
+ assert(b.candidateOnly);assert(b.separationMm.every(x=>x>=1));
+ assert(b.registrationMm.every(x=>Number.isFinite(x)&&x<=25));
+ assert(A.auditTopology(A.mesh(b)).closed);
+}
+const pclLeft=pclCandidate.bands.filter(b=>b.side==='left');
+if(pclLeft.length===2){
+ const unchanged=JSON.stringify(A.diagnostics(pclCandidate.bands.filter(b=>b.side==='right')));
+ const beforeLeft=A.diagnostics(pclLeft);
+ for(const b of pclLeft)b.B.now[1]+=5;
+ assert(A.diagnostics(pclLeft).every((b,i)=>Math.abs(b.to[1]-beforeLeft[i].to[1]-5)<1e-8));
+ assert.equal(JSON.stringify(A.diagnostics(pclCandidate.bands.filter(b=>b.side==='right'))),unchanged);
+}
+console.log('PCL_CANDIDATE_REGISTRATION '+JSON.stringify({models:pclCandidate.bands.length,errors:pclCandidate.errors,diagnostics:A.diagnostics(pclCandidate.bands)}));
