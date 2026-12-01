@@ -115,3 +115,20 @@ for(const [id,pivot,axis] of [[60,[13,-139,1320],[0,-1,0]],[92,[139,-65,1332],[0
  for(const a of byBone.get(id)||[])a.now=a.rest.slice();
 }
 console.log('PASS 17 shoulder girdle bands, independent clavicle/scapula motion, fixed same-bone length');
+
+const spinalChain=[24,8,11,14,17,19,5,7,10,13,16,18,20,21,22,1,2,3,4,6,9,12,15,195];
+const spinal=A.createSpine(bones,v,anchor,spinalChain);assert.deepEqual(spinal.errors,[]);
+const spd=A.diagnostics(spinal.bands);assert.equal(spd.length,164);assert.equal(new Set(spd.map(x=>x.id)).size,164);
+assert(spd.every(x=>x.restLengthMm>.5&&x.registrationMm.every(d=>d<=25)));
+assert.equal(A.vertices(spinal.bands).length,164*260*18);
+for(const i of [1,5,10,17,22]){
+ const id=spinalChain[i],pivot=handCenter(id);
+ for(const axis of [[1,0,0],[0,1,0],[0,0,1]])for(const angle of [-8,0,8]){
+  const q={axis,pivot,angle,shift:[0,0,0]};
+  for(const a of byBone.get(id)||[])a.now=rot(a.rest,q);
+  for(const x of A.diagnostics(spinal.bands)){const b=spd.find(y=>y.id===x.id);assert(close(x.from,x.bones[0]===id?rot(b.from,q):b.from));assert(close(x.to,x.bones[1]===id?rot(b.to,q):b.to));assert(Number.isFinite(x.strain));}
+  assert(A.vertices(spinal.bands).every(Number.isFinite));
+ }
+ for(const a of byBone.get(id)||[])a.now=a.rest.slice();
+}
+console.log('PASS 164 spinal bands, separate vertebral anchors and three-axis geometry sweep');
