@@ -4,7 +4,7 @@ let seed=20;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294
 for(let i=0;i<2000;i++){
  const lo=Array.from({length:3},()=>random()*2000-1000),hi=lo.map(x=>x+random()*300+1);
  const v={a:random()*6.28,pitch:random()*6.28,roll:random()*6.28,f:.8+random()*.4,s:.12,w:390,h:600,mag:.65+random()*7.35,panX:random()*1000-500,panY:random()*1000-500};
- const b=R.projectBounds({lo,hi},v);
+ v.projection=R.projection(v);const b=R.projectBounds({lo,hi},v);
  for(let j=0;j<20;j++){
   const p=lo.map((x,k)=>x+random()*(hi[k]-x));
   const x=p[0]*Math.cos(v.a)+(p[1]+100)*Math.sin(v.a),z=-p[0]*Math.sin(v.a)+(p[1]+100)*Math.cos(v.a),y=p[2]-782.895;
@@ -17,7 +17,7 @@ for(let i=0;i<2000;i++){
 assert.equal(R.resolutionScale(1),.75);assert.equal(R.resolutionScale(2),1);
 console.log('C20_CULLING_MATH '+JSON.stringify({cases:2000,points:40000,passed:true}));
 const packed=new Float32Array(2*3*6);for(let i=0;i<6;i++){packed[i*6]=i<3?0:10000;packed[i*6+2]=782.895;}
-const clusters=R.triangleClusters(packed,1),ranges=R.visibleTriangleRanges(clusters,{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:2,panX:0,panY:0});
+const clusters=R.triangleClusters(packed,1),ranges=R.visibleTriangleRanges(clusters,{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:2,panX:0,panY:-330});
 assert.equal(ranges.submitted,3);assert.equal(ranges.hidden,3);assert.equal(ranges.ranges.length,1);assert.equal(ranges.ranges[0].first,0);
 // Deterministic active frame timing tests, separate from CI browser performance.
 const adaptive=R.adaptiveState();let tm=1000;
