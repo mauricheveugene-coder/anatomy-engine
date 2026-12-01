@@ -695,6 +695,7 @@ function m38Relax(m,out){
  const a=m.m38,base=a.backup,p=a.work,e=m.m35Edges,start=m.offset*6;
  for(let i=0;i<base.length;i++)base[i]=out[start+Math.floor(i/3)*6+i%3];
  p.set(base);const before=m38Metrics(m,base);
+ if(before.max<=.10)return {id:m.id,pinned:a.pinned,vertices:a.sampled,before,after:before,accepted:true,maxShift:0,rejectedTriangleFlips:0,areaRatio:1,skipped:true};
  for(let pass=0;pass<5;pass++){
   for(let i=0;i<e.a.length;i++){
    const ia=e.a[i],ib=e.b[i],A=ia*3,B=ib*3,wa=a.mobility[ia],wb=a.mobility[ib],den=wa+wb;if(den<=0)continue;
