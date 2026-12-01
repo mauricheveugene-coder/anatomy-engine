@@ -27,21 +27,32 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     if(['abduction180','flexion90','combined90-56'].includes(label)){
      if(await page.locator('#skeletal').getAttribute('aria-pressed')!=='true')await clickControl(page,'skeletal');
      const frame=await page.evaluate(()=>window.anatomyC21CaptureFrame());assert(frame.foreground>100);
-     await page.evaluate(async png=>{const r=document.getElementById('c').getBoundingClientRect(),img=document.createElement('img');img.id='c21CapturedFrame';img.src=png;Object.assign(img.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',pointerEvents:'none',zIndex:'9998'});await img.decode();document.body.append(img);},frame.png);
+     const prefix='c21-contact-report/'+name+'-'+mode+'-'+label;
+     const savePng=(suffix,png)=>{assert(png.startsWith('data:image/png;base64,'));fs.writeFileSync(prefix+suffix+'.png',Buffer.from(png.split(',')[1],'base64'));};
+     savePng('',frame.png);
      console.log('C21_FRAME '+JSON.stringify({name,mode,label,width:frame.width,height:frame.height,foreground:frame.foreground}));
-     try{
-     await page.screenshot({path:'c21-contact-report/'+name+'-'+mode+'-'+label+'.png'});
-     await page.evaluate(({marks,view})=>{const base=document.getElementById('c'),r=base.getBoundingClientRect(),overlay=document.createElement('canvas');overlay.id='c21AuditMarks';overlay.width=Math.round(r.width*2);overlay.height=Math.round(r.height*2);Object.assign(overlay.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',pointerEvents:'none',zIndex:'9999'});document.body.append(overlay);const ctx=overlay.getContext('2d');ctx.scale(2*r.width/view.width,2*r.height/view.height);ctx.strokeStyle='#ff3030';ctx.lineWidth=1.5;for(const m of marks){const [x,y]=m.pixel,d=Math.max(2,Math.min(7,m.depthMm));ctx.beginPath();ctx.moveTo(x-d,y-d);ctx.lineTo(x+d,y+d);ctx.moveTo(x-d,y+d);ctx.lineTo(x+d,y-d);ctx.stroke();}ctx.fillStyle='#ff7070';ctx.font='11px system-ui';ctx.fillText('Red: deepest sampled penetration per pair ('+marks.length+')',8,view.height-12);},audit);
-     try{await page.screenshot({path:'c21-contact-report/'+name+'-'+mode+'-'+label+'-marked.png'});}finally{await page.evaluate(()=>document.getElementById('c21AuditMarks')?.remove());}
+     const composite=async variant=>page.evaluate(async ({png,marks,paths,view,variant})=>{
+       const img=new Image();img.src=png;await img.decode();
+       const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+       const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+       ctx.scale(canvas.width/view.width,canvas.height/view.height);
+       if(variant==='marked'){
+        ctx.strokeStyle='#ff3030';ctx.lineWidth=1.5;
+        for(const m of marks){const [x,y]=m.pixel,d=Math.max(2,Math.min(7,m.depthMm));ctx.beginPath();ctx.moveTo(x-d,y-d);ctx.lineTo(x+d,y+d);ctx.moveTo(x-d,y+d);ctx.lineTo(x+d,y-d);ctx.stroke();}
+        ctx.fillStyle='#ff7070';ctx.font='11px system-ui';ctx.fillText('Red: deepest sampled penetration per pair ('+marks.length+')',8,view.height-12);
+       }else{
+        ctx.lineJoin='round';ctx.lineCap='round';
+        for(const p of paths){const pts=p[variant];ctx.strokeStyle=variant==='before'?'#ff6868':p.accepted?'#47db91':'#f1c653';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<pts.length;i++){const [x,y]=pts[i];if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}ctx.stroke();ctx.fillStyle='#6fb8ff';for(const [x,y] of [pts[0],pts.at(-1)]){ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();}}
+        ctx.fillStyle='#161619';ctx.fillRect(4,4,Math.min(view.width-8,300),34);ctx.fillStyle='#fff';ctx.font='11px system-ui';ctx.fillText(variant==='before'?'Original ligament paths (projected)':'Candidate paths (green improved; yellow unchanged)',8,17);ctx.fillText('Diagnostic overlay; blue = fixed attachments',8,30);
+       }
+       return canvas.toDataURL('image/png');
+     },{png:frame.png,marks:audit.marks,paths:audit.ligamentPaths,view:audit.view,variant});
+     savePng('-marked',await composite('marked'));
      if(mode==='c21-sc'){
       assert.equal(audit.ligamentPaths.length,10);
       for(const path of audit.ligamentPaths){assert.equal(path.before.length,13);assert.equal(path.after.length,13);assert.deepEqual(path.before[0],path.after[0]);assert.deepEqual(path.before[12],path.after[12]);assert(path.before.flat().every(Number.isFinite)&&path.after.flat().every(Number.isFinite));}
-      for(const variant of ['before','after']){
-       await page.evaluate(({paths,view,variant})=>{const r=document.getElementById('c').getBoundingClientRect(),overlay=document.createElement('canvas');overlay.id='c21BandPaths';overlay.width=Math.round(r.width*2);overlay.height=Math.round(r.height*2);Object.assign(overlay.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',pointerEvents:'none',zIndex:'9999'});document.body.append(overlay);const ctx=overlay.getContext('2d');ctx.scale(2*r.width/view.width,2*r.height/view.height);ctx.lineJoin='round';ctx.lineCap='round';for(const p of paths){const pts=p[variant];ctx.strokeStyle=variant==='before'?'#ff6868':p.accepted?'#47db91':'#f1c653';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<pts.length;i++){const [x,y]=pts[i];if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}ctx.stroke();ctx.fillStyle='#6fb8ff';for(const [x,y] of [pts[0],pts.at(-1)]){ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();}}ctx.fillStyle='#161619';ctx.fillRect(4,4,Math.min(view.width-8,300),34);ctx.fillStyle='#fff';ctx.font='11px system-ui';ctx.fillText(variant==='before'?'Original ligament paths (projected)':'Candidate paths (green improved; yellow unchanged)',8,17);ctx.fillText('Diagnostic overlay; blue = fixed attachments',8,30);},{paths:audit.ligamentPaths,view:audit.view,variant});
-       try{await page.screenshot({path:'c21-contact-report/'+name+'-'+mode+'-'+label+'-ligament-'+variant+'.png'});}finally{await page.evaluate(()=>document.getElementById('c21BandPaths')?.remove());}
-      }
+      for(const variant of ['before','after'])savePng('-ligament-'+variant,await composite(variant));
      }
-     }finally{await page.evaluate(()=>document.getElementById('c21CapturedFrame')?.remove());}
     }
    }
    assert.deepEqual(errors,[]);results[mode]=poses;
