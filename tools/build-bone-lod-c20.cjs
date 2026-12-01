@@ -1,0 +1,18 @@
+// Generate render-only bone LODs from the actual packed C17 skeleton. No external geometry.
+// Keep original vertex buffers and pose transforms; reduce only index lists.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {raw,ix,bones}=vm.runInNewContext(fs.readFileSync('skeleton-data.js','utf8')+'\n;({raw,ix,bones})');
+const v=new Int16Array(Uint8Array.from(Buffer.from(raw,'base64')).buffer),indices=new Uint16Array(Uint8Array.from(Buffer.from(ix,'base64')).buffer);
+function fingerprint(){let h=2166136261;for(const s of [raw,ix])for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return (h>>>0).toString(16);}
+function topology(t,n){const edges=new Map();for(let i=0;i<t.length;i+=3)for(let k=0;k<3;k++){const a=t[i+k],b=t[i+(k+1)%3],key=Math.min(a,b)*n+Math.max(a,b),e=edges.get(key)||[0,0];e[0]++;e[1]+=a<b?1:-1;edges.set(key,e);}let boundary=0,nonmanifold=0,inconsistent=0;const locked=new Uint8Array(n);for(const [key,[count,dir]] of edges){if(count===1)boundary++;else if(count!==2)nonmanifold++;else if(dir!==0)inconsistent++;if(count!==2||dir!==0){locked[Math.floor(key/n)]=1;locked[key%n]=1;}}return {boundary,nonmanifold,inconsistent,locked};}
+function simplify(original,base,n,cellMm,reference){const p=(i,k)=>v[(base+i)*3+k]/10;const parent=Int32Array.from({length:n},(_,i)=>i),cell=Array.from({length:n},(_,i)=>[0,1,2].map(k=>Math.floor(p(i,k)/cellMm)).join(','));function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+for(let i=0;i<original.length;i+=3)for(let k=0;k<3;k++){const a=original[i+k],b=original[i+(k+1)%3];if(!reference.locked[a]&&!reference.locked[b]&&cell[a]===cell[b]){const x=root(a),y=root(b);if(x!==y)parent[Math.max(x,y)]=Math.min(x,y);}}
+const result=[],seen=new Set();let errorMm=0,flipped=0;for(let i=0;i<n;i++){const j=root(i);errorMm=Math.max(errorMm,Math.hypot(p(i,0)-p(j,0),p(i,1)-p(j,1),p(i,2)-p(j,2)));}
+function normal(a,b,c){const u=[0,1,2].map(k=>p(b,k)-p(a,k)),w=[0,1,2].map(k=>p(c,k)-p(a,k));return [u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];}
+for(let i=0;i<original.length;i+=3){const old=[original[i],original[i+1],original[i+2]],t=old.map(root);if(new Set(t).size!==3)continue;const a=normal(...old),b=normal(...t);if(Math.hypot(...b)<1e-8||a.reduce((s,x,k)=>s+x*b[k],0)<=0){flipped++;continue;}const key=t.slice().sort((a,b)=>a-b).join(',');if(seen.has(key))continue;seen.add(key);result.push(...t);}
+if(flipped||result.length<12||result.length>original.length*.90)return null;const top=topology(result,n);if(top.boundary>reference.boundary||top.nonmanifold>reference.nonmanifold||top.inconsistent>reference.inconsistent)return null;
+return {count:result.length,errorMm,indices:Buffer.from(Uint16Array.from(result).buffer).toString('base64')};}
+const entries=bones.map((b,i)=>{const end=i+1<bones.length?bones[i+1][6]:v.length/3,n=end-b[6],original=indices.slice(b[4],b[4]+b[5]),top=topology(original,n);return {id:i,originalCount:original.length,levels:[1.6,3.2,6.4].map(cell=>simplify(original,b[6],n,cell,top))};});
+const report={format:'anatomy-bone-lod-v1',fingerprint:fingerprint(),boneCount:bones.length,entries};
+const original=indices.length/3,summary=[0,1,2].map(i=>({level:i+1,eligible:entries.filter(e=>e.levels[i]).length,triangles:entries.reduce((s,e)=>s+(e.levels[i]?.count||e.originalCount)/3,0)}));
+assert(entries.some(e=>e.levels.some(Boolean)),'no safe reductions');fs.writeFileSync('bone-lod-c20.json',JSON.stringify(report));console.log('C20_LOD_GENERATED '+JSON.stringify({original,summary,bytes:fs.statSync('bone-lod-c20.json').size,scope:'render-only index clustering, conservative topology gates, not anatomical validation'}));
