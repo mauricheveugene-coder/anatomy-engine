@@ -1,0 +1,82 @@
+// Original procedural laryngeal completion + registered eye meshes. Educational, not clinical CT segmentation.
+const AnatomySoftTissue=(()=>{
+ const origin=[0,-102,1387.2],eyeCenters=[[-34,-164,1519],[33,-164,1519]];
+ const palette={sclera:[.91,.86,.81],iris:[.28,.43,.36],cornea:[.80,.93,.97],lens:[.055,.046,.041],retina:[.52,.23,.16],'optic-nerve':[.79,.65,.43],cartilage:[.25,.68,.82]};
+ const kinds={sclera:0,iris:1,cornea:2,'optic-nerve':3,lens:4,retina:5,cartilage:6};
+ // Closed cross-section loft. Rings are deliberately asymmetric, with independent widths, thicknesses and centerlines.
+ function loft(id,profiles,shape,side=1){
+  const v=[],tri=[],N=40;
+  for(let i=0;i<profiles.length;i++){const [x,y,z,rx,ry]=profiles[i];for(let j=0;j<N;j++){const a=j*Math.PI*2/N,co=Math.cos(a),si=Math.sin(a),s=shape(a,i/(profiles.length-1));const p=[side*(x+rx*co*s),y+ry*si*s,z+.12*Math.sin(a*3+i*.45)];v.push(...p.map(q=>+q.toFixed(5)));}}
+  for(let i=0;i<profiles.length-1;i++)for(let j=0;j<N;j++){let a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;tri.push(a,b,c,b,d,c);}
+  for(const end of [0,profiles.length-1]){const k=v.length/3,[x,y,z]=profiles[end];v.push(side*x,y,z);for(let j=0;j<N;j++){let a=end*N+j,b=end*N+(j+1)%N;tri.push(...(end===0?[k,b,a]:[k,a,b]));}}
+  if(side<0)for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];
+  return {id,role:'cartilage',v,tri};
+ }
+ function larynx(){
+  const m=[],leaf=(a,t)=>1+.035*Math.sin(3*a+2*t)+.018*Math.cos(7*a-5*t),triangular=(a,t)=>1+.20*Math.cos(3*a+.55)*(1-t*.55)+.035*Math.sin(5*a+3*t);
+  m.push(loft('epiglottis',[[0,-15,28,1.35,.8],[0,-14,31,2.4,1.0],[.15,-12.5,35,5.4,1.25],[.25,-10,40,9.3,1.3],[.15,-7,45,11,1.2],[-.2,-4.5,50,10.4,1.05],[-.4,-3.6,54,7.4,.75],[-.3,-4,56.5,2.4,.35],[-.2,-4,57.1,.4,.18]],leaf));
+  for(const side of [-1,1]){const label=side<0?'right':'left',delta=side<0?.12:0;
+   m.push(loft(label+'-arytenoid',[[5.1,7.6,20.95,2.7,2.1],[5.3,7.1,22.0,3.8,3.8],[5.2,6.1,23.8,3.1,4.6],[5.1,7.4,26.5,2.5,2.45],[4.8,8.0,29.3+delta,1.7,1.5],[4.3,8.4,31.8+delta,.78,.70]],triangular,side));
+   m.push(loft(label+'-corniculate',[[4.3,8.4,31.85+delta,.82,.72],[4.2,8.55,32.6+delta,1.2,1.05],[3.9,8.8,33.8+delta,.9,.72],[3.6,9,35+delta,.3,.28]],leaf,side));
+   m.push(loft(label+'-cuneiform',[[8.2,2.3,29.8+delta,.42,.45],[8.0,2.0,31.3+delta,1.05,.85],[7.7,1.5,34+delta,1.2,1.1],[7.2,.7,36.5+delta,.8,.75],[6.9,.4,37.7+delta,.25,.3]],leaf,side));
+  }return m;
+ }
+ function check(m){
+  if(!Array.isArray(m.v)||m.v.length%3||m.v.length/3>=65536||!m.v.every(Number.isFinite)||!Array.isArray(m.tri)||m.tri.length%3)throw Error('Mesh layout '+m.id);
+  const n=m.v.length/3,edges=new Map(),normal=new Float32Array(m.v.length);let volume=0;
+  for(let i=0;i<m.tri.length;i+=3){const t=m.tri.slice(i,i+3);if(t.some(a=>!Number.isInteger(a)||a<0||a>=n))throw Error('Index '+m.id);const [a,b,c]=t.map(x=>x*3),u=[0,1,2].map(k=>m.v[b+k]-m.v[a+k]),w=[0,1,2].map(k=>m.v[c+k]-m.v[a+k]),cross=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];if(Math.hypot(...cross)<1e-10)throw Error('Degenerate face '+m.id);
+   for(let j=0;j<3;j++){let x=t[j],y=t[(j+1)%3],key=Math.min(x,y)+':'+Math.max(x,y);let e=edges.get(key)||[0,0];e[0]++;e[1]+=x<y?1:-1;edges.set(key,e);}
+   volume+=(m.v[a]*cross[0]+m.v[a+1]*cross[1]+m.v[a+2]*cross[2])/6;for(const j of [a,b,c])for(let k=0;k<3;k++)normal[j+k]+=cross[k];
+  }
+  if([...edges.values()].some(e=>e[0]!==2||e[1]!==0)||Math.abs(volume)<1e-8)throw Error('Open or inconsistent mesh '+m.id);
+  const sign=volume<0?-1:1,tri=new Uint16Array(m.tri);if(sign<0)for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];
+  for(let i=0;i<normal.length;i+=3){const l=Math.hypot(normal[i],normal[i+1],normal[i+2])||1;for(let k=0;k<3;k++)normal[i+k]*=sign/l;}
+  return {normal,tri,volume:Math.abs(volume)};
+ }
+ function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status}){
+  let program=null,eyes=[],loading=null,error='',showEyes=true,eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
+  const setup=(m,frame,center,eye)=>{const a=check(m);return {id:m.id,role:m.role,frame,center,eye,local:new Float32Array(m.v),normal:a.normal,tri:a.tri,out:new Float32Array(m.v.length*3),key:'',vbo:null,ebo:null};};
+  const cart=larynx().map(m=>setup(m,larynxFrame,origin,false));
+  const names=['rot','tilt','twist','scale','factor','camera'];
+  function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+  function init(){if(program)return;const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,`
+   attribute vec3 pos,norm,localPos;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying vec3 qLocal,nView;void main(){
+   qLocal=localPos;float x=pos.x*rot.x+(pos.y+100.0)*rot.y,z=-pos.x*rot.y+(pos.y+100.0)*rot.x,y=pos.z-782.895;
+   vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x);q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x);
+   gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);
+   vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);nView=n;
+   }`));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`
+   precision mediump float;varying vec3 qLocal,nView;uniform vec3 base;uniform int kind;
+   void main(){vec3 n=normalize(nView),l=normalize(vec3(-.32,.48,-1.0));float light=.52+.48*abs(dot(n,l));float r=length(qLocal.xy),a=atan(qLocal.y,qLocal.x);vec3 c=base;float alpha=1.;
+   if(kind==0){float f=sin(qLocal.x*1.1+sin(qLocal.y*.8))*sin(qLocal.z*.91+sin(qLocal.x));float vein=pow(max(0.,cos(15.*a+2.*sin(4.*a)+1.2*r+sin(qLocal.z))),22.)*.14*smoothstep(5.5,11.,r);c+=vec3(.02,.015,.014)*f;c=mix(c,vec3(.59,.29,.28),vein);}
+   if(kind==1){float f=.50+.24*sin(49.*a+1.5*sin(3.*a+r))+.15*sin(81.*a+2.2*sin(2.*r))+.11*sin(23.*a-r*4.);c=mix(vec3(.13,.25,.23),vec3(.46,.59,.43),f);c=mix(c,vec3(.54,.38,.16),.52*exp(-pow((r-2.55)*1.5,2.)));c*=1.-.65*smoothstep(4.85,5.55,r);}
+   if(kind==2){float shine=pow(max(0.,dot(n,normalize(vec3(-.22,.35,-1.)))),50.);alpha=.035+.42*shine; c=mix(vec3(.77,.87,.91),vec3(1.),shine);light=1.;}
+   if(kind==4){c=vec3(.035,.029,.026);light=1.;}
+   if(kind==6)c*=.97+.03*sin(qLocal.x*2.+qLocal.z*.8);
+   gl_FragColor=vec4(c*light,alpha);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));program=p;}
+  function load(){if(eyes.length||loading)return loading;error='';loading=fetch('./eye-data-v01.json').then(r=>{if(!r.ok)throw Error('Eye data '+r.status);return r.json();}).then(d=>{if(d.units!=='mm'||d.meshes?.length!==12)throw Error('Eye inventory');const built=d.meshes.map(m=>setup(m,headFrame,eyeCenters[m.id.startsWith('right-')?0:1],true));eyes=built;}).catch(e=>{error=String(e.message||e);}).finally(()=>{loading=null;ui();render();});ui();return loading;}
+  function ui(){if(status){status.hidden=!error;status.textContent=error?'Глаза: '+error:'';}}
+  function setVisible(v){showEyes=!!v;if(showEyes)load();render();}
+  function drawGroup(group,isEye){if(!group.length)return;
+   try{init();const uniforms=names.map(n=>gl.getUniform(mainProgram,gl.getUniformLocation(mainProgram,n)));gl.useProgram(program);
+    names.forEach((n,i)=>{const u=gl.getUniformLocation(program,n),v=uniforms[i];if(n==='factor')gl.uniform1f(u,v);else if(n==='camera')gl.uniform3fv(u,v);else gl.uniform2fv(u,v);});
+    const attrs=['pos','norm','localPos'].map(n=>gl.getAttribLocation(program,n));const base=gl.getUniformLocation(program,'base'),kind=gl.getUniformLocation(program,'kind');
+    const order=group.filter(m=>m.role!=='cornea').concat(group.filter(m=>m.role==='cornea'));
+    for(const m of order){if(!m.vbo){m.vbo=gl.createBuffer();m.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}
+     const f=m.frame.map(a=>a.now),key=f.flat().join(','),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
+     gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
+     if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];for(let k=0;k<3;k++){m.out[j+k]=o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
+     attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.uniform3fv(base,palette[m.role]);gl.uniform1i(kind,kinds[m.role]);
+     if(m.role==='cornea'){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
+     gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);if(isEye)eyeDraws++;else cartDraws++;
+     if(m.role==='cornea'){gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);}
+    }attrs.forEach(a=>gl.disableVertexAttribArray(a));
+   }catch(e){error=String(e.message||e);ui();}finally{gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(mainProgram);restore();}
+  }
+  function drawEyes(){eyeDraws=0;if(showEyes)drawGroup(eyes,true);}
+  function drawLarynx(){cartDraws=0;drawGroup(cart,false);}
+  function diagnostics(){return {visible:showEyes,loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),eyeCenters,registration:'Approximate skeletal orbit fit; no CT soft tissue registration or exact intermesh collision audit'};}
+  return {load,setVisible,drawEyes,drawLarynx,diagnostics};
+ }
+ return {create,larynx,check};
+})();
