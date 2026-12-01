@@ -154,6 +154,50 @@ function createHips(bones,vertices,anchor,centers){
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips};
+
+// Stage 5: simplified ankle and hindfoot bands from bone-local bounding landmarks.
+// The medial arch and subtalar bones are rigid relative to each other in the current rig.
+// Coordinates are approximate surface seeds, not segmented clinical attachment footprints.
+function createAnkles(bones,vertices,anchor,footIds){
+ const bands=[],errors=[];
+ for(const side of [{name:'left',s:1,t:95,f:75,ids:footIds[0]},{name:'right',s:-1,t:189,f:170,ids:footIds[1]}]){
+  const lookup=re=>side.ids.find(id=>re.test(bones[id]?.[0]||''));
+  const tal=lookup(/\btalus\b/i),cal=lookup(/\bcalcaneus\b/i),nav=lookup(/navicular/i),cub=lookup(/cuboid/i);
+  if(!/tibia/i.test(bones[side.t]?.[0]||'')||!/fibula/i.test(bones[side.f]?.[0]||'')||[tal,cal,nav,cub].some(x=>x==null)){
+   errors.push({side:side.name,message:'Ankle bone mapping',tal,cal,nav,cub});continue;
+  }
+  // x: medial to lateral; y: anterior to posterior; z: inferior to superior.
+  const seed=(id,x,y,z)=>{const a=bones[id][2],b=bones[id][3],u=side.s===1?x:1-x;return [a[0]+u*(b[0]-a[0]),a[1]+y*(b[1]-a[1]),a[2]+z*(b[2]-a[2])];};
+  const t=side.t,f=side.f;
+  const specs=[
+   ['ATFL','Передняя таранно-малоберцовая',f,[.55,.12,.026],tal,[.95,.13,.58],3.7,1.3,1.5],
+   ['CFL','Пяточно-малоберцовая',f,[.75,.28,.009],cal,[.96,.57,.45],2.7,1.3,2],
+   ['PTFL','Задняя таранно-малоберцовая',f,[.28,.82,.035],tal,[.88,.91,.62],3.6,1.4,1.5],
+   ['TNL','Большеберцово-ладьевидная',t,[.08,.12,.035],nav,[.18,.72,.72],4,1.3,2],
+   ['TCL','Большеберцово-пяточная',t,[.06,.48,.012],cal,[.12,.28,.75],4.6,1.4,2],
+   ['STTL','Поверхностная задняя большеберцово-таранная',t,[.08,.75,.023],tal,[.06,.89,.58],3.8,1.3,1.5],
+   ['ATTL','Глубокая передняя большеберцово-таранная',t,[.21,.2,.025],tal,[.06,.24,.68],3.1,1.5,1],
+   ['PTTL','Глубокая задняя большеберцово-таранная',t,[.23,.7,.018],tal,[.08,.79,.64],4,1.6,1],
+   ['AITFL','Передняя нижняя межберцовая',t,[.86,.13,.075],f,[.25,.13,.075],4.6,1.3,1],
+   ['PITFL','Задняя нижняя межберцовая',t,[.87,.85,.063],f,[.25,.86,.06],4.5,1.4,1],
+   ['TTFL','Поперечная межберцовая',t,[.85,.9,.025],f,[.17,.77,.038],3.5,1.5,1],
+   ['SPR','Подошвенная пяточно-ладьевидная',cal,[.12,.16,.63],nav,[.23,.89,.14],5.4,1.9,2],
+   ['SPL','Короткая подошвенная',cal,[.53,.2,.09],cub,[.52,.83,.08],5.2,1.5,1.5],
+   ['BIF-N','Раздвоенная — пяточно-ладьевидная',cal,[.67,.08,.82],nav,[.85,.9,.75],3.4,1.2,1],
+   ['BIF-C','Раздвоенная — пяточно-кубовидная',cal,[.77,.08,.77],cub,[.64,.9,.82],3.2,1.2,1]
+  ];
+  for(const [id,name,aId,aSeed,bId,bSeed,width,depth,bow] of specs){
+   try{
+    const a=nearest(bones,vertices,aId,seed(aId,...aSeed)),b=nearest(bones,vertices,bId,seed(bId,...bSeed));
+    const restLength=length(sub(b.point,a.point));if(restLength<2||restLength>140)throw Error('Ankle band length '+id+' '+restLength.toFixed(2));
+    const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,[side.s*10,0,0]));
+    bands.push({id,name,side:side.name,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+   }catch(error){errors.push({side:side.name,id,message:String(error.message||error)});}
+  }
+ }
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
