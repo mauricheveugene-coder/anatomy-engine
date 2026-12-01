@@ -19,6 +19,15 @@ console.log('C20_CULLING_MATH '+JSON.stringify({cases:2000,points:40000,passed:t
 const packed=new Float32Array(2*3*6);for(let i=0;i<6;i++){packed[i*6]=i<3?0:10000;packed[i*6+2]=782.895;}
 const clusters=R.triangleClusters(packed,1),ranges=R.visibleTriangleRanges(clusters,{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:2,panX:0,panY:-330});
 assert.equal(ranges.submitted,3);assert.equal(ranges.hidden,3);assert.equal(ranges.ranges.length,1);assert.equal(ranges.ranges[0].first,0);
+// Hierarchical culling must produce exactly the same draw ranges as the flat reference.
+const hierarchyData=new Float32Array(257*3*6);
+for(let i=0;i<hierarchyData.length;i+=18){const x=(random()-.5)*6000,y=(random()-.5)*2000,z=random()*1800;for(let j=0;j<3;j++){hierarchyData[i+j*6]=x+j;hierarchyData[i+j*6+1]=y;hierarchyData[i+j*6+2]=z;}}
+hierarchyData[60*18]=NaN; // nonfinite groups must never hide invalid children
+const hierarchy=R.triangleClusters(hierarchyData,1),flat=hierarchy.slice();
+for(let i=0;i<1000;i++){const view={a:random()*6.28,pitch:random()*3,roll:random()*6.28,f:1,s:.12,w:390,h:600,mag:.65+random()*7.35,panX:random()*1000-500,panY:random()*1000-500};assert.deepEqual(R.visibleTriangleRanges(hierarchy,view),R.visibleTriangleRanges(flat,view));}
+assert.throws(()=>R.triangleClusters(hierarchyData,0));
+assert.equal(R.visibleTriangleRanges(R.triangleClusters(new Float32Array(0)),{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:1,panX:0,panY:0}).submitted,0);
+console.log('C20_HIERARCHY_MATH '+JSON.stringify({cases:1000,clusters:hierarchy.length,groups:hierarchy.groups.length,invalidGuard:true}));
 // Deterministic active frame timing tests, separate from CI browser performance.
 const adaptive=R.adaptiveState();let tm=1000;
 for(let i=0;i<20;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
