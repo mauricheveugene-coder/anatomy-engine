@@ -51,39 +51,78 @@ function deformVessel(p,fs,out){
 }
 
 
-// V10: bounded translation of whole exterior cross sections, not individual vertices.
-// Use only the already-resident skeletal fields. No internal vessel geometry.
+// V11: bounded contact projection, then smooth the displacement field.
+// Exterior cross sections translate together; no internal geometry or extra faces.
 function correctVesselContact(p,out,idx,contact,stats){
  const n=p.exteriorSides,count=(p.nv-2)/n;
  if(!Number.isInteger(count)||count<2)return;
  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
  for(let i=p.base*6;i<(p.base+p.nv)*6;i+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],out[i+k]);hi[k]=Math.max(hi[k],out[i+k]);}
- const near=contact.fields.filter(f=>f.worldBounds?.every(([a,b],k)=>b>=lo[k]-8&&a<=hi[k]+8));
+ const margin=.35,maxShift=12,passes=6;
+ const near=contact.fields.filter(f=>f.worldBounds?.every(([a,b],k)=>b>=lo[k]-maxShift&&a<=hi[k]+maxShift));
  if(!near.length)return;stats.testedVessels++;
- const margin=.35,maxShift=8,passes=4;
- let changed=false;
+ const rings=[];
+ const limit=v=>{const len=Math.hypot(...v);return len>maxShift?v.map(x=>x*maxShift/len):v;};
+ function worst(tests,shift){
+  let depth=0,field=null,point=null;
+  for(const a of tests){const q=a.map((x,k)=>x+shift[k]);for(const f of near){
+   if(!f.worldBounds.every(([a,b],k)=>q[k]>=a&&q[k]<=b))continue;
+   const d=contact.sample(f,q);if(Number.isFinite(d)&&margin-d>depth){depth=margin-d;field=f;point=q;}
+  }}return {depth,field,point};
+ }
  for(let j=0;j<count;j++){
   const ids=Array.from({length:n},(_,k)=>(p.base+j*n+k)*6);
   if(j===0||j===count-1)ids.push((p.base+count*n+(j===0?0:1))*6);
   const pts=ids.map(i=>[out[i],out[i+1],out[i+2]]);
-  // Test surface vertices and edge midpoints; no interior is rendered.
+  const center=[0,1,2].map(k=>pts.slice(0,n).reduce((s,q)=>s+q[k],0)/n);
   const tests=pts.slice();for(let k=0;k<n;k++)tests.push(pts[k].map((x,i)=>(x+pts[(k+1)%n][i])*.5));
-  const worst=shift=>{let depth=0,field=null,point=null;
-   for(const a of tests){const q=a.map((x,k)=>x+shift[k]);for(const f of near){
-    if(!f.worldBounds.every(([a,b],k)=>q[k]>=a&&q[k]<=b))continue;
-    const d=contact.sample(f,q);if(Number.isFinite(d)&&margin-d>depth){depth=margin-d;field=f;point=q;}
-   }}return {depth,field,point};};
-  let shift=[0,0,0],hit=worst(shift);if(hit.depth<=.0001)continue;
-  stats.contactRings++;stats.maxBefore=Math.max(stats.maxBefore,hit.depth);
+  let shift=[0,0,0],hit=worst(tests,shift),before=hit.depth;
+  if(before>.0001){stats.contactRings++;stats.maxBefore=Math.max(stats.maxBefore,before);}
   for(let pass=0;pass<passes&&hit.depth>.0001;pass++){
    const v=contact.push(hit.field,hit.point);if(!v||!v.every(Number.isFinite)||Math.hypot(...v)<1e-8)break;
    let accepted=false;
-   for(const factor of [1,.5,.25]){let next=shift.map((x,k)=>x+v[k]*factor);const len=Math.hypot(...next);if(len>maxShift)next=next.map(x=>x*maxShift/len);
-    const candidate=worst(next);if(candidate.depth+1e-5<hit.depth){shift=next;hit=candidate;accepted=true;break;}
+   for(const factor of [1,.5,.25]){const next=limit(shift.map((x,k)=>x+v[k]*factor)),candidate=worst(tests,next);
+    if(candidate.depth+1e-5<hit.depth){shift=next;hit=candidate;accepted=true;break;}
    }if(!accepted)break;
   }
-  stats.maxAfter=Math.max(stats.maxAfter,hit.depth);if(hit.depth>.0001)stats.residualRings++;
-  const len=Math.hypot(...shift);if(len>1e-5){changed=true;stats.correctedRings++;stats.maxShift=Math.max(stats.maxShift,len);for(const i of ids)for(let k=0;k<3;k++)out[i+k]+=shift[k];}
+  rings.push({ids,pts,center,tests,shift,hit,before});
+ }
+ const length=(a,b)=>Math.max(.1,Math.hypot(...vSub(a.center,b.center)));
+ const center=r=>r.center.map((x,k)=>x+r.shift[k]);
+ const turn=(a,b,c)=>{const u=vUnit(vSub(b,a)),v=vUnit(vSub(c,b));return u&&v?Math.acos(vClamp(vDot(u,v),-1,1))*180/Math.PI:180;};
+ const peak=()=>{let m=0;for(let j=1;j<count-1;j++)m=Math.max(m,turn(center(rings[j-1]),center(rings[j]),center(rings[j+1])));return m;};
+ const rough=()=>{let q=0;for(let j=1;j<count;j++)q+=vDot(vSub(rings[j].shift,rings[j-1].shift),vSub(rings[j].shift,rings[j-1].shift))/length(rings[j],rings[j-1]);return q;};
+ // Sample the surface between rings as well; reject smoothing that worsens either adjacent strip.
+ const strip=(a,b,sa,sb)=>{let tests=[];for(let k=0;k<n;k++){const next=(k+1)%n;const P=a.pts[k],Q=b.pts[k],R=a.pts[next],S=b.pts[next];
+  tests.push(P.map((x,i)=>(x+sa[i]+Q[i]+sb[i])*.5),P.map((x,i)=>(x+sa[i]+Q[i]+sb[i]+R[i]+sa[i])/3),Q.map((x,i)=>(x+sb[i]+R[i]+sa[i]+S[i]+sb[i])/3));}
+  return worst(tests,[0,0,0]).depth;};
+ const initialRough=rough();stats.roughBefore+=initialRough;stats.peakTurnBefore=Math.max(stats.peakTurnBefore,peak());
+ if(initialRough>1e-8){
+  for(let sweep=0;sweep<4;sweep++)for(let q=1;q<count-1;q++){
+   const j=sweep%2?q:count-1-q,A=rings[j-1],B=rings[j],C=rings[j+1];
+   const wa=1/length(A,B),wc=1/length(B,C);
+   const target=B.shift.map((x,k)=>(wa*A.shift[k]+wc*C.shift[k])/(wa+wc));
+   const old=B.shift,prev= B.hit.depth;
+   if(Math.hypot(...vSub(old,target))<1e-5)continue;
+   const oldL=strip(A,B,A.shift,old),oldR=strip(B,C,old,C.shift);
+   const angle0=turn(center(A),center(B),center(C));
+   for(const t of [.5,.25,.125]){
+    const next=limit(old.map((x,k)=>x+(target[k]-x)*t)),hit=worst(B.tests,next);
+    if(hit.depth>prev+.0001||strip(A,B,A.shift,next)>oldL+.0001||strip(B,C,next,C.shift)>oldR+.0001)continue;
+    const c=B.center.map((x,k)=>x+next[k]);
+    if(turn(center(A),c,center(C))>angle0+.01)continue;
+    B.shift=next;B.hit=hit;stats.smoothingSteps++;break;
+   }
+  }
+ }
+ stats.roughAfter+=rough();stats.peakTurnAfter=Math.max(stats.peakTurnAfter,peak());
+ let changed=false;
+ for(let j=0;j<count;j++){
+  const r=rings[j],len=Math.hypot(...r.shift);
+  stats.maxAfter=Math.max(stats.maxAfter,r.hit.depth);if(r.hit.depth>.0001)stats.residualRings++;
+  if(j){const depth=strip(rings[j-1],r,rings[j-1].shift,r.shift);if(depth>.0001){stats.residualStrips++;stats.maxStripDepth=Math.max(stats.maxStripDepth,depth);}}
+  if(j>0&&j<count-1&&turn(center(rings[j-1]),center(r),center(rings[j+1]))>60)stats.sharpBends++;
+  if(len>1e-5){changed=true;stats.correctedRings++;stats.maxShift=Math.max(stats.maxShift,len);for(const i of r.ids)for(let k=0;k<3;k++)out[i+k]+=r.shift[k];}
  }
  // Recompute normals only for corrected vessel parts; index topology unchanged.
  if(changed){
@@ -95,7 +134,7 @@ function correctVesselContact(p,out,idx,contact,stats){
   for(let q=0;q<p.nv;q++){const norm=vUnit(Array.from(normals.subarray(q*3,q*3+3)));if(norm)out.set(norm,(p.base+q)*6+3);}
  }
 }
-function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0};}
+function contactStats(){return {fields:0,testedVessels:0,contactRings:0,correctedRings:0,residualRings:0,maxBefore:0,maxAfter:0,maxShift:0,roughBefore:0,roughAfter:0,smoothingSteps:0,peakTurnBefore:0,peakTurnAfter:0,sharpBends:0,residualStrips:0,maxStripDepth:0};}
 
 function prepare(d){if(d.format!=='anatomy-sculpt-mesh-v1'||d.units!=='mm'||!Array.isArray(d.meshes)||d.meshes.length!==110)throw Error('Organ inventory');
 const ids=new Set(),parts=[];let nv=0,nt=0;
