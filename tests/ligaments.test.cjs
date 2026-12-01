@@ -193,3 +193,23 @@ assert.equal(A.auditBand(sampleBand,()=>-.25).penetrating,0);
 assert.equal(A.auditBand(elbows.rings[0],()=>1,true).sampled,180);
 assert.throws(()=>A.auditBand(sampleBand,()=>0,false,-1));
 console.log('PASS packed geometry parity and discrete ligament penetration audit');
+
+// Stage 12: deterministic synthetic collision, pinned caps and displacement bound.
+const probe={id:'probe',side:'test',A:{now:[0,0,0]},B:{now:[0,0,24]},axis:{now:[1,0,0]},restLength:24,bow:0,width:.5,depth:.5};
+const plane=p=>p[2]>4&&p[2]<20?p[0]-1:2;
+const pushPlane=p=>plane(p)<0?[-plane(p),0,0]:null;
+const probeBefore=A.mesh(probe),probeAfter=A.mesh(probe,12,10,pushPlane);
+assert.deepEqual(A.mesh(probe,12,10,()=>null),probeBefore);
+assert.deepEqual(probeAfter.slice(-360),probeBefore.slice(-360));
+const auditBefore=A.auditBand(probe,plane),auditAfter=A.auditBand(probe,plane,false,.5,pushPlane);
+assert(auditBefore.penetrating>0);assert.equal(auditAfter.penetrating,0);
+assert.deepEqual(probe.A.now,[0,0,0]);assert.deepEqual(probe.B.now,[0,0,24]);
+const capped=A.mesh(probe,12,10,()=>[100,0,0]);
+assert.equal(capped.length,probeBefore.length);assert(capped.every(Number.isFinite));
+for(let i=0;i<capped.length;i+=6){
+ assert(Math.hypot(...capped.slice(i,i+3).map((x,k)=>x-probeBefore[i+k]))<=6+1e-8);
+ assert(Math.abs(Math.hypot(...capped.slice(i+3,i+6))-1)<1e-8);
+}
+assert.deepEqual(capped.slice(-360),probeBefore.slice(-360));
+assert.deepEqual(A.vertices([probe],()=>pushPlane),Float32Array.from(probeAfter));
+console.log('PASS synthetic ligament correction, pinned attachment caps, 6 mm displacement bound and finite normals',JSON.stringify({before:auditBefore.penetrating,after:auditAfter.penetrating}));
