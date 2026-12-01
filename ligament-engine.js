@@ -896,6 +896,55 @@ function triangleProximityIndex(triangles,radius=2){
  }
  return {indexed,radius,nearest,surface:true,oversizedTriangles:large.length};
 }
+// On-demand clearance candidate; not a signed tissue collision or force solver.
+// Keep end rings and caps, and reject any increase in sampled bone penetration.
+function tissueClearance(b,data,index,boneDistance,clearanceMm=1){
+ if(!index?.surface||typeof boneDistance!=='function'||!Number.isFinite(clearanceMm)||clearanceMm<=0||clearanceMm>index.radius)throw Error('Invalid tissue clearance configuration');
+ const N=12,M=10,s=state(b);
+ if(data.length!==260*18)throw Error('Unsupported band geometry');
+ const original=Array.from({length:N+1},(_,i)=>Array.from({length:M},(_,j)=>{
+  const k=i===N?((i-1)*M+j)*36+12:(i*M+j)*36;
+  return Array.from(data.slice(k,k+6));
+ }));
+ const points=r=>r.slice(1,N-1).flat().map(p=>p.slice(0,3));
+ const penalty=p=>{const h=index.nearest(p);return h?Math.max(0,clearanceMm-h.distanceMm):0;};
+ const baseline=points(original),bones=baseline.map(boneDistance);
+ const score=r=>{let count=0,worst=0,sum=0;for(const p of points(r)){const v=penalty(p);if(v>1e-8){count++;worst=Math.max(worst,v);sum+=v*v;}}return {count,worst,sum};};
+ const before=score(original),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+ const baselineQuality=quality(auditTopology(data));
+ let best=data,bestScore=before,bestRings=original;
+ const result=status=>({data:best,before,after:bestScore,status,maxExtraDisplacementMm:2,clinicalValidated:false});
+ if(!index.indexed||bones.some(d=>!Number.isFinite(d)))return result('unavailable');
+ if(!before.count)return result('already-clear');
+ for(let pass=0;pass<2&&bestScore.count;pass++){
+  let worst=0,ring=0;
+  for(let i=1;i<N-1;i++)for(const p of bestRings[i]){const v=penalty(p.slice(0,3));if(v>worst){worst=v;ring=i;}}
+  if(!ring)break;
+  const start=bestRings,transverse=unit(cross(s.u,s.v));
+  for(const direction of [s.v,mul(s.v,-1),transverse,mul(transverse,-1)])for(const amount of [.5,1,2]){
+   const candidate=original.map((r,i)=>{
+    if(i===0||i===N)return r.map(p=>p.slice());
+    const previous=sub(start[i][0].slice(0,3),r[0].slice(0,3));
+    const weight=Math.exp(-Math.pow((i-ring)/2.5,2))*Math.min(1,i/2,(N-i)/2);
+    let offset=add(previous,mul(direction,amount*weight)),d=length(offset);
+    if(d>2)offset=mul(offset,2/d);
+    return r.map(p=>[...add(p.slice(0,3),offset),...p.slice(3)]);
+   });
+   const q=score(candidate);
+   if(q.count>bestScore.count||q.worst>bestScore.worst+1e-8||q.sum>=bestScore.sum-1e-8)continue;
+   if(points(candidate).some((p,i)=>{const d=boneDistance(p);return !Number.isFinite(d)||d>bones[i]+1e-6;}))continue;
+   for(let i=1;i<N;i++)for(let j=0;j<M;j++){
+    const p=candidate[i][j],a=sub(candidate[i+1][j].slice(0,3),candidate[i-1][j].slice(0,3)),c=sub(candidate[i][(j+1)%M].slice(0,3),candidate[i][(j+M-1)%M].slice(0,3)),n=cross(a,c);
+    if(length(n)>1e-8){const v=unit(n);p.splice(3,3,...(dot(v,p.slice(3))<0?mul(v,-1):v));}
+   }
+   const packed=packBandRings(candidate,s,N,M);
+   if(!quality(auditTopology(packed)).every((v,i)=>v<=baselineQuality[i]))continue;
+   best=packed;bestScore=q;bestRings=candidate;
+  }
+  if(bestRings===start)break;
+ }
+ return result(best===data?'no-safe-improvement':'improved');
+}
 function bandProximity(b,index,ring=false,push=null,mechanics=false){
  const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
  let sampled=0,nearMuscle=0,nearTendon=0,nearMixed=0,minDistanceMm=null;const nearbyMeshes=new Set();
@@ -953,6 +1002,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
