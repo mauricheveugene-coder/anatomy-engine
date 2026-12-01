@@ -28,6 +28,20 @@ for(let i=0;i<1000;i++){const view={a:random()*6.28,pitch:random()*3,roll:random
 assert.throws(()=>R.triangleClusters(hierarchyData,0));
 assert.equal(R.visibleTriangleRanges(R.triangleClusters(new Float32Array(0)),{a:0,pitch:0,roll:0,f:1,s:.12,w:390,h:600,mag:1,panX:0,panY:0}).submitted,0);
 console.log('C20_HIERARCHY_MATH '+JSON.stringify({cases:1000,clusters:hierarchy.length,groups:hierarchy.groups.length,invalidGuard:true}));
+// Mock GPU memory verifies exact bytes, float offsets and safe full-upload fallback.
+let gpu=new Float32Array(0),writes=[];
+const mock={ARRAY_BUFFER:1,DYNAMIC_DRAW:2,bufferData(target,data){gpu=new Float32Array(data);writes.push('full');},bufferSubData(target,byteOffset,data){gpu.set(data,byteOffset/4);writes.push(byteOffset);}};
+const transferData=new Float32Array(18*100).map((_,i)=>i);
+assert(R.uploadPacked(mock,transferData,undefined,null).full);
+transferData.fill(7,18*2,18*4);transferData.fill(9,18*9,18*10);
+const partial=R.uploadPacked(mock,transferData,transferData.length,[{start:36,end:54},{start:54,end:72},{start:162,end:180}]);
+assert.equal(partial.calls,2);assert.equal(partial.bytes,54*4);assert(!partial.full);assert.deepEqual(gpu,transferData);assert.deepEqual(writes,['full',144,648]);
+assert(R.uploadPacked(mock,transferData,transferData.length,[{start:0,end:18*61}]).full);
+assert(R.uploadPacked(mock,transferData,transferData.length,[{start:1,end:18}]).full);
+assert(R.uploadPacked(mock,transferData,transferData.length,[{start:36,end:54},{start:18,end:36}]).full);
+assert(R.uploadPacked(mock,transferData,0,[]).full);
+assert.equal(R.uploadPacked(mock,transferData,transferData.length,[]).calls,0);
+console.log('C20_GPU_TRANSFER_MATH '+JSON.stringify({fullBytes:transferData.byteLength,partialBytes:partial.bytes,calls:partial.calls,exact:true}));
 // Deterministic active frame timing tests, separate from CI browser performance.
 const adaptive=R.adaptiveState();let tm=1000;
 for(let i=0;i<20;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
