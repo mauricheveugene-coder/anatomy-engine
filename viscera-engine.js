@@ -237,17 +237,19 @@ function prepareJoins(parts,rest){
 }
 function junctionStats(){return {defined:0,corrected:0,limited:0,unregistered:0,maxGapBefore:0,maxGapAfter:0,maxShift:0,maxRestGap:0};}
 function correctJunctions(g,out,contact){
- const st=junctionStats(),changed=new Set();
+ const st=junctionStats(),changed=new Set(),travel=new Map(),fixed=new Set();st.sweeps=0;
  const read=i=>[out[i],out[i+1],out[i+2]];
+ for(let sweep=0;sweep<4;sweep++){let progress=false;st.sweeps++;
  for(const link of g.joins){
-  st.defined++;st.maxRestGap=Math.max(st.maxRestGap,link.gap);
-  if(!link.enabled){st.unregistered++;continue;}
+  if(!sweep){st.defined++;st.maxRestGap=Math.max(st.maxRestGap,link.gap);}
+  if(!link.enabled){if(!sweep)st.unregistered++;continue;}
   const {a,b,j,i,t}=link,n=b.exteriorSides,count=joinRingCount(b);
   const x=joinCenter(a,i,out),y=joinCenter(a,i+1,out),target=x.map((x,k)=>x+(y[k]-x)*t);
   const q=joinCenter(b,j,out),delta=vSub(target,q),gap=Math.hypot(...delta);
   st.maxGapBefore=Math.max(st.maxGapBefore,gap);
   if(gap<.001){st.maxGapAfter=Math.max(st.maxGapAfter,gap);continue;}
-  const maxShift=24,shift=delta.map(x=>x*Math.min(1,maxShift/gap));
+  const maxShift=Math.min(24,Math.max(0,48-(travel.get(link)||0)));if(maxShift<.001)continue;
+  const shift=delta.map(x=>x*Math.min(1,maxShift/gap));
   const affected=[];let dist=0;
   for(let step=0;step<count;step++){
    const r=j===0?step:count-1-step;
@@ -283,13 +285,15 @@ function correctJunctions(g,out,contact){
    const safe=f=>tests.every(([p,w],i)=>depth(p.map((x,k)=>x+shift[k]*w*f))<=before[i]+.0001);
    factor=0;for(const f of [1,.5,.25,.125])if(safe(f)){factor=f;break;}
   }
-  if(factor>0){for(const z of affected)for(const i of z.ids)for(let k=0;k<3;k++)out[i+k]+=shift[k]*z.weight*factor;changed.add(b);st.corrected++;st.maxShift=Math.max(st.maxShift,Math.hypot(...shift)*factor);}
+  if(factor>0){for(const z of affected)for(const i of z.ids)for(let k=0;k<3;k++)out[i+k]+=shift[k]*z.weight*factor;changed.add(b);fixed.add(link);progress=true;const moved=Math.hypot(...shift)*factor;travel.set(link,(travel.get(link)||0)+moved);st.maxShift=Math.max(st.maxShift,travel.get(link));}
   const remaining=Math.hypot(...vSub(target,joinCenter(b,j,out)));
   if(remaining>.01)st.limited++;st.maxGapAfter=Math.max(st.maxGapAfter,remaining);
  }
+ if(!progress)break;}
+ st.corrected=fixed.size;st.limited=0;
  // Audit all joins again after the full pass, not just at the instant of projection.
  st.maxGapAfter=0;st.remaining=0;
- for(const {a,b,j,i,t,enabled} of g.joins){if(!enabled)continue;const x=joinCenter(a,i,out),y=joinCenter(a,i+1,out);const gap=Math.hypot(...vSub(x.map((x,k)=>x+(y[k]-x)*t),joinCenter(b,j,out)));st.maxGapAfter=Math.max(st.maxGapAfter,gap);if(gap>.01)st.remaining++;}
+ for(const {a,b,j,i,t,enabled} of g.joins){if(!enabled)continue;const x=joinCenter(a,i,out),y=joinCenter(a,i+1,out);const gap=Math.hypot(...vSub(x.map((x,k)=>x+(y[k]-x)*t),joinCenter(b,j,out)));st.maxGapAfter=Math.max(st.maxGapAfter,gap);if(gap>.01){st.remaining++;st.limited++;}}
  for(const p of changed){
   const normals=new Float32Array(p.nv*3);
   for(let j=p.offset;j<p.offset+p.count;j+=3){const [a,b,c]=g.idx.subarray(j,j+3),v=vCross(vSub(read(b*6),read(a*6)),vSub(read(c*6),read(a*6)));for(const q of [a,b,c])for(let k=0;k<3;k++)normals[(q-p.base)*3+k]+=v[k];}
