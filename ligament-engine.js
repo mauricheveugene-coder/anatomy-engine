@@ -493,7 +493,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   const audited=typeof push?.penetration==='function';
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
-  const routed=audited&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
+  const routed=audited&&(['ACL','PCL'].includes(b.id)||(b.candidateOnly===true&&['PCL-AL','PCL-PM'].includes(b.id)))?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
   if(audited){
    const corrected=chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
