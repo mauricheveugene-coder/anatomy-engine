@@ -214,6 +214,20 @@ window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2}={})=>{
  }
  return {group,radiusMm,coverage,reports,poseRevision:c20PoseRevision,vertexProximityOnly:true,forceCoupling:false,clinicalValidated:false};
 };
+// On-demand geometry audit; no mutation of the current pose or render buffers.
+window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ if(corrected)prepareSdfContact();
+ const reports=[];
+ for(const [key,,g] of ligamentGroups){
+  if(group!==null&&key!==group)continue;
+  for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
+   const data=ring?AnatomyLigaments.ringMesh(b):AnatomyLigaments.mesh(b,12,10,corrected?ligamentPushFor(b):null,mechanics);
+   reports.push({key:ligamentKey(key,b),group:key,side:b.side,...AnatomyLigaments.auditTopology(data),registrationMm:b.registrationMm});
+  }
+ }
+ return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
+};
 window.anatomyLigamentTension=({group=null}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
