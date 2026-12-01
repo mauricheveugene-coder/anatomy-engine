@@ -4,3 +4,6 @@
 - All ten projected humeral anchors were geometrically within 0.15 mm of the signed-field zero surface in WebKit. All 50 tested combinations improved relative to original paths. Remaining max depth at 180° was 13.82 mm; the candidate is not anatomically registered, collision-free, or clinically validated.
 - Tests now compare actual WebGL frames with original and proposed ligament tubes, in addition to the centerline overlays. These new tests must complete in both browsers before review.
 - Final review: anatomically register attachment footprints (including labrum/capsule side), resolve remaining high-abduction collisions, test continuous movement and cartilage/ligament contacts, then decide whether to promote to main. Do not equate geometry proposals with actual anatomy or bypass the release gate.
+
+## Residual routing refinement
+Use local signed-distance gradients for both the deepest sampled collision and the aggregate squared-depth loss. Retain the previous candidate whenever a refinement fails the no-regression tests. Endpoints remain fixed; path length is bounded to 115% of the unwrapped proposed path; control-point movement is limited to 12 mm. Report the opposing bone and location of the deepest sampled residual. No force model or published default changed. This does not establish anatomy-specific entheses or continuous triangle clearance.

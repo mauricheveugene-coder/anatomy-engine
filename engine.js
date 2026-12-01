@@ -219,6 +219,34 @@ function selectBandRoute(points, radius, score){
  }
  return {...best,initial};
 }
+function refineBandRoute(base, radius, seed, score) {
+ const length=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(...q.map((x,k)=>x-p[i][k])),0);
+ const maxLength=length(base)*1.15+1e-6, baseline=seed.final;
+ let best={...seed,points:seed.points.map(p=>p.slice()),refinementAccepted:false,refinementSteps:0,preRefinement:{...baseline}};
+ const improve=(a,b)=>a.unknown<=b.unknown&&a.maxMm<=b.maxMm+1e-6&&a.loss<=b.loss+1e-6&&(a.maxMm<b.maxMm-1e-6||a.loss<b.loss-1e-6);
+ for(let pass=0;pass<12&&best.final.maxMm>.15;pass++){
+  const g=score(best.points,radius,true);
+  if(!Array.isArray(g.force)||g.force.length!==base.length)break;
+  let next=null;
+  for(const field of [g.peakForce,g.force]){
+   if(!field)continue;
+   const smooth=field.map((v,i)=>v.map((x,k)=>.65*x+.175*(field[Math.max(0,i-1)][k]+field[Math.min(field.length-1,i+1)][k])));
+   const m=Math.max(...smooth.slice(1,-1).map(q=>Math.hypot(...q)));
+   if(m<1e-8||!Number.isFinite(m))continue;
+   for(const step of [3,1.5,.75,.375]){
+    const p=best.points.map((q,i)=>i===0||i===base.length-1?q.slice():q.map((x,k)=>x+step*smooth[i][k]/m));
+    if(p.some((q,i)=>Math.hypot(...q.map((x,k)=>x-base[i][k]))>12+1e-6))continue;
+    const l=length(p);if(l>maxLength)continue;
+    const r=score(p,radius);
+    if(!improve(r,best.final))continue;
+    if(!next||r.maxMm<next.final.maxMm-1e-6||(r.maxMm<=next.final.maxMm+1e-6&&r.loss<next.final.loss))next={points:p,final:r,lengthMm:l};
+   }
+  }
+  if(!next)break;
+  best={...best,...next,accepted:true,refinementAccepted:true,refinementSteps:best.refinementSteps+1};
+ }
+ return best;
+}
 function v6BandTriangles(data){for(const b of v6Bands){if(ligamentSelections.size&&!ligamentSelections.has('shoulder:'+b.k+':'+b.name))continue;const a=b.A.now,z=b.B.now,preview=c21LigPath(b),c=preview?{points:preview.points}:v6BandCurve(a,z,b.slack),r=preview?preview.radiusMm:1.6*Math.sqrt(b.slack/Math.max(c.L/1000,b.slack));const rings=c.points.map((p,i)=>{const u=unit(sub(c.points[Math.min(i+1,12)],c.points[Math.max(i-1,0)])),ref=Math.abs(u[2])<.9?[0,0,1]:[0,1,0],v=unit([u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return Array.from({length:8},(_,k)=>{const t=k*Math.PI/4,n=v.map((x,j)=>x*Math.cos(t)+w[j]*Math.sin(t));return [...p.map((x,j)=>x+r*n[j]),...n];});});for(let i=0;i<12;i++)for(let k=0;k<8;k++){const l=(k+1)%8,A=rings[i][k],B=rings[i+1][k],C=rings[i+1][l],D=rings[i][l];data.push(...A,...B,...C,...A,...C,...D);}}}
 function bandTorque(a,b,p,slack){const d=a.map((x,i)=>(x-b[i])/1000), L=Math.hypot(...d),e=Math.max(0,L-slack),t=e<.005?1000*e*e/.01:1000*(e-.0025),f=d.map(x=>L?t*x/L:0),r=b.map((x,i)=>(x-p[i])/1000);return {force:f,torque:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],tension:t};}
 window.v6ShoulderBandLoads=()=>[0,6].map(k=>({side:k,bands:v6Bands.filter(b=>b.k===k).map(b=>({name:b.name,...bandTorque(b.A.now,b.B.now,v6Articular[k===0?0:2].a.now,b.slack)}))}));
@@ -490,11 +518,23 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
   const radius=1.6*Math.sqrt(band.slack/Math.max(curve.L/1000,band.slack));
   // Radius-aware SDF clearance at interior segment samples; missing or
   // out-of-grid samples near a possible contact remain unknown.
-  const routeScore=(points,r)=>{let maxMm=0,loss=0,unknown=0;for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const u=(i+j/4)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*j/4);
-   for(let id=0;id<bones.length;id++){const box=bounds[id];if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}checkFrame(id);const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),local=localBox(id),step=f.step||2;const lower=Math.hypot(...q.map((x,k)=>Math.max(local.lo[k]-x,x-local.hi[k],0)));if(lower>r+.02)continue;
-    if(!q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);maxMm=Math.max(maxMm,depth);loss+=depth*depth;
-   }
-  }return {maxMm,loss,unknown};};
+  const routeScore=(points,r,grad=false)=>{
+   let maxMm=0,loss=0,unknown=0,peak=null;const force=grad?points.map(()=>[0,0,0]):null,peakForce=grad?points.map(()=>[0,0,0]):null;
+   const valid=(f,q)=>{const step=f.step||2;return q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1));};
+   for(let i=0;i<points.length-1;i++)for(let j=0;j<4;j++){const w=j/4,u=(i+w)/(points.length-1);if(u<=.1||u>=.9)continue;const p=points[i].map((x,k)=>x+(points[i+1][k]-x)*w);
+   for(let id=0;id<bones.length;id++){const box=bounds[id];if(!p.every((x,k)=>x>=box.lo[k]-r&&x<=box.hi[k]+r))continue;const f=fields.get(id);if(!f){unknown++;continue;}checkFrame(id);const q=f.contactAxes.map(a=>c21Dot(a,c21Sub(p,f.contactOrigin))),local=localBox(id);const lower=Math.hypot(...q.map((x,k)=>Math.max(local.lo[k]-x,x-local.hi[k],0)));if(lower>r+.02)continue;
+    if(!valid(f,q)){unknown++;continue;}const d=sdfSample(f,...q);if(!Number.isFinite(d)){unknown++;continue;}const depth=Math.max(0,r-d);
+    if(depth>maxMm){maxMm=depth;peak={bone:id,name:bones[id]?.[0],segment:i,fraction:w,point:p.slice()};if(grad)for(const v of peakForce)v.fill(0);}
+    loss+=depth*depth;
+    if(grad&&depth>0){
+     const g=q.map((_,k)=>{const a=q.slice(),b=q.slice();a[k]+=.5;b[k]-=.5;if(!valid(f,a)||!valid(f,b))return 0;const x=sdfSample(f,...a),y=sdfSample(f,...b);return Number.isFinite(x)&&Number.isFinite(y)?x-y:0;});
+     const n=Math.hypot(...g);if(n>1e-8){const v=f.contactOrigin.map((_,k)=>(f.contactAxes[0][k]*g[0]+f.contactAxes[1][k]*g[1]+f.contactAxes[2][k]*g[2])/n);
+      for(const [idx,wgt] of [[i,1-w],[i+1,w]])for(let k=0;k<3;k++){force[idx][k]+=v[k]*depth*wgt;if(peak&&peak.bone===id&&peak.segment===i&&peak.fraction===w)peakForce[idx][k]=v[k]*depth*wgt;}
+     }
+    }
+   }}
+   return {maxMm,loss,unknown,peak,...(grad?{force,peakForce}:{})};
+  };
   const route=selectBandRoute(curve.points,radius,routeScore);
   // Distinguish an embedded attachment from an obstructed interior path.
   // Rest attachment coordinates are procedural offsets, not registered entheses.
@@ -506,8 +546,8 @@ if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21C
   const hf=fields.get(hum),localSample=q=>{if(!hf)return null;const step=hf.step||2;return q.every((x,k)=>x>=hf.o[k]&&x<hf.o[k]+step*(hf.n[k]-1))?sdfSample(hf,...q):null;};
   const projection=c21ProjectAttachment(band.B.rest,localSample);
   let humeralProposal={...projection,clinicalValidated:false};
-  if(projection.valid){checkFrame(hum);const z=hf.contactOrigin.map((x,k)=>x+hf.contactAxes[0][k]*projection.point[0]+hf.contactAxes[1][k]*projection.point[1]+hf.contactAxes[2][k]*projection.point[2]);const slack=Math.hypot(...c21Sub(projection.point,band.A.rest))/1000*1.05,proposed=v6BandCurve(band.A.now,z,slack),pr=1.6*Math.sqrt(slack/Math.max(proposed.L/1000,slack));const reroute=selectBandRoute(proposed.points,pr,routeScore);
-   humeralProposal={...humeralProposal,worldPoint:z,slackMm:slack*1000,radiusMm:pr,route:reroute,improvedAgainstOriginal:reroute.final.unknown<=route.initial.unknown&&reroute.final.maxMm<=route.initial.maxMm+1e-6&&reroute.final.loss<=route.initial.loss+1e-6};
+  if(projection.valid){checkFrame(hum);const z=hf.contactOrigin.map((x,k)=>x+hf.contactAxes[0][k]*projection.point[0]+hf.contactAxes[1][k]*projection.point[1]+hf.contactAxes[2][k]*projection.point[2]);const slack=Math.hypot(...c21Sub(projection.point,band.A.rest))/1000*1.05,proposed=v6BandCurve(band.A.now,z,slack),pr=1.6*Math.sqrt(slack/Math.max(proposed.L/1000,slack));const seed=selectBandRoute(proposed.points,pr,routeScore),reroute=refineBandRoute(proposed.points,pr,seed,routeScore);
+   humeralProposal={...humeralProposal,worldPoint:z,slackMm:slack*1000,radiusMm:pr,baselinePathMm:proposed.points.slice(1).reduce((n,p,i)=>n+Math.hypot(...c21Sub(p,proposed.points[i])),0),route:reroute,improvedAgainstOriginal:reroute.final.unknown<=route.initial.unknown&&reroute.final.maxMm<=route.initial.maxMm+1e-6&&reroute.final.loss<=route.initial.loss+1e-6};
   }
   const errors=[attachError(scap,band.A),attachError(hum,band.B)];shoulderBands.push({id:source,name:band.name,side:k,attachmentBones:[scap,hum],anchorErrorsMm:errors,restMm,lengthMm,pathMm,slackMm:band.slack*1000,extensionRatio:state.L/band.slack,modelTensionN:state.tension,interiorSamples:pts.length,radiusMm:radius,originalPoints:curve.points,routeCandidate:route,attachmentProfiles,humeralProposal,finite:[restMm,lengthMm,pathMm,state.tension,...pts.flat()].every(Number.isFinite)});
  }
