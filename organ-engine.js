@@ -60,9 +60,9 @@ const AnatomyOrgans=Object.freeze((()=>{
   for(let i=base*6;i<rest.length;i+=6){const l=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);if(l>1e-20){rest[i+3]/=l;rest[i+4]/=l;rest[i+5]/=l;}else{rest[i+5]=1;}}
   return {rest,idx,parts:[...airway.parts,{id:m.id,role:'bronchial-cartilage',base,offset,count:m.tri.length}],nv:base+nv,nt:airway.nt+nt,bronchStart:base};
  }
- function create({gl,frame,bronchFrame,bindOffset,restore,tint,render,button,status}){
-  let visible=button.getAttribute('aria-pressed')==='true',geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,fetches=0;
-  function ui(){button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-busy',String(!!loading));status.hidden=!error;status.textContent=error?'Органы: '+error:'';}
+ function create({gl,frame,bronchFrame,bindOffset,restore,tint,render,button=null,status,initialVisible=false,label='Хрящи дыхательных путей'}){
+  let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,fetches=0;
+  function ui(){button?.setAttribute('aria-pressed',String(visible));button?.setAttribute('aria-busy',String(!!loading));if(status){status.hidden=!error;status.textContent=error?label+': '+error:'';}}
   function fail(e){error=String(e?.message||e);visible=false;drawCalls=0;ui();console.warn('Anatomy organs:',error);}
   function load(){
    if(geometry||loading)return loading;
@@ -72,7 +72,7 @@ const AnatomyOrgans=Object.freeze((()=>{
    }).catch(fail).finally(()=>{loading=null;ui();render();});ui();return loading;
   }
   function setVisible(v){visible=!!v;drawCalls=0;if(visible){if(!geometry)error='';load();}ui();render();}
-  button.onclick=()=>setVisible(!visible);
+  if(button)button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
   function draw(){
    drawCalls=0;if(!visible||!geometry)return;
