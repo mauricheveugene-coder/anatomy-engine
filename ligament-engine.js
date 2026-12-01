@@ -154,19 +154,48 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
   return out;
  }
+ // Select only a correction that preserves baseline topology quality.
+ // Evaluate the same interior samples used by the collision audit first.
+ function chooseSafeCorrection(original,local,routed,push,s,segments,sides){
+  const pack=r=>packBandRings(r,s,segments,sides);
+  const base=pack(original),baseAudit=auditTopology(base);
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseQuality=quality(baseAudit);
+  const acceptable=q=>quality(q).every((v,i)=>v<=baseQuality[i]);
+  const score=r=>{
+   let worst=0,count=0,sum=0;
+   for(let i=1;i<segments-1;i++)for(const p of r[i]){
+    const d=push.penetration(p.slice(0,3));
+    if(!Number.isFinite(d))return [Infinity,Infinity,Infinity];
+    const v=Math.max(0,d);if(v>1e-8)count++;worst=Math.max(worst,v);sum+=v*v;
+   }
+   return [worst,count,sum];
+  };
+  const better=(a,b)=>a[0]<b[0]-1e-6||(Math.abs(a[0]-b[0])<=1e-6&&(a[1]<b[1]||(a[1]===b[1]&&a[2]<b[2]-1e-6)));
+  let best=base,bestScore=score(original);
+  if(bestScore[0]<=1e-8)return base;
+  const consider=r=>{const v=score(r);if(!better(v,bestScore))return;const data=pack(r);if(acceptable(auditTopology(data))){best=data;bestScore=v;}};
+  const blend=(target,t)=>original.map((ring,i)=>ring.map((p,j)=>{
+   const q=target[i][j],pos=p.slice(0,3).map((v,k)=>v+(q[k]-v)*t);
+   const n=unit(p.slice(3).map((v,k)=>v+(q[k+3]-v)*t));
+   return [...pos,...n];
+  }));
+  consider(local);
+  if(routed)consider(routed.rings);
+  if(bestScore[0]>1e-8)for(const t of [.75,.5,.25]){consider(blend(local,t));if(routed)consider(blend(routed.rings,t));}
+  return best;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
-  const routed=push&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
+  const audited=typeof push?.penetration==='function';
+  const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
+  const routed=audited&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
-  const local=packBandRings(rings,s,segments,sides);
-  if(routed&&routed.better(routed.score,routed.scoreRings(rings))){
-   const alternative=packBandRings(routed.rings,s,segments,sides),audit=auditTopology(alternative);
-   if(audit.closed&&!audit.nonUnitNormals&&!audit.reversedNormals)return alternative;
-  }
-  return local;
+  if(audited)return chooseSafeCorrection(original,rings,routed,push,s,segments,sides);
+  return packBandRings(rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
