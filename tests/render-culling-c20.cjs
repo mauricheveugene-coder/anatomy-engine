@@ -27,6 +27,15 @@ tm+=5000;R.updateAdaptive(adaptive,tm);assert.equal(adaptive.factor,.70);assert.
 for(let i=0;i<8;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,.70);
 for(let i=0;i<700;i++){tm+=16;R.updateAdaptive(adaptive,tm);}assert.equal(adaptive.factor,1);
 console.log('C20_ADAPTIVE_MATH '+JSON.stringify({normal:1,slow:.70,idleIgnored:true,recovered:adaptive.factor}));
+const grid=R.occlusionGrid(64,64,8);
+const box={minX:24,maxX:30,minY:24,maxY:30};
+assert(!R.fullyOccluded(grid,box,.8));
+R.rasterOccluder(grid,[0,0,.1],[100,0,.2],[0,100,.3]);
+assert(R.fullyOccluded(grid,box,.8));assert(!R.fullyOccluded(grid,box,.25));
+assert(!R.fullyOccluded(grid,{minX:48,maxX:62,minY:48,maxY:62},.8));
+const clip=R.occlusionGrid(64,64);assert.equal(R.rasterOccluder(clip,[0,0,-1.1],[100,0,0],[0,100,0]),0);
+assert(!R.fullyOccluded(clip,box,.8));
+console.log('C20_OCCLUSION_MATH '+JSON.stringify({fullTile:true,depthGuard:true,uncoveredTile:true,clippingGuard:true}));
 const {chromium,webkit}=require('playwright');
 (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
