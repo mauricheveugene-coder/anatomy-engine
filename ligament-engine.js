@@ -253,6 +253,39 @@ function createHands(bones,vertices,anchor,handIds,fingerGroups){
  return {bands,errors};
 }
 
- return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands};
+
+// Stage 7: shoulder-girdle bands, independent of legacy glenohumeral force model.
+// Experimental bone-surface registration; no copied geometry or force constraints.
+function createShoulders(bones,vertices,anchor){
+ const bands=[],errors=[];
+ function emit(side,id,name,aId,bId,aSeed,bSeed,width,depth,bow,ref){
+  try{
+   const a=nearest(bones,vertices,aId,aSeed),b=nearest(bones,vertices,bId,bSeed),restLength=length(sub(b.point,a.point));
+   if(restLength<.5||restLength>100)throw Error('Shoulder band length '+id+' '+restLength.toFixed(2));
+   const A=anchor(aId,a.point),B=anchor(bId,b.point),axis=anchor(aId,add(a.point,mul(ref,10)));
+   bands.push({id,name,side,A,B,axis,bones:[aId,bId],width,depth,bow,restLength,registrationMm:[a.distance,b.distance]});
+  }catch(error){errors.push({side,id,message:String(error.message||error)});}
+ }
+ for(const side of [{name:'left',s:1,c:60,sc:92},{name:'right',s:-1,c:167,sc:186}]){
+  const rib=bones.findIndex(b=>new RegExp('^'+side.name+' first rib','i').test(b[0]));
+  if(rib<0||!/clavicle/i.test(bones[side.c][0])||!/scapula/i.test(bones[side.sc][0])||!/sternum/i.test(bones[198][0])){errors.push({side:side.name,message:'Shoulder girdle mapping',rib});continue;}
+  const c=side.c,sc=side.sc,s=side.s,p=(x,y,z)=>[x*s,y,z];
+  const specs=[
+   ['AC-S','Акромиально-ключичная — верхняя',c,sc,p(137,-66,1338),p(145,-63,1338),3.7,1.3,1],
+   ['AC-I','Акромиально-ключичная — нижняя',c,sc,p(137,-66,1326),p(145,-63,1326),2.6,.9,.5],
+   ['CC-C','Клювовидно-ключичная — коническая',sc,c,p(112,-88,1307),p(112,-80,1325),3.6,1.5,1.2],
+   ['CC-T','Клювовидно-ключичная — трапециевидная',sc,c,p(125,-99,1308),p(128,-88,1325),4.4,1.6,1.4],
+   ['CA','Клювовидно-акромиальная',sc,sc,p(126,-102,1308),p(151,-67,1333),4.9,1.3,3],
+   ['SC-A','Передняя грудино-ключичная',198,c,p(13,-151,1317),p(24,-151,1321),4.5,1.4,1],
+   ['SC-P','Задняя грудино-ключичная',198,c,p(13,-128,1320),p(24,-128,1321),4,1.3,1],
+   ['COSTO','Рёберно-ключичная',rib,c,p(34,-130,1297),p(33,-130,1311),4.8,1.8,1]
+  ];
+  for(const [id,name,a,b,A,B,w,h,bow] of specs)emit(side.name,id,name,a,b,A,B,w,h,bow,[0,0,1]);
+ }
+ emit('midline','IC','Межключичная',60,167,[15,-139,1330],[-15,-139,1330],4,1.4,2,[0,0,1]);
+ return {bands,errors};
+}
+
+ return {create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
