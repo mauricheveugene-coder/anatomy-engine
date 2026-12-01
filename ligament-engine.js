@@ -427,7 +427,11 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
    if(rib<0||v==null){errors.push({side,n:n+1,message:'Rib/vertebra mapping'});continue;}
    const C=c(v),rb=c(rib);
    // Rib head and neck seeds stay in the posterior half of the rib.
-   const headSeed=[C[0]+sign*15,C[1]-10,C[2]+3],headFilter=p=>p[1]>=rb[1];
+   const headSeed=[C[0]+sign*15,C[1]-10,C[2]+3];
+   // Floating rib 12 has an oblique shaft: its head lies outside the posterior-half Y filter.
+   // Keep the search on the medial, superior head region, not the free rib tip.
+   const medial=sign>0?bones[rib][2][0]:-bones[rib][3][0],top=bones[rib][3][2];
+   const headFilter=n===11?p=>sign*p[0]<=medial+12&&p[2]>=top-15:p=>p[1]>=rb[1];
    const r=(dx,dy,dz)=>add(headSeed,[sign*dx,dy,dz]);
    const specs=[['RAD','Лучистая связка головки ребра',v,r(0,-5,2),[-sign*5,-3,-5],3.2,1.05,1]];
    if(n>=1&&n<=8)specs.push(['RAD-S','Лучистая связка — верхний пучок',thoracic[n-1],r(0,-5,4),[-sign*4,-3,4],2.7,.9,1]);
@@ -439,7 +443,7 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
    if(n===11)specs.push(['LC','Пояснично-рёберная',4,r(18,6,-3),[-sign*7,3,-15],3,1,1]);
    for(const [code,name,target,rSeed,offset,w,d,bow] of specs){
     const id='R'+(n+1)+'-'+code;
-    try{const a=nearestPoint(rib,rSeed,headFilter),b=nearestPoint(target,add(a.point,offset));addBand(id,name,side,rib,target,a,b,w,d,bow);}catch(error){errors.push({side,id,message:String(error.message||error)});}
+    try{const a=nearestPoint(rib,rSeed,n===11&&code==='LC'?p=>p[1]>=rb[1]:headFilter),b=nearestPoint(target,add(a.point,offset));addBand(id,name,side,rib,target,a,b,w,d,bow);}catch(error){errors.push({side,id,message:String(error.message||error)});}
    }
    // Ribs 2–7 have synovial sternocostal joints; first is synchondrosis.
    if(n>=1&&n<=6){
