@@ -178,6 +178,20 @@ window.anatomyLigamentMechanics=(group=null)=>{
  ligamentMechanicsGroup=group;jointDirty=true;render();
  return {group,enabled:group!==null,clinicalValidated:false};
 };
+// Session-only individual calibration; does not mutate skeleton, anchors or joint ranges.
+const ligamentLimitProfiles=new Map();
+const ligamentLimitModels=new Map(ligamentGroups.flatMap(([group,,g])=>g.bands.map(b=>[ligamentKey(group,b),{group,b}])));
+window.anatomyLigamentSetLimit=(key,profile=null)=>{
+ if(!ligamentLimitModels.has(key))throw Error('Unknown or unsupported ligament model');
+ if(profile===null)ligamentLimitProfiles.delete(key);
+ else ligamentLimitProfiles.set(key,AnatomyLigaments.validateLimit(profile));
+ return {key,profile:ligamentLimitProfiles.get(key)||null,sessionOnly:true,blocksJoints:false};
+};
+window.anatomyLigamentLimits=({group=null}={})=>{
+ if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
+ const reports=[...ligamentLimitModels].filter(([,v])=>group===null||v.group===group).map(([key,{group,b}])=>({key,group,id:b.id,side:b.side,...AnatomyLigaments.limitState(b,ligamentLimitProfiles.get(key)||null)}));
+ return {models:reports.length,calibrated:reports.filter(x=>x.status!=='uncalibrated').length,uncalibrated:reports.filter(x=>x.status==='uncalibrated').length,warnings:reports.filter(x=>x.status==='warning').length,overLimit:reports.filter(x=>x.status==='over-limit').length,reports,blocksJoints:false,clinicalValidated:false};
+};
 window.anatomyLigamentTension=({group=null}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  const reports=ligamentGroups.filter(([key])=>group===null||key===group).flatMap(([key,,g])=>g.bands.map(b=>({group:key,id:b.id,side:b.side,...AnatomyLigaments.bandMechanics(b)})));
