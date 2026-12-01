@@ -226,12 +226,16 @@ window.anatomyLigamentLimits=({group=null}={})=>{
  return {models:reports.length,calibrated:reports.filter(x=>x.status!=='uncalibrated').length,uncalibrated:reports.filter(x=>x.status==='uncalibrated').length,warnings:reports.filter(x=>x.status==='warning').length,overLimit:reports.filter(x=>x.status==='over-limit').length,reports,blocksJoints:false,clinicalValidated:false};
 };
 // Explicit on-demand interaction audit. Only current posed muscle geometry is admitted.
-window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2,mode='vertices'}={})=>{
+window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2,mode='vertices',clearancePreview=false,clearanceMm=1}={})=>{
  if(!['elbow','shoulder-girdle'].includes(group))throw Error('Muscle contact audit currently supports shoulder and elbow');
  if(!Number.isFinite(radiusMm)||radiusMm<=0||radiusMm>10)throw Error('Invalid proximity radius');
  if(!['vertices','surface'].includes(mode))throw Error('Unknown tissue audit mode');
+ if(clearancePreview&&(mode!=='surface'||!Number.isFinite(clearanceMm)||clearanceMm<=0||clearanceMm>radiusMm))throw Error('Invalid tissue clearance configuration');
  const sets=ligamentGroups.find(([key])=>key===group)[2],reports=[],coverage=[];
  if(!muscleDirty&&showMuscles)prepareSdfContact();
+ const fields=clearancePreview?shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length):[];
+ const completeBoneCoverage=clearancePreview&&new Set(fields.map(f=>f.id)).size===bones.length;
+ const bonePenalty=p=>{if(!completeBoneCoverage)return null;let depth=0;for(const f of fields){const d=ligamentOwnerDistance(f,p);if(d!==null)depth=Math.max(depth,-d-.5);}return depth;};
  for(const [side,k] of [['left',0],['right',6]]){
   const meshes=anatomyMeshes.filter(m=>m.k===k),current=meshes.filter(m=>showMuscles&&!muscleDirty&&m.ligamentContactPose===c20PoseRevision&&m.ligamentContactFields===c20FieldRevision&&lastComputed.includes(m.name));
   const points=[],triangles=[];
@@ -252,10 +256,19 @@ window.anatomyLigamentMuscleContact=({group='elbow',radiusMm=2,mode='vertices'}=
   for(const [list,ring] of [[sets.bands,false],[sets.rings||[],true]])for(const b of list.filter(b=>b.side===side)){
    const individual=ligamentIndividualKeys.has(ligamentKey(group,b));
    const result=index.indexed?AnatomyLigaments.bandProximity(b,index,ring,!ring&&(ligamentCorrectionGroup===group||individual)?ligamentPushFor(b,individual):null,ligamentMechanicsGroup===group):null;
-   reports.push({key:ligamentKey(group,b),side,status:!result?'unavailable':result.nearMuscle+result.nearTendon+result.nearMixed?'nearby-vertices':'none-sampled',...result,completeMuscleCoverage:current.length===meshes.length&&meshes.length>0});
+   let clearance=null;
+   if(clearancePreview){
+    if(ring||!index.indexed||!completeBoneCoverage||current.length!==meshes.length)clearance={status:'unavailable',reason:ring?'annular-excluded':!completeBoneCoverage?'incomplete-bone-fields':'incomplete-muscle-coverage'};
+    else{
+     const data=AnatomyLigaments.mesh(b,12,10,ligamentPushFor(b,individual),ligamentMechanicsGroup===group);
+     const {data:previewData,...summary}=AnatomyLigaments.tissueClearance(b,data,index,bonePenalty,clearanceMm);
+     clearance=summary;
+    }
+   }
+   reports.push({clearance,key:ligamentKey(group,b),side,status:!result?'unavailable':result.nearMuscle+result.nearTendon+result.nearMixed?'nearby-vertices':'none-sampled',...result,completeMuscleCoverage:current.length===meshes.length&&meshes.length>0});
   }
  }
- return {group,radiusMm,mode,coverage,reports,poseRevision:c20PoseRevision,vertexProximityOnly:mode==='vertices',sampledSurfaceDistance:mode==='surface',signedPenetration:false,forceCoupling:false,clinicalValidated:false};
+ return {group,radiusMm,mode,coverage,reports,clearancePreview,clearanceMm:clearancePreview?clearanceMm:null,completeBoneCoverage:clearancePreview?completeBoneCoverage:null,previewOnly:true,poseRevision:c20PoseRevision,vertexProximityOnly:mode==='vertices',sampledSurfaceDistance:mode==='surface',signedPenetration:false,forceCoupling:false,clinicalValidated:false};
 };
 // On-demand geometry audit; no mutation of the current pose or render buffers.
 window.anatomyLigamentAttachmentAudit=({group=null,corrected=false}={})=>{
