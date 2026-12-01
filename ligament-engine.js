@@ -140,6 +140,46 @@ const AnatomyLigaments=Object.freeze((()=>{
   const center=compare(previous.centerOffsets,current.centerOffsets),surface=compare(previous.surfaceOffsets,current.surfaceOffsets);
   return {center,surface,pathChangeMm:current.pathLengthMm-previous.pathLengthMm,routeChangeMm:current.routeDeltaMm-previous.routeDeltaMm,volumeChangeMm3:current.volumeMm3-previous.volumeMm3,relativeVolumeChange:previous.volumeMm3>1e-8?(current.volumeMm3-previous.volumeMm3)/previous.volumeMm3:null};
  }
+ // Experimental temporal preview. The current safe mesh remains the fallback.
+ // Prior offsets are transported relative to the current unrouted surface; the
+ // previous world-space mesh itself is never interpolated into the new pose.
+ function stabilizeMotion(b,baseline,routed,previous,bonePenalty,{maxVolumeDrift=.01}={}){
+  if(typeof bonePenalty!=='function'||!Number.isFinite(maxVolumeDrift)||maxVolumeDrift<0||maxVolumeDrift>.05)throw Error('Invalid motion stabilization');
+  const N=12,M=10,s=state(b),current=motionSnapshot(b,baseline,routed);
+  const fallback=(status)=>({data:routed,status,beforeStepMm:previous?motionDelta(previous,current).surface.maxMm:0,afterStepMm:previous?motionDelta(previous,current).surface.maxMm:0,clinicalValidated:false});
+  if(!previous)return fallback('no-history');
+  const before=motionDelta(previous,current).surface.maxMm;
+  if(before<1e-8)return fallback('unchanged');
+  const rings=Array.from({length:N+1},(_,i)=>Array.from({length:M},(_,j)=>{
+   const k=i===N?((i-1)*M+j)*36+12:(i*M+j)*36;
+   return Array.from(routed.slice(k,k+6));
+  }));
+  const points=r=>r.slice(1,N-1).flat().map(p=>p.slice(0,3));
+  const contact=points(rings).map(bonePenalty);
+  if(contact.some(d=>!Number.isFinite(d)))return fallback('unavailable-fields');
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseQuality=quality(auditTopology(routed)),volume=bandVolume(routed);
+  let best=routed,step=before;
+  for(const amount of [.25,.5,.75]){
+   const candidate=rings.map((ring,i)=>{
+    if(i===0||i===N)return ring.map(p=>p.slice());
+    let off=mul(sub(previous.centerOffsets[i],current.centerOffsets[i]),amount),d=length(off);
+    if(d>1)off=mul(off,1/d);
+    return ring.map(p=>[...add(p.slice(0,3),off),...p.slice(3)]);
+   });
+   if(points(candidate).some((p,i)=>{const d=bonePenalty(p);return !Number.isFinite(d)||d>contact[i]+1e-6;}))continue;
+   for(let i=1;i<N;i++)for(let j=0;j<M;j++){
+    const p=candidate[i][j],a=sub(candidate[i+1][j].slice(0,3),candidate[i-1][j].slice(0,3)),q=sub(candidate[i][(j+1)%M].slice(0,3),candidate[i][(j+M-1)%M].slice(0,3)),c=cross(a,q);
+    if(length(c)>1e-8){const n=unit(c);p.splice(3,3,...(dot(n,p.slice(3))<0?mul(n,-1):n));}
+   }
+   const packed=packBandRings(candidate,s,N,M);
+   if(Math.abs(bandVolume(packed)-volume)>Math.max(1e-8,volume*maxVolumeDrift))continue;
+   if(!quality(auditTopology(packed)).every((v,i)=>v<=baseQuality[i]))continue;
+   const delta=motionDelta(previous,motionSnapshot(b,baseline,packed)).surface.maxMm;
+   if(delta<step-1e-8){best=packed;step=delta;}
+  }
+  return {data:best,status:best===routed?'no-safe-improvement':'stabilized',beforeStepMm:before,afterStepMm:step,maxExtraShiftMm:1,maxVolumeDrift,clinicalValidated:false};
+ }
  function measuredMechanics(b,data,segments=12,sides=10){
   const path=meshPath(b,data,segments,sides),m=bandMechanics(b),reference=curveLength(b.restLength,b.bow,segments);
   const strain=path.pathLengthMm/Math.max(reference,1e-8)-1;
@@ -1045,6 +1085,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
