@@ -19,7 +19,7 @@ const AnatomyCostalChainC18=(()=>{
    const node={mesh:m,parent,map};seen.set(m.id,node);return node;
   });
  }
- function pose(nodes,transform,follow=true){
+ function pose(nodes,transform,follow=true,correct=null){
   const result=new Map();
   for(const node of nodes){
    const m=node.mesh,p=new Float64Array(m.v.length/4*3),parent=node.parent;
@@ -29,7 +29,7 @@ const AnatomyCostalChainC18=(()=>{
     if(follow&&parent&&ix>=0){const v=parent.mesh.v.slice(ix*4,ix*4+3),rigid=transform(m.sternum,v),actual=result.get(parent.mesh.id);delta=rigid.map((x,k)=>actual[ix*3+k]-x);}
     for(let k=0;k<3;k++)p[j+k]=(1-w)*a[k]+w*(b[k]+delta[k]);
    }
-   result.set(m.id,p);
+   result.set(m.id,correct?correct(node,p):p);
   }return result;
  }
  return {create,pose};
