@@ -376,6 +376,31 @@ function refreshCartilage(){airway.setVisible(showCartilage&&cartilageHas('airwa
 cartilageToggle.onclick=()=>{showCartilage=!showCartilage;refreshCartilage()};
 const cartilageSelect=document.getElementById('cartilageSelect');cartilageSelect.onchange=()=>setStructureSelection('cartilage',cartilageSelect.value==='all'?[]:[cartilageSelect.value]);
 window.anatomyCartilage=()=>({visible:showCartilage,filter:cartilageFilter,meshes:cartilageMeshes.length+articularMeshes.length+discs.length+menisci.length+labra.length+(pubic?1:0)+c16Discs.length+nasalMeshes.length+earMeshes.length+airway.diagnostics().meshes.length+7,airwayMeshes:airway.diagnostics().meshes.length+7,laryngealExtraMeshes:7,earMeshes:earMeshes.length,nasalMeshes:nasalMeshes.length,labrumMeshes:labra.length,costalMeshes:cartilageMeshes.length,articularMeshes:articularMeshes.length,vertices:cartilageCount+articularCount+discCount+meniscusCount+labrumCount+pubicCount+c16Count+nasalCount+earMeshes.reduce((n,m)=>n+m.rest.length/3,0),error:articularError||nasalError||earError||airway.diagnostics().error,contacts:articularMeshes.map(m=>({id:m.state.mesh.id,...m.status}))});
+// Read-only, opt-in shoulder contact audit. Missing SDF coverage is never
+// treated as a measured positive gap. Rest-shell geometry is deterministic;
+// this is discrete vertex sampling, not continuous triangle collision proof.
+if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21ContactAudit=()=>{
+ if(!showCartilage||articularMeshes.length!==546||cartilageFilter!=='all'||!window.anatomyRegionalSdf().ready)throw Error('Load all cartilage and regional SDF first');
+ prepareSdfContact();
+ const fields=new Map(shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length).map(f=>[f.id,f]));
+ const bounds=AnatomyRenderer.posedBounds(pose,bones),mobile=new Set([60,77,92,167,172,186]),rows=[],frames=new Map();
+ const inside=(p,b)=>p.every((v,k)=>v>=b.lo[k]-.1&&v<=b.hi[k]+.1),overlap=(a,b)=>a.lo.every((x,k)=>x<=b.hi[k]+1&&b.lo[k]<=a.hi[k]+1);
+ const range=id=>[bones[id][6]*6,id+1<bones.length?bones[id+1][6]*6:pose.length];
+ function checkFrame(id){if(frames.has(id))return frames.get(id);const f=fields.get(id);if(!f)return null;const o=f.contactOrigin,u=f.contactAxes;let maxError=0,maxOrth=0;for(let i=0;i<3;i++)for(let j=0;j<3;j++)maxOrth=Math.max(maxOrth,Math.abs(c21Dot(u[i],u[j])-(i===j?1:0)));const [start,end]=range(id);for(let i=start;i<end;i+=6){const q=o.map((x,k)=>x+u[0][k]*rest[i]+u[1][k]*rest[i+1]+u[2][k]*rest[i+2]);maxError=Math.max(maxError,Math.hypot(q[0]-pose[i],q[1]-pose[i+1],q[2]-pose[i+2]));}const r={id,maxErrorMm:maxError,maxOrth,det:c21Dot(c21Cross(u[0],u[1]),u[2])};frames.set(id,r);if(!Number.isFinite(maxError)||maxError>.02||maxOrth>1e-5||Math.abs(r.det-1)>1e-5)throw Error('C21 SDF frame mismatch '+JSON.stringify(r));return r;}
+ function row(kind,id,opponent,part,thresholdMm){const f=fields.get(opponent);if(f)checkFrame(opponent);return {kind,id,opponent,part,thresholdMm,stepMm:f?(f.step||2):null,sampled:0,inGrid:0,unknown:0,outsideBounds:0,contradictory:0,penetrating:0,maxMm:0,loss:0,point:null};}
+ function sample(r,p){r.sampled++;const f=fields.get(r.opponent),contained=inside(p,bounds[r.opponent]);let d=null;if(f&&sdfContainsWorld(f,...p)){const q=f.contactAxes.map(a=>c21Dot(a,p.map((x,k)=>x-f.contactOrigin[k]))),step=f.step||2;if(q.every((x,k)=>x>=f.o[k]&&x<f.o[k]+step*(f.n[k]-1))){const value=sdfSample(f,...q);if(Number.isFinite(value))d=value;}}
+ if(d===null){if(contained)r.unknown++;else r.outsideBounds++;return;}
+ r.inGrid++;if(d< -r.thresholdMm&&!contained){r.contradictory++;return;}
+ const depth=Math.max(0,-d);if(depth>r.maxMm){r.maxMm=depth;r.point=p.slice();}if(depth>r.thresholdMm){r.penetrating++;r.loss+=depth*depth;}
+ }
+ for(let id=0;id<bones.length;id++)for(let opp=0;opp<bones.length;opp++){if(id===opp||!(mobile.has(id)||mobile.has(opp))||!overlap(bounds[id],bounds[opp]))continue;const r=row('bone',id,opp,'surface',1),[start,end]=range(id);for(let i=start;i<end;i+=6)sample(r,[pose[i],pose[i+1],pose[i+2]]);rows.push(r);}
+ const cart=articularMeshes.filter(x=>['shoulder','acromioclavicular','sternoclavicular'].includes(x.state.mesh.joint));
+ for(const entry of cart){const m=entry.state.mesh,f=frameNow(articularFrames.get(m.bone));for(const opp of m.opponents)for(const part of ['base','outer']){const r=row('cartilage',m.id,opp,part,.1);for(let i=0;i<m.baseVertexCount;i++){const j=(i+(part==='outer'?m.baseVertexCount:0))*3,p=f[0].map((x,k)=>x+f[1][k]*m.v[j]+f[2][k]*m.v[j+1]+f[3][k]*m.v[j+2]);sample(r,p);}rows.push(r);}}
+ for(const r of rows)if(r.sampled!==r.inGrid+r.unknown+r.outsideBounds)throw Error('C21 contact accounting');
+ const sum=kind=>{const a=rows.filter(r=>r.kind===kind);return {rows:a.length,sampled:a.reduce((s,r)=>s+r.sampled,0),inGrid:a.reduce((s,r)=>s+r.inGrid,0),unknown:a.reduce((s,r)=>s+r.unknown,0),contradictory:a.reduce((s,r)=>s+r.contradictory,0),penetrating:a.reduce((s,r)=>s+r.penetrating,0),maxMm:Math.max(0,...a.map(r=>r.maxMm)),loss:a.reduce((s,r)=>s+r.loss,0)};};
+ const bone=sum('bone'),cartilage=sum('cartilage'),clear=[bone,cartilage].every(r=>!r.unknown&&!r.contradictory&&!r.penetrating);
+ return {mode:c21ShoulderRuntime?'c21-preview':'legacy',scope:'discrete full bone-vertex shoulder neighbourhood and undeformed shoulder/AC/SC articular shell vertices; SDF only, no continuous triangle proof',cartilageMeshes:cart.length,bone,cartilage,clear,frames:[...frames.values()],rows};
+};
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
 function articularVertices(){const profile=window.anatomyC20Profile===true?{start:performance.now(),updated:0,reused:0,contactMs:0,packingMs:0,combineMs:0}:null;const now=performance.now(),dt=articularTime?Math.min(.1,(now-articularTime)/1000):.016;articularTime=now;

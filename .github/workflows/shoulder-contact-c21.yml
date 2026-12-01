@@ -1,0 +1,24 @@
+name: C21 shoulder contact measurements
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['engine.js','tests/shoulder-contact-c21.cjs','.github/workflows/shoulder-contact-c21.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          node --check engine.js
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/shoulder-contact-c21.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c21-contact-report
+          path: c21-contact-report/
