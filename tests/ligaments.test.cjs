@@ -496,3 +496,17 @@ tissueCache.clear();assert.equal(tissueCache.stats().entries,0);
 assert.notEqual(tissueCache.get('pose:0:surface:left',makeIndex),cachedA);
 assert.throws(()=>A.createTissueIndexCache(0));
 console.log('PASS tissue proximity cache reuse, bounded eviction and revision invalidation');
+
+// Stage 30: focused UCL-P search records rejected and accepted candidates.
+const uclFixture={...probe,id:'UCL-P'};
+const uclBase=A.mesh(uclFixture);
+const uclPreview=A.tissueClearance(uclFixture,uclBase,clearanceSurface,()=>0,1);
+assert(uclPreview.focusedSearch);
+assert(uclPreview.attempts.evaluated>0);
+assert.equal(uclPreview.attempts.evaluated,Object.entries(uclPreview.attempts).filter(([k])=>k!=='evaluated').reduce((n,[,v])=>n+v,0));
+assert(uclPreview.after.count<=uclPreview.before.count);
+assert(uclPreview.after.worst<=uclPreview.before.worst+1e-8);
+assert.deepEqual(uclPreview.data.slice(-360),uclBase.slice(-360));
+assert(A.auditTopology(uclPreview.data).closed);
+for(let i=0;i<uclBase.length;i+=6)assert(Math.hypot(...uclPreview.data.slice(i,i+3).map((x,k)=>x-uclBase[i+k]))<=2+1e-8);
+console.log('PASS focused UCL-P clearance and rejection accounting',JSON.stringify(uclPreview.attempts));
