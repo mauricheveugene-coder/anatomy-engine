@@ -584,6 +584,32 @@ function bandProximity(b,index,ring=false,push=null,mechanics=false){
  }
  return {sampled,nearMuscle,nearTendon,minDistanceMm,nearbyMeshes:[...nearbyMeshes],attachmentStripsExcluded:true,vertexProximityOnly:true};
 }
- return {proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+
+// Single packed CPU buffer, exact pose keys, no duplicate per-band mesh cache.
+// Ranges are in Float32 elements; topology/order changes force a full rebuild.
+function createPackedCache(){
+ let data=new Float32Array(0),layout=[],signatures=[];
+ let builds=0,hits=0,fullBuilds=0;
+ function update(entries){
+  const seen=new Set();let total=0;
+  for(const e of entries){if(typeof e.key!=='string'||seen.has(e.key)||!Number.isSafeInteger(e.size)||e.size<0||typeof e.signature!=='string'||typeof e.build!=='function')throw Error('Invalid packed ligament entry');seen.add(e.key);total+=e.size;}
+  const full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
+  if(full){data=new Float32Array(total);layout=entries.map(e=>({key:e.key,size:e.size}));signatures=[];fullBuilds++;}
+  const ranges=[];let offset=0,rebuilt=0,reused=0;
+  for(let i=0;i<entries.length;i++){
+   const e=entries[i];
+   if(full||signatures[i]!==e.signature){
+    const part=e.build();if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
+    data.set(part,offset);signatures[i]=e.signature;rebuilt++;
+    if(e.size){const last=ranges[ranges.length-1];if(last&&last.start+last.count===offset)last.count+=e.size;else ranges.push({start:offset,count:e.size});}
+   }else reused++;
+   offset+=e.size;
+  }
+  builds+=rebuilt;hits+=reused;
+  return {data,full,ranges,rebuilt,reused};
+ }
+ return {update,stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
+}
+ return {createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
