@@ -117,15 +117,56 @@ const AnatomyLigaments=Object.freeze((()=>{
   const p=validateLimit(profile),strain=m.pathLengthMm/p.slackLengthMm-1;
   return {status:strain>=p.limitStrain?'over-limit':strain>=p.warningStrain?'warning':strain>0?'within-envelope':'slack',pathLengthMm:m.pathLengthMm,relativePoseStrain:m.pathStrain,calibratedStrain:strain,tensionIndex:tensionLaw(strain,p.toeStrain),warningStrain:p.warningStrain,limitStrain:p.limitStrain,source:p.source,condition:p.condition,clinicalValidated:false};
  }
+ // Experimental smooth whole-band routing for cruciate ligaments.
+ // Candidate centerlines use two sine modes, preserve anchors and are bounded
+ // to 12 mm transverse displacement. This is a geometric preview, not anatomy calibration.
+ function cruciateRoute(rings,push,s){
+  if(typeof push?.penetration!=='function')return null;
+  const N=rings.length-1,ref=s.v,w=unit(cross(s.u,ref)),maxShift=12;
+  const make=coef=>rings.map((ring,i)=>{
+   const t=i/N,first=Math.sin(Math.PI*t),second=Math.sin(2*Math.PI*t);
+   let shift=add(mul(ref,coef[0]*first+coef[2]*second),mul(w,coef[1]*first+coef[3]*second));
+   if(i===0||i===N)shift=[0,0,0];
+   const d=length(shift);if(d>maxShift)shift=mul(shift,maxShift/d);
+   return ring.map(p=>[...add(p.slice(0,3),shift),...p.slice(3)]);
+  });
+  const score=rr=>{let worst=0,sum=0;for(let i=1;i<N;i++)for(const p of rr[i]){
+   const d=push.penetration(p.slice(0,3));if(!Number.isFinite(d))return {worst:Infinity,sum:Infinity};worst=Math.max(worst,d);sum+=d*d;
+  }return {worst,sum};};
+  const better=(a,b)=>a.worst<b.worst-1e-6||(Math.abs(a.worst-b.worst)<=1e-6&&a.sum<b.sum-1e-6);
+  let coef=[0,0,0,0],bestRings=make(coef),best=score(bestRings);
+  if(best.worst<1e-6)return null;
+  const consider=c=>{if(c.some(v=>Math.abs(v)>maxShift))return;const rr=make(c),q=score(rr);if(better(q,best)){coef=c;best=q;bestRings=rr;}};
+  for(const d of [4,8,12])for(const x of [-1,0,1])for(const y of [-1,0,1])if(x||y)consider([x*d,y*d,0,0]);
+  for(const step of [4,2,1,.5])for(let pass=0;pass<2;pass++){
+   const prev=coef;for(let k=0;k<4;k++)for(const sign of [-1,1]){const c=coef.slice();c[k]+=step*sign;consider(c);}
+   if(prev===coef||best.worst<1e-6)break;
+  }
+  // Refit interior normals to the routed surface, keeping end sections intact.
+  for(let i=1;i<N;i++)for(let j=0;j<bestRings[i].length;j++){
+   const m=bestRings[i].length,p=bestRings[i][j],a=sub(bestRings[i+1][j].slice(0,3),bestRings[i-1][j].slice(0,3)),b=sub(bestRings[i][(j+1)%m].slice(0,3),bestRings[i][(j+m-1)%m].slice(0,3)),c=cross(a,b);
+   if(length(c)>1e-8){const n=unit(c);p.splice(3,3,...(dot(n,p.slice(3))<0?mul(n,-1):n));}
+  }
+  return {rings:bestRings,score:best,scoreRings:score,better};
+ }
+ function packBandRings(rings,s,segments,sides){
+  const out=[];for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
+  for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
+  return out;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,width=b.width*scale*flare,depth=b.depth*scale*flare;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
+  const routed=push&&['ACL','PCL'].includes(b.id)?cruciateRoute(rings,push,s):null;
   if(push)correctRings(rings,push,b);
-  const out=[];for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
-  for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
-  return out;
+  const local=packBandRings(rings,s,segments,sides);
+  if(routed&&routed.better(routed.score,routed.scoreRings(rings))){
+   const alternative=packBandRings(routed.rings,s,segments,sides),audit=auditTopology(alternative);
+   if(audit.closed&&!audit.nonUnitNormals&&!audit.reversedNormals)return alternative;
+  }
+  return local;
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
