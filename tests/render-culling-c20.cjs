@@ -40,8 +40,24 @@ const {chromium,webkit}=require('playwright');
 (async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
+ await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0&c20test=1');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
  await page.waitForFunction(()=>window.anatomyC20Render().lodReady||window.anatomyC20Render().lodError);const far=await page.evaluate(()=>window.anatomyC20Render());assert(far.lodReady,JSON.stringify(far));assert(far.lodCounts.slice(1).some(Boolean));assert(far.submittedBoneTriangles<far.visibleFullTriangles);assert.equal(far.renderScale,.75);assert(far.renderPixels/far.fullPixels<.58);assert(far.visibleBones>0);
+ // Compare actual RGBA output at identical camera/pose and resolution.
+ const occlusionCases=[];
+ for(const view of [{mag:4,a:0,pitch:0},{mag:4,a:1.05,pitch:.1},{mag:3,a:2.1,pitch:-.15,panY:-180}]){
+   const before=await page.evaluate(view=>window.anatomyC20Capture({view,occlusion:false}),view);
+   const after=await page.evaluate(view=>window.anatomyC20Capture({view,occlusion:true}),view);
+   const cached=await page.evaluate(view=>window.anatomyC20Capture({view,occlusion:true}),view);
+   const A=Buffer.from(before.pixels,'base64'),B=Buffer.from(after.pixels,'base64'),C=Buffer.from(cached.pixels,'base64');
+   assert.equal(A.length,before.width*before.height*4);assert.equal(B.length,A.length);
+   let differentPixels=0,nonBackground=0;
+   for(let i=0;i<A.length;i+=4){if(A[i]!==B[i]||A[i+1]!==B[i+1]||A[i+2]!==B[i+2]||A[i+3]!==B[i+3])differentPixels++;if(A[i]!==A[0]||A[i+1]!==A[1]||A[i+2]!==A[2])nonBackground++;}
+   assert(nonBackground>100,'empty capture '+JSON.stringify(view));assert.equal(differentPixels,0,JSON.stringify({view,differentPixels,occlusion:after.stats.occlusion}));assert(C.equals(B));assert(cached.stats.occlusion.cached);assert(after.stats.submittedBoneTriangles<=before.stats.submittedBoneTriangles);
+   occlusionCases.push({view,differentPixels,nonBackground,baseTriangles:before.stats.submittedBoneTriangles,optimizedTriangles:after.stats.submittedBoneTriangles,occlusion:after.stats.occlusion,baseCpuSubmitMs:before.submitMs,optimizedCpuSubmitMs:after.submitMs});
+ }
+ fs.writeFileSync('c20-render-audit/occlusion-'+name+'.json',JSON.stringify(occlusionCases,null,2));
+ console.log('C20_OCCLUSION_BROWSER '+JSON.stringify({name,cases:occlusionCases}));
+ await page.evaluate(()=>window.anatomyC20Capture({view:{mag:1},occlusion:false}));
  await page.locator('#zoom').click();
  await page.evaluate(()=>{const c=document.querySelector('#c'),r=c.getBoundingClientRect();const capture=c.setPointerCapture;c.setPointerCapture=()=>{};function ev(t,id,x,y){c.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:r.left+x,clientY:r.top+y,bubbles:true,pointerType:'touch',buttons:1}));}const x=r.width/2-45,y=r.height*.38;ev('pointerdown',1,x,y);ev('pointerdown',2,x+50,y);ev('pointermove',2,x+200,y);ev('pointerup',1,x,y);ev('pointerup',2,x+200,y);c.setPointerCapture=capture;});
  await page.waitForFunction(()=>window.anatomyC20Render().zoom>=3.9);
