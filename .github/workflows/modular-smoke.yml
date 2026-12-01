@@ -16,3 +16,4 @@ jobs:
           node-version: '22'
       - run: node --check hybrid.mjs
       - run: node tests/modular-smoke.cjs
+      - run: node tests/organs.test.js

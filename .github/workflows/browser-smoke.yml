@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [modular-architecture]
+    branches: [modular-architecture, main]
 permissions:
   contents: read
 jobs:

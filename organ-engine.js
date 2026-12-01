@@ -40,7 +40,27 @@ const AnatomyOrgans=Object.freeze((()=>{
   for(let i=0;i<rest.length;i+=6){const l=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);if(l>1e-20){rest[i+3]/=l;rest[i+4]/=l;rest[i+5]/=l;}else{rest[i+5]=1;}}
   return {rest,idx,parts,nv,nt};
  }
- function create({gl,frame,bindOffset,restore,tint,render,button,status}){
+
+ function prepareBronch(airway,d){
+  if(d.format!=='anatomy-sculpt-mesh-v1'||d.units!=='mm'||d.meshes?.length!==1)throw Error('Bronchial inventory');
+  const m=d.meshes[0],origin=[0,-105,1279.6],nv=58320,nt=115200;
+  if(m.id!=='bronchial-cartilage-v04-fit-draft'||m.role!=='bronchial cartilage'||m.anchor?.join(',')!==origin.join(',')||m.v?.length!==nv*3||m.tri?.length!==nt*3)throw Error('Bronchial mesh metadata');
+  const rest=new Float32Array((airway.nv+nv)*6),idx=new Uint16Array((airway.nt+nt)*3),base=airway.nv,offset=airway.idx.length;
+  rest.set(airway.rest);idx.set(airway.idx);
+  for(let i=0;i<nv;i++)for(let k=0;k<3;k++){
+   const x=m.v[i*3+k];if(!Number.isFinite(x)||Math.abs(x)>200)throw Error('Bronchial vertex bounds');rest[(base+i)*6+k]=x;
+  }
+  for(let i=0;i<m.tri.length;i+=3){
+   const a=m.tri[i],b=m.tri[i+1],c=m.tri[i+2];if(![a,b,c].every(x=>Number.isInteger(x)&&x>=0&&x<nv)||a===b||b===c||a===c)throw Error('Bronchial index');
+   idx[offset+i]=a;idx[offset+i+1]=b;idx[offset+i+2]=c;
+   const A=(base+a)*6,B=(base+b)*6,C=(base+c)*6,ux=rest[B]-rest[A],uy=rest[B+1]-rest[A+1],uz=rest[B+2]-rest[A+2],vx=rest[C]-rest[A],vy=rest[C+1]-rest[A+1],vz=rest[C+2]-rest[A+2];
+   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+   for(const j of [A,B,C]){rest[j+3]+=nx;rest[j+4]+=ny;rest[j+5]+=nz;}
+  }
+  for(let i=base*6;i<rest.length;i+=6){const l=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);if(l>1e-20){rest[i+3]/=l;rest[i+4]/=l;rest[i+5]/=l;}else{rest[i+5]=1;}}
+  return {rest,idx,parts:[...airway.parts,{id:m.id,role:'bronchial-cartilage',base,offset,count:m.tri.length}],nv:base+nv,nt:airway.nt+nt,bronchStart:base};
+ }
+ function create({gl,frame,bronchFrame,bindOffset,restore,tint,render,button,status}){
   let visible=button.getAttribute('aria-pressed')==='true',geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,fetches=0;
   function ui(){button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-busy',String(!!loading));status.hidden=!error;status.textContent=error?'Органы: '+error:'';}
   function fail(e){error=String(e?.message||e);visible=false;drawCalls=0;ui();console.warn('Anatomy organs:',error);}
@@ -48,10 +68,10 @@ const AnatomyOrgans=Object.freeze((()=>{
    if(geometry||loading)return loading;
    error='';fetches++;
    loading=Promise.all(paths.map(p=>fetch(p).then(r=>{if(!r.ok)throw Error('Не удалось загрузить модель ('+r.status+')');return r.text();}))).then(parts=>{
-    geometry=prepare(JSON.parse(parts.join('')));dirty=true;
+    const airway=prepare(JSON.parse(parts.join('')));return fetch('./sculpt-bronchial-fitted-v04.json').then(r=>{if(!r.ok)throw Error('Бронхи: '+r.status);return r.json();}).then(d=>{geometry=prepareBronch(airway,d);dirty=true;}).catch(e=>{geometry=airway;dirty=true;error=String(e?.message||e);console.warn('Anatomy bronchi:',error);});
    }).catch(fail).finally(()=>{loading=null;ui();render();});ui();return loading;
   }
-  function setVisible(v){visible=!!v;drawCalls=0;if(visible){error='';load();}ui();render();}
+  function setVisible(v){visible=!!v;drawCalls=0;if(visible){if(!geometry)error='';load();}ui();render();}
   button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
   function draw(){
@@ -60,17 +80,17 @@ const AnatomyOrgans=Object.freeze((()=>{
     if(!vertexBuffer){vertexBuffer=gl.createBuffer();indexBuffer=gl.createBuffer();if(!vertexBuffer||!indexBuffer)throw Error('WebGL buffer');world=new Float32Array(geometry.rest.length);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,geometry.idx,gl.STATIC_DRAW);dirty=true;}
     gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);
     if(dirty){
-     const o=frame[0].now,axes=frame.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10)),r=geometry.rest;
-     for(let i=0;i<r.length;i+=6){const x=r[i],y=r[i+1],z=r[i+2],nx=r[i+3],ny=r[i+4],nz=r[i+5];for(let k=0;k<3;k++){world[i+k]=o[k]+x*axes[0][k]+y*axes[1][k]+z*axes[2][k];world[i+3+k]=nx*axes[0][k]+ny*axes[1][k]+nz*axes[2][k];}}
+     const transforms=[frame,bronchFrame].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}),r=geometry.rest;
+     for(let i=0;i<r.length;i+=6){const {o,axes}=transforms[geometry.bronchStart!=null&&i>=geometry.bronchStart*6?1:0];const x=r[i],y=r[i+1],z=r[i+2],nx=r[i+3],ny=r[i+4],nz=r[i+5];for(let k=0;k<3;k++){world[i+k]=o[k]+x*axes[0][k]+y*axes[1][k]+z*axes[2][k];world[i+3+k]=nx*axes[0][k]+ny*axes[1][k]+nz*axes[2][k];}}
      if(uploads===0)gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);else gl.bufferSubData(gl.ARRAY_BUFFER,0,world);uploads++;dirty=false;
     }
     gl.uniform3f(tint,.25,.68,.82);
     for(const p of geometry.parts){bindOffset(p.base);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);drawCalls++;}
    }catch(e){fail(e);}finally{restore();}
   }
-  function diagnostics(){return {visible,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.map(p=>p.id)||[],vertices:geometry?.nv||0,triangles:geometry?.nt||0,drawCalls,uploads,fetches,rig:'temporary rigid hyoid-frame; no ligament simulation'};}
+  function diagnostics(){return {visible,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.map(p=>p.id)||[],vertices:geometry?.nv||0,triangles:geometry?.nt||0,drawCalls,uploads,fetches,bronchLoaded:geometry?.bronchStart!=null,rig:'temporary rigid hyoid / T4 bronchial frames; dynamic airway continuity not validated'};}
   ui();return {load,draw,invalidatePose,setVisible,diagnostics};
  }
- return {create,prepare,decode};
+ return {create,prepare,prepareBronch,decode};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyOrgans;
