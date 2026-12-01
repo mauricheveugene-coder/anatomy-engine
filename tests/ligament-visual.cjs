@@ -159,13 +159,26 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
        return {id:r.id,chord:r.chordLengthMm,pathMm:r.pathLengthMm,routeDeltaMm:r.routeLengthDeltaMm,from:a.from,to:a.to,bones:a.bones,registrationMm:a.registrationMm};
       })};
      },{joint,side});
-     assert.equal(sample.models.length,4);samples.push(sample);
+     assert.equal(sample.models.length,4);
+     if(angle===120){
+      sample.rotationSensitivity=await page.evaluate(side=>{
+       const before=JSON.stringify(window.anatomyLigaments());
+       const scenarios=[0,14,18,22].map(internalDeg=>window.anatomyKneeRotationPreview({side,internalDeg}));
+       return {scenarios,unchanged:before===JSON.stringify(window.anatomyLigaments())};
+      },side);
+      assert(sample.rotationSensitivity.unchanged);
+      for(const scenario of sample.rotationSensitivity.scenarios){
+       assert.equal(scenario.reports.length,4);assert(scenario.previewOnly);
+       for(const r of scenario.reports)assert(Number.isFinite(r.deltaMm));
+      }
+     }
+     samples.push(sample);
     }
     const comparisons=samples[0].models.map(r=>{
      const last=samples[samples.length-1].models.find(x=>x.id===r.id);
      return {...require('../ligament-engine.js').kneeEvidenceComparison(r.id,r.chord,last.chord),registrationMm:r.registrationMm,poseSamples:samples.map(s=>({angle:s.angle,...s.models.find(x=>x.id===r.id)}))};
     });
-    evidenceReports.push({side,status:'compared',comparisons,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false});
+    evidenceReports.push({side,status:'compared',comparisons,controls:samples.map(s=>({angle:s.angle,jointControls:s.jointControls})),referenceTibialInternalRotationDeg:{mean:18,sd:4},rotationComparisonAvailable:false,rotationSensitivity:samples[samples.length-1].rotationSensitivity});
    }finally{
     const restore=Math.max(initial.lo,Math.min(initial.hi,Math.round(initial.value)));
     await page.locator('#bend').fill(String(restore));
