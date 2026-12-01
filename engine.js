@@ -139,6 +139,7 @@ window.v6LigamentDiagnostics=()=>v6Bands.map(b=>({name:b.name,side:b.k,...v6Band
 let v6CartilageEnd=0;
 function drawLegacyJointMarkers(){if(jointDirty){const data=[];for(const j of jointShapes){const a=j.a.now,axes=j.axes.map(q=>sub(q.now,a));function vert(i,k){const t=Math.PI*i/8,p=2*Math.PI*k/12,n=[Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)];const xyz=a.map((x,h)=>x+axes.reduce((v,q,l)=>v+q[h]*n[l],0));const normal=unit(a.map((_,h)=>axes.reduce((v,q,l)=>v+q[h]*n[l]/(j.r[l]*j.r[l]),0)));return [...xyz,...normal];}for(let i=0;i<8;i++)for(let k=0;k<12;k++){const A=vert(i,k),B=vert(i+1,k),C=vert(i+1,k+1),D=vert(i,k+1);data.push(...A,...B,...C,...A,...C,...D);}}v6CartilageTriangles(data);v6CartilageEnd=data.length/6;v6BandTriangles(data);gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);jointCount=data.length/6;jointDirty=false;}gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);gl.uniform3f(tint,.25,.58,.85);gl.drawArrays(gl.TRIANGLES,0,v6CartilageEnd);gl.uniform3f(tint,.88,.81,.65);gl.drawArrays(gl.TRIANGLES,v6CartilageEnd,jointCount-v6CartilageEnd);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 const kneeLigaments=AnatomyLigaments.create(bones,v,anchor);
+const pclCandidates=AnatomyLigaments.createPclCandidates(bones,v,anchor);
 const elbowLigaments=AnatomyLigaments.createElbows(bones,v,anchor);
 const jawLigaments=AnatomyLigaments.createJaw(bones,v,anchor,AnatomyJaw.data.centers);
 const hipLigaments=AnatomyLigaments.createHips(bones,v,anchor,[joints[3].p,joints[9].p]);
@@ -328,6 +329,15 @@ window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,indiv
 // is applied to rendering and no clinical limit is inferred from sampled offsets.
 // Bone-attached axis markers follow the existing pose (including parent transforms).
 const kneeRotationFrames=[['left',95,4,5],['right',189,10,11]].map(([side,id,k,a])=>({side,joint:k,pivot:anchor(id,joints[k].p),distal:anchor(id,joints[a].p)}));
+// Independent diagnostic preview; candidate bundles do not enter the render list.
+window.anatomyPclBundlePreview=({side=null}={})=>{
+ if(side!==null&&!['left','right'].includes(side))throw Error('Unknown knee side');
+ const bands=pclCandidates.bands.filter(b=>side===null||b.side===side);
+ return {models:bands.length,errors:pclCandidates.errors.filter(e=>side===null||e.side===side),reports:bands.map(b=>{
+  const data=AnatomyLigaments.mesh(b);
+  return {...AnatomyLigaments.diagnostics([b])[0],separationMm:b.separationMm,areaShare:b.areaShare,...AnatomyLigaments.motionSnapshot(b,data,data),topology:AnatomyLigaments.auditTopology(data)};
+ }),previewOnly:true,collisionChecked:false,clinicalValidated:false};
+};
 window.anatomyKneeRotationPreview=({side,internalDeg=18}={})=>{
  const frame=kneeRotationFrames.find(f=>f.side===side);if(!frame)throw Error('Unknown knee side');
  const reports=kneeLigaments.filter(b=>b.side===side).map(b=>AnatomyLigaments.kneeRotationPreview(b,frame.pivot.now,frame.distal.now,internalDeg));
