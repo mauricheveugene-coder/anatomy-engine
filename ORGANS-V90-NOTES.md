@@ -1,0 +1,120 @@
+# Organs Lite V90
+
+92 vessel segments, 59 added. Skeleton joint positions and IDs read from engine.js. Mock WebGL and synthetic bone boxes, joint pivots copied from production engine. Verified shared centerline endpoints during 90 degree simulated elbow and knee rotations; not full joint range or collision validation. Individual tubes have closed ends, not fused lumens. Deep veins simplified to representative trunks. Peripheral arterial pulsation quantized in five steps. No browser or iPhone performance validation. No imported meshes.
+
+Anatomical relationship references:
+- https://teachmeanatomy.info/upper-limb/vessels/arteries/
+- https://teachmeanatomy.info/upper-limb/vessels/veins/
+- https://teachmeanatomy.info/lower-limb/vessels/arterial-supply/
+- https://www.ncbi.nlm.nih.gov/books/NBK542313/
+- https://www.ncbi.nlm.nih.gov/books/NBK540995/
+
+Checks (108/108):
+- unique edge IDs
+- all nodes valid
+- ascending-aorta closed finite mesh
+- aortic-arch closed finite mesh
+- thoracic-aorta closed finite mesh
+- abdominal-aorta closed finite mesh
+- brachiocephalic-trunk closed finite mesh
+- right-common-carotid closed finite mesh
+- right-subclavian-artery closed finite mesh
+- left-common-carotid closed finite mesh
+- left-subclavian-artery closed finite mesh
+- superior-vena-cava closed finite mesh
+- inferior-vena-cava closed finite mesh
+- pulmonary-trunk closed finite mesh
+- right-pulmonary-artery closed finite mesh
+- right-pulmonary-vein-upper closed finite mesh
+- right-pulmonary-vein-lower closed finite mesh
+- right-renal-artery closed finite mesh
+- right-renal-vein closed finite mesh
+- right-iliac-artery closed finite mesh
+- right-iliac-vein closed finite mesh
+- left-pulmonary-artery closed finite mesh
+- left-pulmonary-vein-upper closed finite mesh
+- left-pulmonary-vein-lower closed finite mesh
+- left-renal-artery closed finite mesh
+- left-renal-vein closed finite mesh
+- left-iliac-artery closed finite mesh
+- left-iliac-vein closed finite mesh
+- celiac-trunk closed finite mesh
+- common-hepatic-artery closed finite mesh
+- splenic-artery closed finite mesh
+- left-gastric-artery closed finite mesh
+- superior-mesenteric-artery closed finite mesh
+- inferior-mesenteric-artery closed finite mesh
+- hepatic-vein closed finite mesh
+- basilar-artery closed finite mesh
+- right-common-carotid-cervical closed finite mesh
+- right-internal-carotid closed finite mesh
+- right-external-carotid closed finite mesh
+- right-facial-artery closed finite mesh
+- right-superficial-temporal closed finite mesh
+- right-vertebral-artery closed finite mesh
+- right-internal-jugular closed finite mesh
+- right-brachiocephalic-vein closed finite mesh
+- right-axillary-artery closed finite mesh
+- right-brachial-artery closed finite mesh
+- right-radial-artery closed finite mesh
+- right-ulnar-artery closed finite mesh
+- right-palmar-arch closed finite mesh
+- right-forearm-deep-vein closed finite mesh
+- right-brachial-vein closed finite mesh
+- right-axillary-vein closed finite mesh
+- right-subclavian-vein closed finite mesh
+- right-external-iliac-artery closed finite mesh
+- right-femoral-artery closed finite mesh
+- right-popliteal-artery closed finite mesh
+- right-anterior-tibial-artery closed finite mesh
+- right-dorsalis-pedis closed finite mesh
+- right-posterior-tibial-artery closed finite mesh
+- right-plantar-artery closed finite mesh
+- right-fibular-artery closed finite mesh
+- right-tibial-deep-vein closed finite mesh
+- right-popliteal-vein closed finite mesh
+- right-femoral-vein closed finite mesh
+- right-external-iliac-vein closed finite mesh
+- left-common-carotid-cervical closed finite mesh
+- left-internal-carotid closed finite mesh
+- left-external-carotid closed finite mesh
+- left-facial-artery closed finite mesh
+- left-superficial-temporal closed finite mesh
+- left-vertebral-artery closed finite mesh
+- left-internal-jugular closed finite mesh
+- left-brachiocephalic-vein closed finite mesh
+- left-axillary-artery closed finite mesh
+- left-brachial-artery closed finite mesh
+- left-radial-artery closed finite mesh
+- left-ulnar-artery closed finite mesh
+- left-palmar-arch closed finite mesh
+- left-forearm-deep-vein closed finite mesh
+- left-brachial-vein closed finite mesh
+- left-axillary-vein closed finite mesh
+- left-subclavian-vein closed finite mesh
+- left-external-iliac-artery closed finite mesh
+- left-femoral-artery closed finite mesh
+- left-popliteal-artery closed finite mesh
+- left-anterior-tibial-artery closed finite mesh
+- left-dorsalis-pedis closed finite mesh
+- left-posterior-tibial-artery closed finite mesh
+- left-plantar-artery closed finite mesh
+- left-fibular-artery closed finite mesh
+- left-tibial-deep-vein closed finite mesh
+- left-popliteal-vein closed finite mesh
+- left-femoral-vein closed finite mesh
+- left-external-iliac-vein closed finite mesh
+- hidden
+- full network draw
+- idle cache
+- elbow bend moves distal left arm
+- right arm unchanged
+- brachial radial connection maintained
+- brachial ulnar connection maintained
+- knee bend moves foot
+- popliteal tibial connection maintained
+- basilar shared union
+- filter
+- filter reset
+- hide
+- script syntax
