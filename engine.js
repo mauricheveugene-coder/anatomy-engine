@@ -404,6 +404,16 @@ window.anatomyCartilage=()=>({visible:showCartilage,filter:cartilageFilter,meshe
 // Read-only, opt-in shoulder contact audit. Missing SDF coverage is never
 // treated as a measured positive gap. Rest-shell geometry is deterministic;
 // this is discrete vertex sampling, not continuous triangle collision proof.
+if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21CaptureFrame=()=>{
+ if(!showSkeleton)throw Error('C21 capture requires skeleton visibility');
+ draw();const w=c.width,h=c.height,rawPixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rawPixels);
+ const pixels=new Uint8ClampedArray(rawPixels.length);let foreground=0;
+ for(let y=0;y<h;y++){const off=y*w*4;pixels.set(rawPixels.subarray(off,off+w*4),(h-1-y)*w*4);}
+ for(let i=0;i<pixels.length;i+=4)if(Math.max(Math.abs(pixels[i]-27),Math.abs(pixels[i+1]-27),Math.abs(pixels[i+2]-30))>18)foreground++;
+ if(foreground<Math.max(100,w*h*.001))throw Error('C21 capture: empty rendered skeleton '+foreground);
+ const frame=document.createElement('canvas');frame.width=w;frame.height=h;frame.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0);
+ return {png:frame.toDataURL('image/png'),foreground,width:w,height:h};
+};
 if(new URLSearchParams(location.search).get('c21audit')==='1')window.anatomyC21ContactAudit=()=>{
  if(!showCartilage||articularMeshes.length!==546||cartilageFilter!=='all'||!window.anatomyRegionalSdf().ready)throw Error('Load all cartilage and regional SDF first');
  prepareSdfContact();
