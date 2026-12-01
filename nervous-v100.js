@@ -15,7 +15,7 @@ const AnatomyNervousV100=(function nervousV100(base,digest,vascular){
   const rootLevels=[...Array.from({length:8},(_,j)=>({name:'C'+(j+1),bone:cervical[Math.min(j,6)],index:Math.min(j,6)})),...thoracic.map((bone,j)=>({name:'T'+(j+1),bone,index:7+j})),...lumbar.map((bone,j)=>({name:'L'+(j+1),bone,index:Math.min(20,19+j)})),...Array.from({length:5},(_,j)=>({name:'S'+(j+1),bone:sacrum,index:20,sac:j})),{name:'Co1',bone:sacrum,index:20,sac:5}];
   for(const side of [-1,1]){
    const k=side<0?'right':'left',m=side<0?'Правый':'Левый',f=side<0?'Правая':'Левая',j=side<0?6:0;
-   const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?183:88,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
+   const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?170:75,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
    const [shoulder,elbow,wrist,hip,knee,ankle]=joints.slice(j,j+6).map(x=>x.p);
    const n=(id,bone,p)=>point(k+'-'+id,bone,p),a=(id,bone,d)=>at(k+'-'+id,bone,d),e=(id,name,route,r0,r1,kind)=>edge(k+'-'+id,name,route.map(x=>x.startsWith('@')?x.slice(1):k+'-'+x),r0,r1,kind);
    const limb=(id,bone,p,q,t,off)=>n(id,bone,add(mix(p,q,t),off));
@@ -57,7 +57,9 @@ const AnatomyNervousV100=(function nervousV100(base,digest,vascular){
    a('phrenic-neck',cervical[3],[side*26,-15,-5]);a('phrenic-chest',thoracic[4],[side*40,-44,0]);a('phrenic-end',thoracic.at(-1),[side*42,-45,35]);e('phrenic',m+' диафрагмальный нерв',['phrenic-neck','phrenic-chest','phrenic-end'],1.2,.9);
   }
   const brain={center:[sc[0],sc[1],lo[2]+sz[2]*.64],rx:clamp(sz[0]*.43,40,75),ry:clamp(sz[1]*.43,49,92),rz:clamp(sz[2]*.30,32,63),stem};
-  return {nodes,edges,brain,skull};
+  // V140: tested interior control point shifts, shared endpoints unchanged.
+ const corrections={"left-sciatic-mid":[-4,0,0],"right-median-forearm":[0,8,0],"left-median-forearm":[0,8,0]};for(const [id,d] of Object.entries(corrections)){const q=nodes[id];q.p=add(q.p,d);}
+ return {nodes,edges,brain,skull};
  }
  function brainMesh(id,B){const N=40,M=28,v=[],f=[];const side=id==='brain-left'?1:-1;function p(t,a){const z=Math.cos(t),s=Math.sin(t),x=s*Math.cos(a),y=s*Math.sin(a);
   if(id==='brainstem')return add(B.stem,[9*x,10*y,20*z]);

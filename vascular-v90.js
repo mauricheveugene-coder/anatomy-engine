@@ -10,7 +10,7 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
  at('basilar-union',skull,[0,12,-33]);at('basilar-end',skull,[0,0,-12]);edge('basilar-artery','Базилярная артерия','artery',['basilar-union','basilar-end'],2,1.8);
  for(const side of [-1,1]){
  const k=side<0?'right':'left',f=side<0?'Правая':'Левая',m=side<0?'Правый':'Левый',j=side<0?6:0;
- const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?183:88,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
+ const H=side<0?172:77,R=side<0?154:90,U=side<0?193:99,F=side<0?169:74,T=side<0?189:95,Fi=side<0?170:75,hand=joints[j+2].ids[0],foot=joints[j+5].ids[0],clavicle=side<0?167:60;
  const [shoulder,elbow,wrist,hip,knee,ankle]=joints.slice(j,j+6).map(x=>x.p);
  const n=(id,bone,p)=>point(k+'-'+id,bone,p),a=(id,bone,d)=>at(k+'-'+id,bone,d),e=(id,name,type,route,r0,r1)=>edge(k+'-'+id,name,type,route.map(x=>x.startsWith('@')?x.slice(1):k+'-'+x),r0,r1);
  const limb=(id,bone,p,q,t,off)=>n(id,bone,add(mix(p,q,t),off));

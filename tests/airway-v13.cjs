@@ -1,0 +1,12 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),A=require('../organ-engine.js');
+const manifest=JSON.parse(fs.readFileSync('airway-v13/manifest.json','utf8')),chunks=Array.from({length:manifest.chunks},(_,i)=>fs.readFileSync('airway-v13/pack-'+i+'.txt','utf8')),data=JSON.parse(chunks.join(''));
+const g=A.prepareV13(data);assert.equal(g.nv,175899);assert.equal(g.nt,350310);assert.equal(g.parts.length,19);assert.equal(g.components,378);assert(g.rest.every(Number.isFinite));
+for(const [i,p] of data.meshes.entries())assert.equal(p.fingerprint,manifest.parts[i].fingerprint);
+let draws=0,uploads=0,world,requests=0,indices,restores=0;
+const gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,STATIC_DRAW:3,DYNAMIC_DRAW:4,TRIANGLES:5,UNSIGNED_SHORT:6,createBuffer:()=>({}),bindBuffer(){},bufferData(t,data){uploads++;if(t===1)world=data.slice();else indices=data.slice()},bufferSubData(t,o,data){uploads++;world=data.slice()},uniform3f(){},drawElements(mode,count,type,offset){assert(type===6&&offset/2+count<=indices.length);draws++;}};
+const frame=p=>[p,...[0,1,2].map(k=>p.map((x,i)=>x+(k===i?10:0)))].map(now=>({now:now.slice()}));const f=frame([0,-102,1387.2]),b=frame([0,-105,1279.6]);
+global.fetch=async p=>{requests++;const m=p.match(/pack-(\d+)\.txt/);assert(m);return {ok:true,text:async()=>chunks[+m[1]]}};
+(async()=>{const l=A.create({gl,frame:f,bronchFrame:b,bindOffset(){},restore(){restores++},tint:null,render(){},status:{},initialVisible:true,useV13:true});await l.load();l.draw();const d=l.diagnostics();assert(d.loaded&&d.version==='V13'&&!d.error&&draws===19&&requests===16);
+let max=0;for(let i=0;i<g.nv;i++){const origin=g.vertexFrame[i]===1?[0,-105,1279.6]:[0,-102,1387.2];for(let k=0;k<3;k++)max=Math.max(max,Math.abs(world[i*6+k]-(g.rest[i*6+k]+origin[k])));}assert(max<.0002);
+const u=uploads;l.draw();assert.equal(uploads,u);for(const a of b)a.now[0]+=1;l.invalidatePose();l.draw();assert.equal(uploads,u+1);assert(world.every(Number.isFinite));l.setVisible(false);const previous=draws;l.draw();assert.equal(draws,previous);
+console.log('AIRWAY_V13 '+JSON.stringify({d,restMaxErrorMm:max,fingerprints:19,checks:8}));})().catch(e=>{console.error(e);process.exitCode=1;});
