@@ -92,7 +92,7 @@ function volumeCorrect(m,v,stats){
   if(na&&nb){for(let k=0;k<3;k++){A[k]/=na;B[k]/=nb;}const D=B.map((x,k)=>x-A[k]),L=Math.hypot(...D);
    if(L>1){const U=D.map(x=>x/L),gain=Math.max(.78,Math.min(1.25,Math.pow(1/before,.5)));let bestGain=1;
     const trial=g=>{for(let i=0,j=start;i<count;i++,j+=6){const x=st.backup[i*3]-A[0],y=st.backup[i*3+1]-A[1],z=st.backup[i*3+2]-A[2],d=x*U[0]+y*U[1]+z*U[2],p=[x,y,z],scale=(g-1)*st.w[i];for(let k=0;k<3;k++)v[j+k]=st.backup[i*3+k]+scale*(p[k]-d*U[k]);}return shapeProxy(v,start,count,6).value/st.proxy;};
-    for(const g of [gain,1+(gain-1)*.5]){const result=trial(g);if(proxyError(result)<proxyError(best)){best=result;bestGain=g;}}trial(bestGain);if(bestGain!==1){stats.adjusted++;recomputeNormals(m,v);}
+    for(const g of [gain,1+(gain-1)*.5]){const result=trial(g);if(proxyError(result)<proxyError(best)&&Math.abs(result-1)<Math.abs(best-1)){best=result;bestGain=g;}}trial(bestGain);if(bestGain!==1){stats.adjusted++;recomputeNormals(m,v);}
    }
   }
  }
