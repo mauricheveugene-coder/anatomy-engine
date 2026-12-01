@@ -1,0 +1,38 @@
+name: C19 original cricoid registration trial
+on:
+  pull_request:
+    paths: ['tools/register-original-cricoid-c19.cjs','.github/workflows/cricoid-registration-c19.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: C19-original-cricoid
+          run-id: 46551226791
+          github-token: ${{ github.token }}
+          path: cricoid
+      - run: |
+          node tools/register-original-cricoid-c19.cjs cricoid/sdf-input
+          node tools/audit-tracheal-sdf-c19.cjs cricoid/sdf-input
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('cricoid')
+          r=json.loads((p/'sdf-input/registration-report.json').read_text())
+          shift=r['selected']['shiftMm']
+          data=json.loads((p/'cricoid-original.json').read_text())
+          data['engineAnchorMm']=[a+b for a,b in zip(data['engineAnchorMm'],shift)]
+          assert 2.297281316440605+shift[2]>0
+          data['registrationShiftMm']=shift
+          (p/'cricoid-original.json').write_text(json.dumps(data,separators=(',',':')))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: C19-cricoid-registered
+          path: cricoid/
