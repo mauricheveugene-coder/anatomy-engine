@@ -413,3 +413,21 @@ assert(individualTopo.closed);assert.equal(individualTopo.reversedNormals,0);
 for(let i=0;i<individualMesh.length;i+=6)assert(Math.hypot(...individualMesh.slice(i,i+3).map((v,k)=>v-individualBase[i+k]))<=6+1e-8);
 assert.deepEqual(residualProbe.A.now,[0,0,0]);assert.deepEqual(residualProbe.B.now,[0,0,24]);
 console.log('PASS individual residual correction with fixed endpoints, topology and displacement guard');
+
+// Stage 25: calculate actual path length after a known synthetic bend.
+const measuredStraight=A.measuredMechanics(probe,A.mesh(probe));
+assert(Math.abs(measuredStraight.pathLengthMm-24)<1e-8);
+assert(Math.abs(measuredStraight.pathStrain)<1e-8);
+const measuredBent=A.measuredMechanics(probe,A.mesh(probe,12,10,pushPlane));
+assert(measuredBent.pathLengthMm>measuredStraight.pathLengthMm);
+assert(measuredBent.routeLengthDeltaMm>0);
+assert(measuredBent.includesCollisionPath&&measuredBent.measuredFromMesh);
+assert(measuredBent.tensionIndex>0);
+assert(measuredBent.crossSectionScale<1);
+assert.equal(A.meshPath(probe,A.mesh(probe)).centers.length,13);
+assert.throws(()=>A.meshPath(probe,[]));
+const measuredLimit=A.limitState(probe,lim,measuredBent);
+assert(Math.abs(measuredLimit.calibratedStrain-(measuredBent.pathLengthMm/lim.slackLengthMm-1))<1e-10);
+const measuredRecovery=A.measuredMechanics(probe,A.mesh(probe));
+assert.deepEqual(measuredRecovery,measuredStraight);
+console.log('PASS geometry-derived path length, nonlinear tension, calibrated diagnostic and recovery');
