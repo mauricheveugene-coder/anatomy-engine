@@ -29,3 +29,6 @@ C20.12 Chromium/WebKit sampled 32,149 free vertices: 713/711 penetrations >0.1 m
 
 ## C20.14 paired actual shoulder renders
 Both browser C20.13 registration searches found shifts [4.5,-2,0.5] and [-4.5,-2,0.5] mm: 425 outer penetrations -> 1, 363 base penetrations -> 0, maximum 4.317 -> 0.130 mm in the tested pose. Preview renders full original bone triangles, actual posed cartilage and negative-distance markers, identical orthographic camera before/after, no runtime pose modification. Save four PNGs per browser. The candidate must still be checked in motion; no claim of validated anatomy.
+
+## C20.15 fixed correction motion gate
+C20.14 paired actual 732x1248 renders verified on Chromium and WebKit. New test sweeps 10 static shoulder configurations (initial, abduction 0–180 degrees, flexion 30/56/90, combined 90/56), records actual constrained joint angles, and compares the exact same fixed correction vectors against unmodified pose. Marks worsening loss/base/outer depth; does not force a pass or integrate the shift into the rig. The current correction is not yet a validated motion model.

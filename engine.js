@@ -312,7 +312,7 @@ if(c20TestMode)window.anatomyC20ContactAudit=(threshold=.1)=>{
 // Diagnostic rigid registration candidate: translate the humerus in world
 // coordinates, including its attached cartilage and SDF together. Never
 // change vertices, cartilage thickness, the posed skeleton or joint angles.
-if(c20TestMode)window.anatomyC20ShoulderRegistration=()=>{
+if(c20TestMode)window.anatomyC20ShoulderRegistration=(fixedShifts=null)=>{
  if(!showCartilage||cartilageFilter!=='all'||articularMeshes.length!==546)throw Error('Load all articular surfaces first');
  prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));
  const sample=(field,x,y,z)=>{if(!sdfContainsWorld(field,x,y,z))return 100;const o=field.contactOrigin,u=field.contactAxes,a=x-o[0],b=y-o[1],c=z-o[2];return sdfSample(field,u[0][0]*a+u[0][1]*b+u[0][2]*c,u[1][0]*a+u[1][1]*b+u[1][2]*c,u[2][0]*a+u[2][1]*b+u[2][2]*c);};
@@ -321,7 +321,7 @@ if(c20TestMode)window.anatomyC20ShoulderRegistration=()=>{
   const pair=articularMeshes.filter(e=>e.state.mesh.joint==='shoulder'&&[humerus,scapula].includes(e.state.mesh.bone));if(pair.length!==2)throw Error('Shoulder pair missing');
   const sets=pair.map(e=>{const m=e.state.mesh,f=frameNow(articularFrames.get(m.bone)),opponent=m.bone===humerus?scapula:humerus,field=fields.get(opponent);if(!field)throw Error('Shoulder SDF missing');const points=[];for(let i=0;i<m.baseVertexCount*2;i++){const j=i*3,p=e.state.pos;points.push(f[0].map((x,k)=>x+f[1][k]*p[j]+f[2][k]*p[j+1]+f[3][k]*p[j+2]));}return {id:m.id,sign:m.bone===humerus?1:-1,n:m.baseVertexCount,field,points};});
   const evaluate=shift=>{let basePenetrating=0,baseMax=0,outerPenetrating=0,outerMax=0,loss=0;const rows=[];for(const s of sets){let bp=0,bm=0,op=0,om=0;for(let i=0;i<s.points.length;i++){const p=s.points[i],d=sample(s.field,p[0]+s.sign*shift[0],p[1]+s.sign*shift[1],p[2]+s.sign*shift[2]);if(!Number.isFinite(d))throw Error('Nonfinite SDF');const depth=Math.max(0,-d);if(i<s.n){if(depth>.1)bp++;bm=Math.max(bm,depth);}else{if(depth>.1)op++;om=Math.max(om,depth);}loss+=depth*depth;}basePenetrating+=bp;outerPenetrating+=op;baseMax=Math.max(baseMax,bm);outerMax=Math.max(outerMax,om);rows.push({id:s.id,basePenetrating:bp,baseMaxMm:bm,outerPenetrating:op,outerMaxMm:om});}return {shiftMm:shift.slice(),lengthMm:Math.hypot(...shift),basePenetrating,baseMaxMm:baseMax,outerPenetrating,outerMaxMm:outerMax,loss,rows};};
-  const before=evaluate([0,0,0]);let best=before,candidates=1;
+  const before=evaluate([0,0,0]);if(fixedShifts){const shift=fixedShifts[side];if(!Array.isArray(shift)||shift.length!==3||!shift.every(Number.isFinite)||Math.hypot(...shift)>5.00001)throw Error('Invalid fixed shift');const candidate=evaluate(shift);results.push({side,humerus,scapula,candidates:2,before,candidate,unresolved:candidate.outerMaxMm>.1||candidate.baseMaxMm>.1});continue;}let best=before,candidates=1;
   // Bounded 0.5-mm grid inside a 5-mm sphere; preserve both shell bases
   // and cap displacement. Accept no increase in aggregate or per-shell depth.
   for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++)for(let k=-10;k<=10;k++){if(i*i+j*j+k*k>100||!(i||j||k))continue;const q=evaluate([i*.5,j*.5,k*.5]);candidates++;
@@ -331,6 +331,17 @@ if(c20TestMode)window.anatomyC20ShoulderRegistration=()=>{
   results.push({side,humerus,scapula,candidates,before,candidate:best,unresolved:best.outerMaxMm>.1||best.baseMaxMm>.1});
  }
  return {scope:'one-pose rigid registration search; not validated joint kinematics; no runtime geometry mutation; 5 mm diagnostic cap',results};
+};
+// Test-only deterministic pose sweep. All joint state is restored after each
+// capture; correction vectors are only evaluated, never applied to the rig.
+if(c20TestMode)window.anatomyC20ShoulderMotionAudit=()=>{
+ const saved=joints.map(j=>j.m.map(m=>m.value)),original=joints[0].m.map(m=>m.value),other=joints[6].m.map(m=>m.value),report=[];
+ const shifts={left:[4.5,-2,.5],right:[-4.5,-2,.5]};
+ const scenarios=[{name:'initial',l:original,r:other},...([0,45,90,135,180].map(a=>({name:'abduction-'+a,l:[0,a,0],r:[0,a,0]}))),...([30,56,90].map(a=>({name:'flexion-'+a,l:[a,0,0],r:[a,0,0]}))),{name:'combined-90-56',l:[56,90,0],r:[56,90,0]}];
+ const set=(k,values)=>{const j=joints[k];j.m[0].value=0;j.m[1].value=values[1];j.m[0].value=values[0];j.m[2].value=values[2];};
+ try{for(const scenario of scenarios){set(0,scenario.l);set(6,scenario.r);applyPose();draw();const before=window.anatomyC20ShoulderRegistration(shifts);const posed={left:joints[0].m.map(m=>m.value),right:joints[6].m.map(m=>m.value)};const pairs=before.results.map(r=>({side:r.side,before:r.before,candidate:r.candidate,worsened:r.candidate.loss>r.before.loss+1e-8||r.candidate.outerMaxMm>r.before.outerMaxMm+1e-8||r.candidate.baseMaxMm>r.before.baseMaxMm+1e-8}));report.push({name:scenario.name,posed,pairs});}
+ }finally{set(0,saved[0]);set(6,saved[6]);applyPose();render();}
+ return {scope:'fixed world-space candidate, sampled static poses; no runtime joint correction or swept-volume guarantee',scenarios:report};
 };
 // Actual isolated LOD0 shoulder render, including attached cartilage, from
 // the same posed mesh and fixed orthographic camera for both comparisons.

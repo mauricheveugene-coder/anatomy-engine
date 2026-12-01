@@ -33,6 +33,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    for(const r of registration.results){const pair=await page.evaluate(({side,shift})=>({before:window.anatomyC20ShoulderPreview(side,[0,0,0]),after:window.anatomyC20ShoulderPreview(side,shift)}),{side:r.side,shift:r.candidate.shiftMm});assert(pair.after.penetrating<=pair.before.penetrating);assert(pair.after.maxMm<=pair.before.maxMm+1e-8);assert.equal(pair.before.width,pair.after.width);assert.equal(pair.before.height,pair.after.height);
     for(const key of ['before','after']){const p=pair[key];fs.writeFileSync('c20-report/shoulder-'+r.side+'-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
     console.log('C20_SHOULDER_RENDER '+JSON.stringify({name,...pair}));}
+   const motion=await page.evaluate(()=>window.anatomyC20ShoulderMotionAudit());
+   assert.equal(motion.scenarios.length,10);for(const q of motion.scenarios)for(const p of q.pairs){assert(Number.isFinite(p.before.loss)&&Number.isFinite(p.candidate.loss));assert(p.candidate.lengthMm<=5);}
+   fs.writeFileSync('c20-report/shoulder-motion-'+name+'.json',JSON.stringify(motion,null,2));
+   console.log('C20_SHOULDER_MOTION '+JSON.stringify({name,scenarios:motion.scenarios.map(q=>({name:q.name,posed:q.posed,pairs:q.pairs.map(p=>({side:p.side,before:p.before.outerPenetrating,after:p.candidate.outerPenetrating,depthBefore:p.before.outerMaxMm,depthAfter:p.candidate.outerMaxMm,worsened:p.worsened}))}))}));
    console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
    await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});
