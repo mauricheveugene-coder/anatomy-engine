@@ -81,6 +81,16 @@ assert(!R.fullyOccluded(clip,box,.8));
 console.log('C20_OCCLUSION_MATH '+JSON.stringify({fullTile:true,depthGuard:true,uncoveredTile:true,clippingGuard:true}));
 const binary=Buffer.from(Array.from({length:1025},(_,i)=>i%256));assert(Buffer.from(R.decodeBase64(binary.toString('base64'))).equals(binary));assert.equal(R.decodeBase64('').length,0);
 const {chromium,webkit}=require('playwright');
+
+// Support both the original controls and the collapsible assembly/filter/tools UI.
+async function reveal(page,selector){
+ const control=page.locator(selector);
+ const panel=await control.evaluate(el=>{const p=el.closest('.ae-panel');return p?.id&&p.getAttribute('aria-hidden')==='true'?p.id:null;});
+ if(panel){const button=page.locator('[aria-controls="'+panel+'"]');await button.click();await control.waitFor({state:'visible'});}
+ return control;
+}
+async function clickControl(page,selector){await (await reveal(page,selector)).click();}
+async function chooseControl(page,selector,value){await (await reveal(page,selector)).selectOption(value);}
 (async()=>{
  let active=0,peak=0;const calls=[];const urls=['a','b','c','d','e'];
  const data=await R.loadJsonBatch(urls,{limit:2,yieldTask:async()=>{},fetcher:async url=>{calls.push(url);active++;peak=Math.max(peak,active);return {ok:true,json:async()=>{await new Promise(r=>setImmediate(r));active--;return url;}};}});
@@ -91,7 +101,7 @@ const {chromium,webkit}=require('playwright');
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0&c20test=1');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
- await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await page.locator('#organLayer').click();
+ await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'#organLayer');
  await page.waitForFunction(()=>window.anatomyC20Render().lodReady||window.anatomyC20Render().lodError);const far=await page.evaluate(()=>window.anatomyC20Render());assert(far.lodReady,JSON.stringify(far));assert(far.lodCounts.slice(1).some(Boolean));assert(far.submittedBoneTriangles<far.visibleFullTriangles);assert.equal(far.renderScale,.75);assert(far.renderPixels/far.fullPixels<.58);assert(far.visibleBones>0);
  // LOD quality at identical resolution: distinguish silhouette coverage from color differences.
  const lodCases=[];
@@ -127,10 +137,10 @@ const {chromium,webkit}=require('playwright');
  await page.evaluate(()=>{const c=document.querySelector('#c'),r=c.getBoundingClientRect();const capture=c.setPointerCapture;c.setPointerCapture=()=>{};function ev(t,id,x,y){c.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:r.left+x,clientY:r.top+y,bubbles:true,pointerType:'touch',buttons:1}));}const x=r.width/2-45,y=r.height*.38;ev('pointerdown',1,x,y);ev('pointerdown',2,x+50,y);ev('pointermove',2,x+200,y);ev('pointerup',1,x,y);ev('pointerup',2,x+200,y);c.setPointerCapture=capture;});
  await page.waitForFunction(()=>window.anatomyC20Render().zoom>=3.9);
  const near=await page.evaluate(()=>window.anatomyC20Render());assert.equal(near.renderScale,1);assert.equal(near.renderPixels,near.fullPixels);assert(near.visibleBones>0&&near.visibleBones<far.visibleBones);assert.equal(near.submittedBoneTriangles,near.visibleFullTriangles);assert.equal(near.lodCounts.slice(1).reduce((a,b)=>a+b,0),0);
- await page.locator('#resetView').click();await page.waitForFunction(()=>window.anatomyC20Render().zoom===1);
+ await clickControl(page,'#resetView');await page.waitForFunction(()=>window.anatomyC20Render().zoom===1);
  const reset=await page.evaluate(()=>window.anatomyC20Render());assert.equal(reset.renderScale,.75);assert.equal(reset.visibleBones,far.visibleBones);
- await page.locator('#cartilageLayer').click();await page.waitForFunction(()=>{const x=window.anatomyCartilage();return x.meshes===626&&x.airwayMeshes===23&&x.contacts.length===546&&x.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
- await page.locator('#layer').click();
+ await clickControl(page,'#cartilageLayer');await page.waitForFunction(()=>{const x=window.anatomyCartilage();return x.meshes===626&&x.airwayMeshes===23&&x.contacts.length===546&&x.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+ await clickControl(page,'#layer');
  await page.waitForFunction(()=>window.anatomyC20Render().dynamic?.muscles.fullTriangles>0,{},{timeout:120000});
  const cache=await page.evaluate(()=>window.anatomyC20CacheCheck());assert.equal(cache.after.pose,cache.before.pose);assert.equal(cache.after.fields,cache.before.fields);assert.equal(cache.after.sdfRebuilds,cache.before.sdfRebuilds);if(!cache.before.articularActive)assert(cache.after.articularIdleHits>cache.before.articularIdleHits);
  console.log('C20_POSE_CACHE '+JSON.stringify({name,...cache}));
