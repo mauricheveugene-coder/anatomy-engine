@@ -1,0 +1,53 @@
+# Organs Lite V80
+
+33 procedural major-vessel segments. Shared route anchors, independent vessel filter, arterial pulse radius amplitude 3.5% at segment midpoint. Blue pulmonary arteries and red pulmonary veins indicate oxygenation convention. Reference relationships: https://www.ncbi.nlm.nih.gov/books/NBK547680/ and https://www.ncbi.nlm.nih.gov/books/NBK459158/ and https://www.ncbi.nlm.nih.gov/books/NBK525964/. Original procedural geometry, no imported assets. No fused lumen, clinical registration, full collisions, blood flow or iPhone FPS validation. Renal endpoints follow rigid kidney landmarks, not V50 contact correction; heart endpoints follow breathing but not cardiac wall contraction.
+
+JS checks with mock WebGL and synthetic bone frames (48/48):
+- unique IDs
+- ascending-aorta closed finite mesh
+- aortic-arch closed finite mesh
+- thoracic-aorta closed finite mesh
+- abdominal-aorta closed finite mesh
+- brachiocephalic-trunk closed finite mesh
+- right-common-carotid closed finite mesh
+- right-subclavian-artery closed finite mesh
+- left-common-carotid closed finite mesh
+- left-subclavian-artery closed finite mesh
+- superior-vena-cava closed finite mesh
+- inferior-vena-cava closed finite mesh
+- pulmonary-trunk closed finite mesh
+- right-pulmonary-artery closed finite mesh
+- right-pulmonary-vein-upper closed finite mesh
+- right-pulmonary-vein-lower closed finite mesh
+- right-renal-artery closed finite mesh
+- right-renal-vein closed finite mesh
+- right-iliac-artery closed finite mesh
+- right-iliac-vein closed finite mesh
+- left-pulmonary-artery closed finite mesh
+- left-pulmonary-vein-upper closed finite mesh
+- left-pulmonary-vein-lower closed finite mesh
+- left-renal-artery closed finite mesh
+- left-renal-vein closed finite mesh
+- left-iliac-artery closed finite mesh
+- left-iliac-vein closed finite mesh
+- celiac-trunk closed finite mesh
+- common-hepatic-artery closed finite mesh
+- splenic-artery closed finite mesh
+- left-gastric-artery closed finite mesh
+- superior-mesenteric-artery closed finite mesh
+- inferior-mesenteric-artery closed finite mesh
+- hepatic-vein closed finite mesh
+- all route nodes defined
+- arterial pulse endpoint radii fixed
+- arterial midpoint expands
+- all hidden no draw
+- all layers render
+- idle cache
+- only arterial uploads on pulse
+- shared arch endpoint
+- aortic root follows breathing
+- renal endpoint stable during breath
+- individual vascular filter
+- filter reset
+- independent hide
+- script syntax
