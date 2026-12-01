@@ -80,6 +80,45 @@ const AnatomyLigaments=Object.freeze((()=>{
    return {side,originalSeparationMm:a&&b?length(sub(a.originalPointMm,b.originalPointMm)):null,candidateSeparationMm:a?.candidate&&b?.candidate?length(sub(a.candidate.pointMm,b.candidate.pointMm)):null};
   }),previewOnly:true,clinicalValidated:false};
  }
+ // Posterior intercondylar facet screening, using original rest-space mesh
+ // coordinates and normals. Ridge, meniscus and cartilage margins are not
+ // segmented. The study means are reported for comparison, not enforced.
+ function pclTibialSurfaceReview(bones,vertices,bands,kneeCenters){
+  const reports=[];
+  for(const b of bands){
+   if(!b.candidateOnly||!['PCL-AL','PCL-PM'].includes(b.id))continue;
+   const side=b.side==='left'?1:-1,id=b.bones[1],pivot=kneeCenters[b.side],seed=add(specs.find(s=>s.id==='PCL').to,b.toOffset);seed[0]*=side;
+   if(!Array.isArray(pivot)||pivot.length!==3||!pivot.every(Number.isFinite))throw Error('Missing knee center');
+   const start=bones[id][6]*6,end=(bones[id+1]?.[6]??vertices.length/6)*6;
+   // In this skeleton +Y is posterior and +Z proximal. Use a broad
+   // central posterior search region and exclude purely anterior normals.
+   const qualifies=(p,n)=>p[1]>=pivot[1]&&Math.abs(p[0]-pivot[0])<=25&&Math.abs(p[2]-pivot[2])<=25&&n[1]>.15&&n[2]>-.35;
+   const candidates=[];let oldNormal=null,oldBest=Infinity;
+   for(let i=start;i<end;i+=6){
+    const p=Array.from(vertices.slice(i,i+3)),normal=Array.from(vertices.slice(i+3,i+6));
+    if(!p.every(Number.isFinite)||!normal.every(Number.isFinite)||length(normal)<.5)continue;
+    const n=unit(normal),dOld=length(sub(p,b.B.rest)),d=length(sub(p,seed));
+    if(dOld<oldBest){oldBest=dOld;oldNormal=n;}
+    if(d<=15&&qualifies(p,n))candidates.push({pointMm:p,normal:n,seedDistanceMm:d,shiftMm:dOld});
+   }
+   candidates.sort((a,b)=>a.seedDistanceMm-b.seedDistanceMm);
+   reports.push({id:b.id,side:b.side,boneId:id,originalPointMm:b.B.rest.slice(),originalNormal:oldNormal,originalPasses:oldNormal?qualifies(b.B.rest,oldNormal):null,screenedVertices:candidates.length,candidates:candidates.slice(0,32),facetProxyOnly:true,landmarksIdentified:false,clinicalValidated:false});
+  }
+  const pairs=['left','right'].map(side=>{
+   const a=reports.find(r=>r.side===side&&r.id==='PCL-AL'),b=reports.find(r=>r.side===side&&r.id==='PCL-PM');
+   let best=null,score=Infinity,feasiblePairs=0;
+   if(a&&b)for(const al of a.candidates)for(const pm of b.candidates){
+    const separationMm=length(sub(al.pointMm,pm.pointMm));
+    if(separationMm<1||al.pointMm[2]<=pm.pointMm[2]||al.pointMm[1]>pm.pointMm[1])continue;
+    feasiblePairs++;
+    // Minimize seed displacement, not agreement with a population mean.
+    const cost=al.seedDistanceMm+pm.seedDistanceMm;
+    if(cost<score){score=cost;best={al,pm,separationMm};}
+   }
+   return {side,originalSeparationMm:a&&b?length(sub(a.originalPointMm,b.originalPointMm)):null,feasiblePairs,candidate:best,status:best?'pair-candidate':'unresolved'};
+  });
+  return {reports,pairs,references:[{meanMm:8.9,sdMm:1.2,source:'https://pubmed.ncbi.nlm.nih.gov/23138236/'},{meanMm:8.2,sdMm:1.3,source:'https://pubmed.ncbi.nlm.nih.gov/19339570/'}],previewOnly:true,clinicalValidated:false};
+ }
  function state(b){const a=b.A.now,z=b.B.now,d=sub(z,a),L=length(d),u=unit(d),ref=unit(sub(b.axis.now,a)),trans=sub(ref,mul(u,dot(ref,u))),v=length(trans)>1e-6?unit(trans):unit(cross(u,Math.abs(u[2])<.9?[0,0,1]:[0,1,0]));return {a,z,d,L,u,v,strain:L/b.restLength-1};}
  // Experimental local ring translation: rigid attachments, bounded displacement,
  // no modification of anchor coordinates and no clinical constraint claims.
@@ -1179,6 +1218,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
