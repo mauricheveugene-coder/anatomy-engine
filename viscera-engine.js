@@ -30,15 +30,15 @@ function blendPoint(q,fs,weight,normal=false){
 
 // V14: relax the lower-limb vessel centerline before rebuilding its exterior rings.
 // Experimental geometric constraints, not a physiological material law.
-function relaxLegRoute(posed,distances,scale){
+function relaxLegRoute(posed,distances,scale,arm=false){
  const n=posed.length,base=posed.map(p=>p.slice()),q=posed.map(p=>p.slice());
- const limit=36*scale;
+ const limit=(arm?60:36)*scale;
  const sq=a=>vDot(a,a);
  function localCost(i,p){
   const at=j=>j===i?p:q[j];let cost=0;
   for(let j=Math.max(1,i);j<=Math.min(n-1,i+1);j++){
    const d=Math.hypot(...vSub(at(j),at(j-1)))/Math.max(.01,distances[j-1]*scale);
-   cost+=8*Math.max(0,.70-d)**2+3*Math.max(0,d-1.30)**2;
+   cost+=8*Math.max(0,.70-d)**2+(arm?12:3)*Math.max(0,d-1.30)**2;
   }
   for(let j=Math.max(1,i-1);j<=Math.min(n-2,i+1);j++){
    const a=vUnit(vSub(at(j),at(j-1))),b=vUnit(vSub(at(j+1),at(j)));
@@ -52,7 +52,7 @@ function relaxLegRoute(posed,distances,scale){
  for(let j=1;j<n;j++){const d=Math.hypot(...vSub(q[j],q[j-1]))/(distances[j-1]*scale);if(d<.7||d>1.3)severe=true;
   if(j>1){const a=vUnit(vSub(q[j],q[j-1])),b=vUnit(vSub(q[j-1],q[j-2]));if(!a||!b||vDot(a,b)<.5)severe=true;}}
  if(!severe)return posed;
- for(let pass=0;pass<12;pass++)for(let k=1;k<n-1;k++){
+ for(let pass=0;pass<(arm?24:12);pass++)for(let k=1;k<n-1;k++){
   const i=pass%2?k:n-1-k,p=q[i],prev=q[i-1],next=q[i+1],d0=distances[i-1]*scale,d1=distances[i]*scale;
   const target=prev.map((x,j)=>x+(next[j]-x)*d0/(d0+d1));
   const options=[target];
@@ -76,6 +76,7 @@ function deformVessel(p,fs,out){
  const scale=fs.reduce((s,f)=>s+f.axes.reduce((a,x)=>a+Math.hypot(...x),0)/3,0)/fs.length;
  if(!Number.isFinite(scale)||scale<.0001)throw Error('Invalid vessel scale');
  if(/^(leg-artery-main|leg-vein-main|anterior-tibial-artery)-/.test(p.id))posed=relaxLegRoute(posed,distances,scale);
+ if(/^(arm-artery-main|arm-vein-main|ulnar-artery)-/.test(p.id))posed=relaxLegRoute(posed,distances,scale,true);
  const ratio=distances.map((d,i)=>Math.hypot(...vSub(posed[i+1],posed[i]))/(d*scale));
  let minStretch=Infinity,maxStretch=0,limited=0,previous=null;
  for(let j=0;j<count;j++){
