@@ -41,6 +41,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    fs.writeFileSync('c20-report/shoulder-motion-'+name+'.json',JSON.stringify(motion,null,2));
    console.log('C20_SOCKET_MOTION '+JSON.stringify({name,worst:motion.worst,scenarios:motion.scenarios.map(q=>({name:q.name,pairs:q.pairs.map(p=>({side:p.side,original:p.before.outerMaxMm,world:p.candidate.outerMaxMm,socket:p.socketCandidate.outerMaxMm,guarded:p.guarded.outerMaxMm,worldWorsened:p.worsened,socketWorsened:p.socketWorsened,shift:p.guarded.shiftMm}))}))}));
    console.log('C20_SHOULDER_MOTION '+JSON.stringify({name,scenarios:motion.scenarios.map(q=>({name:q.name,posed:q.posed,pairs:q.pairs.map(p=>({side:p.side,before:p.before.outerPenetrating,after:p.candidate.outerPenetrating,depthBefore:p.before.outerMaxMm,depthAfter:p.candidate.outerMaxMm,worsened:p.worsened}))}))}));
+   const pivot=await page.evaluate(()=>window.anatomyC20ShoulderPivotAudit());
+   assert.equal(pivot.rows.length,10);assert(pivot.fits.every(f=>f.shiftMm<6&&f.rmsMm<1&&f.radiusMm>15&&f.radiusMm<30));assert(pivot.worst);
+   for(const q of pivot.rows)for(const p of q.pairs){assert(Number.isFinite(p.before.loss)&&Number.isFinite(p.after.loss));}
+   assert.deepEqual(pivot.worst.before.target,pivot.worst.after.target);
+   for(const key of ['before','after']){const p=pivot.worst[key];fs.writeFileSync('c20-report/shoulder-pivot-'+key+'-'+name+'.png',Buffer.from(p.png,'base64'));delete p.png;}
+   fs.writeFileSync('c20-report/shoulder-pivot-'+name+'.json',JSON.stringify(pivot,null,2));
+   console.log('C20_SHOULDER_PIVOT '+JSON.stringify({name,fits:pivot.fits,worst:pivot.worst,rows:pivot.rows.map(q=>({name:q.name,pairs:q.pairs.map(p=>({side:p.side,before:p.before.outerMaxMm,after:p.after.outerMaxMm,worsened:p.worsened}))}))}));
    console.log('C20_SHOULDER_REGISTRATION '+JSON.stringify({name,...registration}));
    console.log('C20_CONTACT_MAP '+JSON.stringify({name,tested:audit.tested,penetrating:audit.penetrating,affectedMeshes:audit.affectedMeshes,maxMm:audit.maxMm,redPixels:red,worst:audit.rows.slice(0,10)}));
    await page.evaluate(async()=>{window.anatomyC20ContactAuditClear();await window.anatomyC20Capture({view:{mag:1,a:0}});});
