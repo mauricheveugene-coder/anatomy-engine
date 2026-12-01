@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const R=vm.runInNewContext(fs.readFileSync('renderer.js','utf8')+'\n;AnatomyRenderer');
+const R=vm.runInNewContext(fs.readFileSync('renderer.js','utf8')+'\n;AnatomyRenderer',{atob:s=>Buffer.from(s,'base64').toString('binary')});
 let seed=20;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 for(let i=0;i<2000;i++){
  const lo=Array.from({length:3},()=>random()*2000-1000),hi=lo.map(x=>x+random()*300+1);
@@ -79,8 +79,15 @@ assert(!R.fullyOccluded(grid,{minX:48,maxX:62,minY:48,maxY:62},.8));
 const clip=R.occlusionGrid(64,64);assert.equal(R.rasterOccluder(clip,[0,0,-1.1],[100,0,0],[0,100,0]),0);
 assert(!R.fullyOccluded(clip,box,.8));
 console.log('C20_OCCLUSION_MATH '+JSON.stringify({fullTile:true,depthGuard:true,uncoveredTile:true,clippingGuard:true}));
+const binary=Buffer.from(Array.from({length:1025},(_,i)=>i%256));assert(Buffer.from(R.decodeBase64(binary.toString('base64'))).equals(binary));assert.equal(R.decodeBase64('').length,0);
 const {chromium,webkit}=require('playwright');
-(async()=>{for(const [name,type] of Object.entries({chromium,webkit})){
+(async()=>{
+ let active=0,peak=0;const calls=[];const urls=['a','b','c','d','e'];
+ const data=await R.loadJsonBatch(urls,{limit:2,yieldTask:async()=>{},fetcher:async url=>{calls.push(url);active++;peak=Math.max(peak,active);return {ok:true,json:async()=>{await new Promise(r=>setImmediate(r));active--;return url;}};}});
+ assert.deepEqual(Array.from(data),urls);assert.equal(peak,2);assert.equal(active,0);
+ await assert.rejects(R.loadJsonBatch(['bad'],{fetcher:async()=>({ok:false,status:404}),yieldTask:async()=>{}}),/404/);
+ console.log('C20_BOUNDED_LOAD '+JSON.stringify({peak,order:true,decodeBytes:binary.length}));
+ for(const [name,type] of Object.entries({chromium,webkit})){
  const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8000/index.html?c20adaptive=0&c20test=1');await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones===206);
