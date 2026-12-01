@@ -146,7 +146,20 @@ function correctVesselContact(p,out,idx,contact,stats){
   return worst(tests,[0,0,0]);};
  const strip=(a,b,sa,sb)=>stripHit(a,b,sa,sb).depth;
 
-// V20: project both ends of a penetrating surface strip, preserving each ring.
+
+ // Preserve local shape when projecting adjacent sections. Limits are geometric
+ // safeguards, not medical strain thresholds. Never tighten an existing defect.
+ function shapeOK(changes){
+  const at=j=>rings[j].center.map((x,k)=>x+(changes.get(j)||rings[j].shift)[k]);
+  const prev=j=>center(rings[j]);
+  const indices=new Set();for(const j of changes.keys())for(let k=j-1;k<=j+1;k++)if(k>=0&&k<count)indices.add(k);
+  for(const j of indices){
+   if(j>0){const l=length(rings[j-1],rings[j]),before=Math.hypot(...vSub(prev(j),prev(j-1)))/l,after=Math.hypot(...vSub(at(j),at(j-1)))/l;if(after<Math.min(0.6,before)-1e-6||after>Math.max(1.42,before)+1e-6)return false;}
+   if(j>0&&j<count-1){const before=turn(prev(j-1),prev(j),prev(j+1)),after=turn(at(j-1),at(j),at(j+1));if(after>Math.max(58,before)+.001)return false;}
+  }return true;
+ }
+
+// V21: shape-limited paired projection of a penetrating surface strip, preserving each ring.
  for(let sweep=0;sweep<6;sweep++){let progress=false;
   for(let k=1;k<count;k++){const j=sweep%2?k:count-k,A=rings[j-1],B=rings[j];
    const hit=stripHit(A,B,A.shift,B.shift);if(hit.depth<=.0001)continue;
@@ -155,6 +168,7 @@ function correctVesselContact(p,out,idx,contact,stats){
    let accepted=false;
    search: for(const f of [1,.5,.25])for(const [wa,wb] of [[1,1],[1,.5],[.5,1],[1,0],[0,1]]){
     const a=limit(A.shift.map((x,k)=>x+push[k]*f*wa)),b=limit(B.shift.map((x,k)=>x+push[k]*f*wb));
+    if(!shapeOK(new Map([[j-1,a],[j,b]])))continue;
     const ha=worst(A.tests,a),hb=worst(B.tests,b),d=strip(A,B,a,b);
     if(d>=hit.depth-1e-5||ha.depth>A.hit.depth+.0001||hb.depth>B.hit.depth+.0001)continue;
     if(L&&strip(L,A,L.shift,a)>oldL+.0001||R&&strip(B,R,b,R.shift)>oldR+.0001)continue;
@@ -176,6 +190,7 @@ function correctVesselContact(p,out,idx,contact,stats){
    const angle0=turn(center(A),center(B),center(C));
    for(const t of [.5,.25,.125]){
     const next=limit(old.map((x,k)=>x+(target[k]-x)*t)),hit=worst(B.tests,next);
+    if(!shapeOK(new Map([[j,next]])))continue;
     if(hit.depth>prev+.0001||strip(A,B,A.shift,next)>oldL+.0001||strip(B,C,next,C.shift)>oldR+.0001)continue;
     const c=B.center.map((x,k)=>x+next[k]);
     if(turn(center(A),c,center(C))>angle0+.01)continue;
