@@ -2399,6 +2399,22 @@ function bandProximity(b,index,ring=false,push=null,mechanics=false){
 
 // Single packed CPU buffer, exact pose keys, no duplicate per-band mesh cache.
 // Ranges are in Float32 elements; topology/order changes force a full rebuild.
+// MP36: cache only deterministic no-penetration contact audits; temporal correction is never cached.
+function createClearContactCache(limit=8*1024*1024){
+ const entries=new Map();let bytes=0,hits=0,misses=0,evictions=0;
+ const remove=b=>{const q=entries.get(b);if(q){bytes-=q.bytes;entries.delete(b);}};
+ function run(b,data,N,S,fields,revision,compute,report){
+  const q=entries.get(b),same=q&&q.N===N&&q.S===S&&q.revision===revision&&q.fields.length===fields.length&&fields.every((f,i)=>f===q.fields[i]&&f.worldBounds===q.bounds[i]&&f.d===q.payloads[i]&&Object.is(f.quant,q.quant[i]))&&q.data.length===data.length&&data.every((x,i)=>Object.is(x,q.data[i]));
+  if(same){hits++;entries.delete(b);entries.set(b,q);Object.assign(report,structuredClone(q.report));report.reusedClearContact=true;report.queries=0;return data;}
+  misses++;remove(b);const local={},out=compute(local);Object.assign(report,local);
+  const size=data.length*8;if(out===data&&local.after?.penetratingSamples===0&&local.after.unknownSamples===0&&size<=limit&&data.every(Number.isFinite)&&typeof structuredClone==='function'){
+   while(bytes+size>limit&&entries.size){remove(entries.keys().next().value);evictions++;}
+   entries.set(b,{N,S,revision,fields:fields.slice(),bounds:fields.map(f=>f.worldBounds),payloads:fields.map(f=>f.d),quant:fields.map(f=>f.quant),data:Float64Array.from(data),report:structuredClone(local),bytes:size});bytes+=size;
+  }return out;
+ }
+ return {run,clear(){entries.clear();bytes=0;},stats:()=>({hits,misses,evictions,bytes,limit,entries:entries.size})};
+}
+
 function createPackedCache(){
  let data=new Float32Array(0),layout=[],signatures=[];
  let builds=0,hits=0,fullBuilds=0;
@@ -2441,6 +2457,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,contactQueryScope,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,createFibreLevelCache,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {createClearContactCache,registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,contactQueryScope,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,createFibreLevelCache,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
