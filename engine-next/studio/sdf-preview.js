@@ -34,4 +34,18 @@ function rebuildSdfPreview(mesh,F,G,{stepMm=2,quantizationMm=.125,paddingMm=4,ma
  }
  return {ok:true,previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,origin,dims,stepMm,quantizationMm,samples,inside,outside,surface,windingSamples,boundsSkipped,signWork,maxQuantizationErrorMm,selfIntersectionsVerified:false};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={rebuildSdfPreview};else globalThis.AnatomySdfPreview={rebuildSdfPreview};
+// Offline per-bone refinement. Interior detection is a necessary condition, not a feature-coverage certificate.
+function rebuildAdaptiveSdfPreview(mesh,F,G,{stepMm=2,minStepMm=.25,minInside=1,quantizationMm=.001,paddingMm=4,maxSamples=100000,maxSignWork=5000000}={}){
+ if(![stepMm,minStepMm,quantizationMm,paddingMm].every(Number.isFinite)||minStepMm<=0||stepMm<minStepMm||stepMm/minStepMm>64||quantizationMm<=0||paddingMm<stepMm||!Number.isSafeInteger(minInside)||minInside<1||!Number.isSafeInteger(maxSamples)||maxSamples<1||maxSamples>1000000||!Number.isSafeInteger(maxSignWork)||maxSignWork<1||maxSignWork>20000000)throw Error('Invalid adaptive field settings');
+ const attempts=[];let totalSamples=0,totalSignWork=0,step=stepMm;
+ while(true){
+  if(totalSamples>=maxSamples||totalSignWork>=maxSignWork)throw Error('Adaptive field work budget exceeded');
+  const field=rebuildSdfPreview(mesh,F,G,{stepMm:step,quantizationMm,paddingMm,maxSamples:maxSamples-totalSamples,maxSignWork:maxSignWork-totalSignWork});
+  totalSamples+=field.samples.length;totalSignWork+=field.signWork;
+  attempts.push({stepMm:step,samples:field.samples.length,inside:field.inside,signWork:field.signWork});
+  if(field.inside>=minInside)return {...field,adaptive:true,attempts,totalSamples,totalSignWork,coverageVerified:false};
+  if(step===minStepMm)return {ok:false,reason:'under-resolved',previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,attempts,totalSamples,totalSignWork,coverageVerified:false};
+  step=Math.max(minStepMm,step/2);
+ }
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={rebuildSdfPreview,rebuildAdaptiveSdfPreview};else globalThis.AnatomySdfPreview={rebuildSdfPreview,rebuildAdaptiveSdfPreview};
