@@ -846,8 +846,8 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
-  const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*flare*section.depth;
+  const s=state(b),q=bandMechanics(b).crossSectionScale,bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=.88+.12*Math.sin(Math.PI*t)**2,scale=1+(q-1)*Math.sin(Math.PI*t)**2,section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*(.70+.30*Math.sin(Math.PI*t)**2)*section.depth;
    rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
   }
   const audited=typeof push?.penetration==='function';
@@ -1304,14 +1304,14 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
      const id='R'+(n+1)+'-SC-'+(dir<0?'A':'P');
      try{
       if(!m)throw Error('Missing costal cartilage');
-      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.v.slice(i,i+3),w:m.v[i+3]});
+      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.rest?AnatomyCartilage.restPoint(m,i/4):m.v.slice(i,i+3),w:m.weights?m.weights[i/4]:m.v[i+3],index:i/4});
       if(!cp.length)throw Error('No medial cartilage vertices');
       const mid=cp.reduce((a,q)=>add(a,q.p),[0,0,0]).map(x=>x/cp.length);
       const target=add(mid,[sign*5,dir*5,0]);
       const q=cp.reduce((best,p)=>!best||length(sub(p.p,target))<length(sub(best.p,target))?p:best,null);
       const a=nearestPoint(198,add(q.p,[-sign*5,dir*2,0]));
       const ribA=anchor(rib,q.p),sternA=anchor(198,q.p),w=q.w;
-      const B={rest:q.p.slice(),get now(){return add(mul(ribA.now,1-w),mul(sternA.now,w));}};
+      const B={rest:q.p.slice(),get now(){return m.rest?AnatomyCartilage.point(m,q.index):add(mul(ribA.now,1-w),mul(sternA.now,w));}};
       addBand(id,dir<0?'Передняя лучистая грудино-рёберная':'Задняя лучистая грудино-рёберная',side,198,rib,a,{point:q.p,distance:length(sub(q.p,target))},3.5,1.05,1,B);
       bands[bands.length-1].cartilageWeight=w;
      }catch(error){errors.push({side,id,message:String(error.message||error)});}
