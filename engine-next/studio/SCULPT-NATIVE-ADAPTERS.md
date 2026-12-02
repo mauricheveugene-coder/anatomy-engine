@@ -61,3 +61,7 @@ Index projected face AABBs in 32 px cells; update memberships only for touched i
 ## 1.6 — conservative knee attachment neighborhoods
 
 Expand audited exact legacy knee endpoints to the union of all incident faces and their vertices. Pass expanded hard pins to existing worker and transition guard; display protected faces in green. This is a geometric one-ring neighborhood, not an anatomically validated insertion footprint or articular surface. Ten synthetic checks passed, including invalid indices, isolated endpoints and budget failure. Six real knee fixtures now verify exact region membership and immobility of expanded pins, pending CI. No permanent mesh changes, full muscle/tendon coverage, SDF rebuild, main integration or external assets.
+
+## 1.7 — offline SDF preview prototype
+
+Reuse surface-fit BVH nearest triangle distance and Geometry Guard topology validation; use summed solid angles for sign. Output x-fastest Int16 samples in an independent preview format, default step 2 mm and quantization 0.125 mm. Reject ambiguous winding, sign loss by quantization, overflow and excessive sample/face work. Analytic 4 mm cube: all 343 samples within half a quantization step, maximum error 0.053203 mm. CI adds reversed winding, immutable input and rejection tests. Closed oriented topology does not prove absence of self-intersections. Sign calculation still scans all faces per sample; no worker integration, production format compatibility, real-bone validation, main runtime changes or automatic commit approval. No external dependencies.

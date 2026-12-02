@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),F=require('../studio/surface-fit.js'),G=require('../studio/geometry-guard.js'),{rebuildSdfPreview}=require('../studio/sdf-preview.js');
+const vertices=[[0,0,0],[4,0,0],[4,4,0],[0,4,0],[0,0,4],[4,0,4],[4,4,4],[0,4,4]],tri=[0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7],mesh={revision:'cube',vertices,tri};
+const before=JSON.stringify(mesh),r=rebuildSdfPreview(mesh,F,G);assert.equal(r.samples.length,343);assert.equal(r.inside,1);assert.equal(r.surface,26);assert.equal(r.readyForCommit,false);assert.equal(JSON.stringify(mesh),before);
+for(let z=0,i=0;z<r.dims[2];z++)for(let y=0;y<r.dims[1];y++)for(let x=0;x<r.dims[0];x++,i++){const p=[x,y,z].map((x,k)=>r.origin[k]+x*2),q=p.map(x=>Math.abs(x-2)-2),d=Math.hypot(...q.map(x=>Math.max(x,0)))+Math.min(Math.max(...q),0);assert(Math.abs(r.samples[i]*.125-d)<=.06250001);}
+assert.throws(()=>rebuildSdfPreview({...mesh,tri:tri.slice(3)},F,G));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{maxSamples:10}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{maxSignWork:10}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{quantizationMm:100}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{quantizationMm:.000001}));
+const reverse=tri.map((x,i)=>i%3===1?tri[i+1]:i%3===2?tri[i-1]:x);assert.deepEqual(rebuildSdfPreview({...mesh,tri:reverse},F,G).samples,r.samples);
+console.log('PASS 343 analytic SDF samples, reversed winding, immutable source, fail-closed budgets and quantization');
