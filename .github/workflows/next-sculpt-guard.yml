@@ -14,6 +14,7 @@ on:
       - 'engine-next/tests/sculpt-native-adapters.cjs'
       - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
       - 'engine-next/tests/sculpt-knee-brush.cjs'
+      - 'engine-next/tests/sculpt-sdf-preview.cjs'
       - 'engine-next/skeleton-data.js'
       - 'engine-next/ligament-engine.js'
       - 'engine-next/sdf-regions/manifest.json'
@@ -33,6 +34,7 @@ on:
       - 'engine-next/tests/sculpt-native-adapters.cjs'
       - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
       - 'engine-next/tests/sculpt-knee-brush.cjs'
+      - 'engine-next/tests/sculpt-sdf-preview.cjs'
       - 'engine-next/skeleton-data.js'
       - 'engine-next/ligament-engine.js'
       - 'engine-next/sdf-regions/manifest.json'
@@ -58,3 +60,5 @@ jobs:
       - run: node engine-next/tests/sculpt-native-adapters.cjs
       - run: node engine-next/tests/sculpt-skeleton-adapter.cjs
       - run: node engine-next/tests/sculpt-knee-brush.cjs
+
+      - run: node engine-next/tests/sculpt-sdf-preview.cjs
