@@ -1,4 +1,4 @@
-// Native Sculpt adapters 0.4.0; renderer local indices, xyz+normal stride, world mm.
+// Native Sculpt adapters 0.5.0; renderer local indices, xyz+normal stride, world mm.
 function boneSnapshot(bones,v,indices,id,revision){
  if(!Number.isInteger(id)||id<0||id>=bones.length||!revision||!v||v.length%6||!indices)throw Error('Invalid bone snapshot input');
  const b=bones[id],start=b[6],end=bones[id+1]?.[6]??v.length/6,first=b[4],count=b[5];
@@ -80,6 +80,43 @@ function proposeAttachmentFootprint(bone,anchor,point,{radiusMm,maxNormalAngleDe
  const pins=attachmentFootprintPins(bone,proposed);
  return pins?{ok:true,proposalOnly:true,anchor:proposed,vertices:pins.vertices,radiusMm,maxNormalAngleDeg}:fail('invalid-footprint');
 }
+function attachmentTransition(bone,pins,{widthMm,maxVisited=50000}={}){
+ const fail=reason=>({ok:false,reason});
+ if(!Number.isFinite(widthMm)||widthMm<=0||widthMm>100||!Number.isSafeInteger(maxVisited)||maxVisited<1||maxVisited>200000)return fail('invalid-options');
+ const v=bone?.vertices,t=bone?.tri;
+ if(!bone?.revision||!Array.isArray(v)||!Array.isArray(t)||!v.length||v.length>300000||!t.length||t.length%3||t.length/3>200000)return fail('mesh-budget-or-format');
+ if(!Array.isArray(pins)||!pins.length||pins.length>maxVisited||!pins.every(i=>Number.isSafeInteger(i)&&i>=0&&i<v.length))return fail('invalid-pins');
+ if(!v.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return fail('invalid-vertex');
+ const adj=new Map(),add=(a,b,d)=>{if(!adj.has(a))adj.set(a,new Map());adj.get(a).set(b,d)};
+ for(let i=0;i<t.length;i+=3){
+  const ids=[t[i],t[i+1],t[i+2]];
+  if(new Set(ids).size!==3||!ids.every(j=>Number.isSafeInteger(j)&&j>=0&&j<v.length))return fail('invalid-face');
+  const a=v[ids[0]],b=v[ids[1]],c=v[ids[2]],u=b.map((x,k)=>x-a[k]),w=c.map((x,k)=>x-a[k]);
+  const area=Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]);
+  if(!Number.isFinite(area)||area<=1e-12)return fail('degenerate-face');
+  for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3];if(adj.get(a)?.has(b))continue;const d=Math.hypot(...v[a].map((x,k)=>x-v[b][k]));if(!Number.isFinite(d)||d<=0)return fail('invalid-edge');add(a,b,d);add(b,a,d);}
+ }
+ const heap=[],dist=new Map(),done=new Set();
+ const push=x=>{let i=heap.length;heap.push(x);while(i>0){const p=(i-1)>>1;if(heap[p][0]<=x[0])break;heap[i]=heap[p];i=p;}heap[i]=x;};
+ const pop=()=>{const top=heap[0],x=heap.pop();if(heap.length){let i=0;while(2*i+1<heap.length){let j=2*i+1;if(j+1<heap.length&&heap[j+1][0]<heap[j][0])j++;if(heap[j][0]>=x[0])break;heap[i]=heap[j];i=j;}heap[i]=x;}return top;};
+ for(const i of new Set(pins)){dist.set(i,0);push([0,i]);}
+ while(heap.length){
+  const [d,i]=pop();if(done.has(i)||d!==dist.get(i))continue;
+  done.add(i);
+  for(const [j,l] of adj.get(i)||[]){const nd=d+l;if(nd>=widthMm||nd>=(dist.get(j)??Infinity))continue;if(!dist.has(j)&&dist.size>=maxVisited)return fail('transition-budget');dist.set(j,nd);push([nd,j]);}
+ }
+ const weights=[...dist].sort((a,b)=>a[0]-b[0]).map(([vertex,distanceMm])=>{const x=distanceMm/widthMm;return {vertex,distanceMm,weight:x*x*(3-2*x)};});
+ return {ok:true,revision:bone.revision,widthMm,weights};
+}
+function previewAttachmentTransition(bone,patch,pins,options){
+ const fail=reason=>({ok:false,reason});
+ if(!bone||!patch||patch.sourceRevision!==bone.revision||!Array.isArray(patch.vertices)||!Array.isArray(patch.tri)||!Array.isArray(bone.vertices)||!Array.isArray(bone.tri)||patch.vertices.length!==bone.vertices.length||patch.tri.length!==bone.tri.length||patch.tri.some((x,i)=>x!==bone.tri[i])||!patch.vertices.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return fail('invalid-patch');
+ const transition=attachmentTransition(bone,pins,options);
+ if(!transition.ok)return transition;
+ const weights=new Map(transition.weights.map(x=>[x.vertex,x.weight])),vertices=[];
+ for(let i=0;i<bone.vertices.length;i++){const w=weights.get(i)??1,a=bone.vertices[i],b=patch.vertices[i],p=w===0?a.slice():w===1?b.slice():a.map((x,k)=>x+(b[k]-x)*w);if(!p.every(Number.isFinite))return fail('invalid-displacement');vertices.push(p);}
+ return {ok:true,previewOnly:true,sourceRevision:bone.revision,vertices,tri:bone.tri.slice(),transition};
+}
 function ligamentBonePins(bone,bands,{maxDistanceMm=.001}={}){
  if(!Number.isFinite(maxDistanceMm)||maxDistanceMm<0||maxDistanceMm>.1||!Array.isArray(bands))throw Error('Invalid anchor input');
  const pins=new Set(),unresolved=[],matched=[];
@@ -121,4 +158,4 @@ function createBoneReview({bone,bands,manifest}){
  function sdf(){return {ok:false,reason:'candidate-field-rebuild-required',plan};}
  return {anchors,plan,reviewers:{skeleton,ligament,sdf}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint};
+if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint,attachmentTransition,previewAttachmentTransition};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint,attachmentTransition,previewAttachmentTransition};
