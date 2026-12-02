@@ -872,6 +872,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     f.footprintCache.set(key,fitted);
    }
    f.lastFootprint=fitted?'fitted':'fallback';
+   f.lastFootprintVertices=fitted?fitted.length:0;
    if(!fitted)continue;
    const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
    const span=Math.min(Math.max(1,Math.floor(N/2)),Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:b.restLength<12?.20:.30))));
@@ -927,6 +928,14 @@ const AnatomyLigaments=Object.freeze((()=>{
     }
    }return {group,...counts};
   });
+ }
+ // Current attachment status by structure, not only aggregated group counts.
+ function enthesisDetails(groups){
+  return groups.flatMap(([group,,g])=>[...g.bands,...(g.rings||[])].map(b=>({group,id:b.id,side:b.side,bones:b.bones.slice(),ends:[0,1].map(i=>{
+   const f=b.attachmentFrames?.[i];
+   const status=i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight))?'soft':b.surfaceProfile?.continuous?'continuous':!f?'unregistered':!f.surfaceTriangles?.length?'no-surface':f.lastFootprint||'not-rendered';
+   return {status,registrationMm:f?.distanceMm??null,rimVertices:status==='fitted'?f.lastFootprintVertices||0:0};
+  })})));
  }
  function attachmentBasis(b,end,twist=0){
   const f=b.attachmentFrames?.[end];if(!f||!b.A.rest||!b.B.rest||!b.axis.rest)return null;
@@ -1036,6 +1045,25 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=.88+.12*Math.sin(Math.PI*t)**2,scale=elasticScale(q,t),section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*(.70+.30*Math.sin(Math.PI*t)**2)*section.depth;
    const [X,Y]=attachmentAxes(b,t,v,w);rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(X,depth*x),mul(Y,width*y))),normal=unit(add(mul(X,x/depth),mul(Y,y/width)));return [...pos,...normal];}));
   }
+  // C24: the collision and mechanics paths share the same fitted endpoints.
+  // Never trade improved attachment for new interior penetration or worse topology.
+  const fitted=conformPackedRings(b,rings);
+  if(fitted!==rings){
+   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+   let accept=true;
+   if(push||mechanics){
+    const base=quality(auditTopology(packBandRings(rings,s,segments,sides)));
+    accept=quality(auditTopology(packBandRings(fitted,s,segments,sides))).every((x,i)=>x<=base[i]);
+    if(accept&&typeof push?.penetration==='function'){
+     for(let i=1;i<segments&&accept;i++)for(let j=0;j<sides&&accept;j++){
+      const before=push.penetration(rings[i][j].slice(0,3)),after=push.penetration(fitted[i][j].slice(0,3));
+      accept=Number.isFinite(before)&&Number.isFinite(after)&&Math.max(0,after)<=Math.max(0,before)+1e-6;
+     }
+    }
+   }
+   if(accept)for(let i=0;i<rings.length;i++)rings[i]=fitted[i];
+   else for(const f of b.attachmentFrames||[])if(f?.lastFootprint==='fitted')f.lastFootprint='contact-fallback';
+  }
   const audited=typeof push?.penetration==='function';
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
   const routed=audited&&(['ACL','PCL'].includes(b.id)||(b.candidateOnly===true&&['PCL-AL','PCL-PM'].includes(b.id)))?cruciateRoute(rings,push,s):null;
@@ -1044,7 +1072,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    const corrected=chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
    return mechanics?preserveRoutedVolume(b,corrected,push,s,segments,sides):corrected;
   }
-  return packBandRings(!push&&!mechanics?conformPackedRings(b,rings):rings,s,segments,sides);
+  return packBandRings(rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
@@ -1724,6 +1752,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,enthesisCoverage,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,enthesisCoverage,enthesisDetails,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
