@@ -1,0 +1,27 @@
+name: Engine Next sculpt guard
+on:
+  pull_request:
+    paths:
+      - 'engine-next/studio/**'
+      - 'engine-next/tests/geometry-guard.cjs'
+      - 'engine-next/tests/studio-surface-fit.cjs'
+      - '.github/workflows/next-sculpt-guard.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'engine-next/studio/**'
+      - 'engine-next/tests/geometry-guard.cjs'
+      - 'engine-next/tests/studio-surface-fit.cjs'
+      - '.github/workflows/next-sculpt-guard.yml'
+permissions:
+  contents: read
+jobs:
+  sculpt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node engine-next/tests/geometry-guard.cjs
+      - run: node engine-next/tests/studio-surface-fit.cjs

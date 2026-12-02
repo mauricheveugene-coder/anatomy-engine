@@ -114,7 +114,14 @@
         "studio/sculpt.html",
         "studio/sculpt-ear.html",
         "studio/sculpt-bronch.html",
-        "studio/version.json"
+        "studio/version.json",
+        "studio/surface-fit.js",
+        "studio/auto-sculpt.html",
+        "studio/auto-sculpt-v0350-report.json",
+        "studio/geometry-guard.js",
+        "studio/GEOMETRY-GUARD.md",
+        "tests/studio-surface-fit.cjs",
+        "tests/geometry-guard.cjs"
       ]
     },
     {
@@ -144,5 +151,13 @@
   "excluded": [
     ".github (repository workflows remain at root)"
   ],
-  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes."
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes.",
+  "nextSculptGuard": {
+    "version": "0.1.0",
+    "status": "experimental",
+    "source": "Auto Sculpt 0.35.0 selective port",
+    "runtimeIntegration": false,
+    "scope": "fixed topology closed mesh",
+    "tests": "node engine-next/tests/geometry-guard.cjs"
+  }
 }
