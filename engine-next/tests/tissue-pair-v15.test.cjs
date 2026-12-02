@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),A=require('../anatomy-tissue-audit.js'),V=require('../surface-audit-v120.js'),L=require('../ligament-engine.js');
+const a=A.descriptor('a','ligament',new Float32Array([0,0,0,2,0,0,0,2,0]),3);
+const others=Array.from({length:5},(_,i)=>A.descriptor('m'+i,'muscle',new Float32Array([.5,.5,-1,.5,.5,1,1,.5,0]),3));
+const r=A.auditMany(a,others,V,{maxPairs:2,maxWork:30000,maxTriangles:20});assert.equal(r.checkedPairs,2);assert.equal(r.counts['surface-contact'],2);assert.equal(r.counts['budget-exceeded'],3);assert(!r.complete);
+const z=A.auditMany(a,others,V,{maxWork:0});assert.equal(z.checkedPairs,0);assert(!z.complete);
+const anchor=p=>({rest:p.slice(),now:p.slice()}),band={id:'TEST',A:anchor([0,0,0]),B:anchor([0,0,24]),axis:anchor([1,0,0]),restLength:24,bow:0,width:2,depth:1,bones:[0,1]};
+const data=new Float32Array(L.mesh(band,12,10)),before=data.slice(),clear=()=>0;
+assert(A.guardBand(data,data.slice(),12,10,clear,L.bandVolume).ok);
+const cap=data.slice();cap[12*10*36]+=1;assert.equal(A.guardBand(data,cap,12,10,clear,()=>1).reason,'attachment-caps');
+assert.equal(A.guardBand(data,data.slice(),12,10,()=>null,L.bandVolume).reason,'unknown-bone-coverage');
+const shift=data.slice();shift[0]+=3;assert.equal(A.guardBand(data,shift,12,10,clear,()=>1).reason,'displacement');
+const scale=data.slice();for(let i=0;i<scale.length;i+=6)scale[i]*=2;assert.equal(A.guardBand(data,scale,12,10,clear,L.bandVolume).reason,'volume');
+assert.deepEqual(data,before);console.log('PASS multi-pair limits and clearance cap, volume, displacement and unknown coverage guards');

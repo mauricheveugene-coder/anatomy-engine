@@ -55,3 +55,7 @@ Shared contact adapter integrated into legacy arm muscle collision selection, ja
 
 ## 0.2.2 — Modular V14
 Bounded on-demand surface audit of one current rendered ligament and one current legacy/M39 muscle. No correction, no containment or clinical classification; geometry read-only. C46 residual volume recovery synchronized and 24 fixtures passed. Browser/iPhone and full cross-tissue physics pending.
+
+
+## 0.2.3 — Modular V15
+Extended selected ligament audit to at most four muscle pairs by default with shared work and triangle budget. Added final guard to existing experimental clearance preview: fixed caps, displacement <=2 mm, volume difference <=5%, no increased sampled bone penetration, reject unknown penalties. Limits are engineering heuristics, not validated material constants. No live correction enabled. C47 edge-only contact regression 4/4 passed. Browser/iPhone and merge pending.

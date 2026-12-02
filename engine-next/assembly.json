@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.2-modular-v14",
+  "version": "0.2.3-modular-v15",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C46 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C47 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -194,7 +194,9 @@
     "tests/ligament-contact-c45.test.cjs",
     "anatomy-tissue-audit.js",
     "tests/tissue-pair-v14.test.cjs",
-    "tests/ligament-contact-c46.test.cjs"
+    "tests/ligament-contact-c46.test.cjs",
+    "tests/tissue-pair-v15.test.cjs",
+    "tests/ligament-contact-c47.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -411,7 +413,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 21,
+    "unitSuites": 23,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -473,7 +475,9 @@
       "volumeErrorBefore": 104.5473669035996,
       "volumeErrorAfter": 27.57362785388773
     },
-    "tissuePairAudit": "synthetic indexed/packed contact, disjoint bounds, budget and immutability passed"
+    "tissuePairAudit": "synthetic indexed/packed contact, disjoint bounds, budget and immutability passed",
+    "c47": "4/4 circumferential edge-only fixtures passed",
+    "tissueV15": "multi-pair budget and clearance final guard synthetic tests passed"
   },
   "scheduler": {
     "limit": 1,
@@ -504,8 +508,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "53561a8103dbac636aee08c481cbcb974e45554a",
-    "scope": "C46 guarded residual volume recovery",
+    "commit": "5e8cf544377c32321830556e43017d538defa48b",
+    "scope": "C47 circumferential edge contact sampling",
     "rootUnchanged": true
   },
   "routeCore": {
@@ -534,10 +538,17 @@
     ],
     "liveCrossTissueSolver": false,
     "pairAudit": {
-      "scope": "selected rendered ligament and one legacy/M39 muscle pair",
+      "scope": "selected rendered ligament and up to four legacy/M39 muscle pairs",
       "readOnly": true,
+      "maxPairs": 4,
       "maxTriangles": 12000,
       "maxWork": 30000
+    },
+    "clearancePreview": {
+      "live": false,
+      "maxVolumeChange": 0.05,
+      "maxShiftMm": 2,
+      "checks": "caps, volume, sampled bone contact non-regression; heuristic limits"
     }
   }
 }
