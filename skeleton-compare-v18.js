@@ -4,7 +4,7 @@
    V18 derived experimental LOD, not clinical or collision geometry. */
 globalThis.AnatomySkeletonCompareV18=(()=>{
 'use strict';
-const PACK_SHA='b4cbb52b644d9f1e0fe1cb5194318e2441855e91dd697a06ae951894b8e4dd88';
+const PACK_SHAS=new Set(['b4cbb52b644d9f1e0fe1cb5194318e2441855e91dd697a06ae951894b8e4dd88','8912407beaa921cc16ac93f465413b2be2af0a9e39299342985110fd18eaf538']);
 const PACK_BYTES=31051540, TRIANGLES=2056378;
 const SOURCE_IDS=new Set(['55a8d22','c586f87d']);
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join('');
@@ -32,7 +32,7 @@ async function parsePack(blob,bones,fingerprint){
   assert(SOURCE_IDS.has(fingerprint),'Скелет приложения изменился: нужна повторная регистрация V18');
   assert(blob.size===PACK_BYTES,'Выбери файл Skeleton-18-Comparison.aev18');
   const buffer=await blob.arrayBuffer(),bytes=new Uint8Array(buffer);
-  assert(hex(await crypto.subtle.digest('SHA-256',buffer))===PACK_SHA,'Контрольная сумма V18 не совпадает');
+  assert(PACK_SHAS.has(hex(await crypto.subtle.digest('SHA-256',buffer))),'Контрольная сумма V18 не совпадает');
   assert(new TextDecoder().decode(bytes.subarray(0,8))==='AEV18LOD','Неверный формат');
   const len=new DataView(buffer).getUint32(8,true),base=12+len;
   assert(len>0&&len<200000&&base%4===0&&base<buffer.byteLength,'Неверный заголовок');
@@ -84,13 +84,14 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
   const a=document.createElement('button'),b=document.createElement('button'),status=document.createElement('output'),input=document.createElement('input');
   a.type=b.type='button';a.textContent='Исходный';b.textContent='Skeleton 18';a.title='Исходная модель приложения';b.title='Экспериментальная геометрия V18 — только отображение';
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
-  tabs.append(a,b);el.append(tabs,status,input);stage.append(el);
+  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V18';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev18,application/octet-stream';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading};
+  const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
   const dispose=m=>{if(!m)return;gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo);gl.deleteProgram(m.shader.p)};
-  const originalMode=(msg='')=>{wanted=false;active=false;status.textContent=msg;sync();render()};
+  const originalMode=(msg='')=>{wanted=false;active=false;importButton.hidden=true;status.textContent=msg;sync();render()};
   a.onclick=()=>originalMode();
-  b.onclick=()=>{wanted=true;if(ready){active=true;status.textContent='V18 · только внешний вид';sync();render()}else if(cached){load(cached,false)}else{status.textContent='Выбери Skeleton-18-Comparison.aev18';input.click()}};
+  importButton.onclick=()=>{wanted=true;input.click()};
+  b.onclick=async()=>{if(loading)return;wanted=true;importButton.hidden=true;if(ready){active=true;status.textContent='V18 · только внешний вид';sync();render();return;}loading=true;sync();status.textContent='Загрузка Skeleton 18…';let blob=null;try{await cacheRead;blob=cached;if(!blob){const response=await fetch('./Skeleton-18-Comparison.aev18',{cache:'no-store'});assert(response.ok,'Файл V18 ещё не опубликован');blob=await response.blob();}}catch(error){if(wanted){status.textContent='V18 недоступен на сервере · импортируй файл один раз';importButton.hidden=false;}wanted=false;}finally{loading=false;sync();}if(blob&&wanted)await load(blob,true);};
   input.onchange=()=>{const file=input.files&&input.files[0];input.value='';if(file)load(file,true);else originalMode()};
   input.addEventListener('cancel',()=>originalMode());
   async function load(blob,persist){
@@ -117,10 +118,10 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
       status.textContent=active?'V18 · только внешний вид':'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V18 · сохранение только в этой сессии'});
-    }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;status.textContent='V18: '+(error.message||error)}
+    }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V18: '+(error.message||error)}
     finally{restore();loading=false;sync();render()}
   }
-  stored().then(blob=>{if(blob instanceof Blob&&!cached)cached=blob}).catch(()=>{});
+  const cacheRead=stored().then(blob=>{if(blob instanceof Blob&&!cached)cached=blob}).catch(()=>{});
   const m=new Float32Array(9),t=new Float32Array(3);
   function draw(view,selection,normal,highlight){
     if(!active||!ready)return null;
