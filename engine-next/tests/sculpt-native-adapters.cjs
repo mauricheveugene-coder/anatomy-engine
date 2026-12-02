@@ -136,3 +136,28 @@ const c5={target:b5.id,sourceRevision:'r1',poseId:'rest',patch:p5};
 if(!r5.reviewers.ligament(c5).ok||!r5.reviewers.skeleton(c5).ok)throw Error('native reviewers accept protected preview');
 if(r5.reviewers.sdf(c5).ok)throw Error('SDF veto retained');
 console.log('transition integration assertions: 3');
+
+function sessionTests(make){
+ const b={revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[3,0,0],[4,0,0],[3,1,0]],tri:[0,1,2,2,1,3,4,5,6]},opts={widthMm:2},p={sourceRevision:'r1',tri:b.tri.slice(),vertices:b.vertices.map(x=>x.slice())};
+ let n=0;const eq=(x,s)=>{if(!x)throw Error(s);n++};
+ const s=make(b,[0],opts);eq(s.ok,'session');
+ const mild={...p,vertices:p.vertices.map(a=>[a[0],a[1],a[2]+.1])};
+ const r=s.preview(mild);eq(r.ok&&r.previewOnly,'mild preview');eq(r.vertices[0][2]===0,'pin');eq(Math.abs(r.vertices[1][2]-.05)<1e-12,'attenuation');
+ eq(JSON.stringify(r)===JSON.stringify(s.preview(mild)),'repeat deterministic');
+ r.vertices[1][2]=99;eq(s.preview(mild).vertices[1][2]===.05,'output isolated');
+ b.vertices[1][0]=99;eq(s.preview(mild).vertices[1][0]===1,'baseline isolated');
+ const change=(i,x)=>({...p,vertices:p.vertices.map((a,j)=>j===i?x:a.slice())});
+ eq(s.preview(change(5,[3,0,0])).reason==='face-area-limit','collapse');
+ eq(s.preview(change(5,[10,0,0])).reason==='face-area-limit','area stretch');
+ eq(s.preview(change(5,[2,0,0])).reason==='face-orientation-limit','flip');
+ eq(s.preview(change(5,[4,3,0])).reason==='edge-length-limit','shear');
+ eq(s.preview({...p,sourceRevision:'r0'}).reason==='invalid-patch','stale');
+ eq(s.preview({...p,tri:p.tri.slice().reverse()}).reason==='invalid-patch','topology');
+ eq(s.preview(change(5,[NaN,0,0])).reason==='invalid-patch','nan');
+ eq(!make(b,[0],{...opts,minAreaRatio:2}).ok,'invalid limits');
+ eq(!make(b,[0],{...opts,maxVisited:1}).ok,'budget');
+ s.dispose();eq(s.preview(p).reason==='session-disposed','disposed');
+ return n;
+}
+const {createAttachmentSession}=require('../studio/sculpt-native-adapters.js');
+console.log('cached guarded session assertions:',sessionTests(createAttachmentSession));
