@@ -1,0 +1,642 @@
+{
+  "version": "V144",
+  "baseCommit": "6906ba96b75bd0aafed95b4846112175eb736ccc",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "method": "Actual source geometry, identity anchors, three breath states; sampled centerline clearance (nonlocal arc distance >35 mm, nominal diameter 20 mm) and surface triangle contact; no containment, self triangle CCD or full pose validation.",
+  "thoraxChanged": true,
+  "baseline": [
+    {
+      "b": 0,
+      "distances": [
+        [
+          "right-lung",
+          41.5
+        ],
+        [
+          "left-lung",
+          27.3
+        ]
+      ],
+      "checked": 228,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 703,
+        "min": 17.5,
+        "near": 23,
+        "volume": 215
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "thorax/heart",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ]
+      ]
+    },
+    {
+      "b": 0.5,
+      "distances": [
+        [
+          "right-lung",
+          42.2
+        ],
+        [
+          "left-lung",
+          27.2
+        ]
+      ],
+      "checked": 228,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 703,
+        "min": 17.5,
+        "near": 23,
+        "volume": 215
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "digestive/colon",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ]
+      ]
+    },
+    {
+      "b": 1,
+      "distances": [
+        [
+          "right-lung",
+          42.9
+        ],
+        [
+          "left-lung",
+          27.1
+        ]
+      ],
+      "checked": 224,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 703,
+        "min": 17.5,
+        "near": 23,
+        "volume": 215
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "digestive/colon",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ]
+      ]
+    }
+  ],
+  "after": [
+    {
+      "b": 0,
+      "distances": [
+        [
+          "right-lung",
+          7.9
+        ],
+        [
+          "left-lung",
+          15
+        ]
+      ],
+      "checked": 231,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 701,
+        "min": 20.5,
+        "near": 0,
+        "volume": 214
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "thorax/heart",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ]
+      ]
+    },
+    {
+      "b": 0.5,
+      "distances": [
+        [
+          "right-lung",
+          7.8
+        ],
+        [
+          "left-lung",
+          14.6
+        ]
+      ],
+      "checked": 231,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 701,
+        "min": 20.5,
+        "near": 0,
+        "volume": 214
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "digestive/colon",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ]
+      ]
+    },
+    {
+      "b": 1,
+      "distances": [
+        [
+          "right-lung",
+          7.8
+        ],
+        [
+          "left-lung",
+          14.3
+        ]
+      ],
+      "checked": 229,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "small": {
+        "length": 701,
+        "min": 20.5,
+        "near": 0,
+        "volume": 214
+      },
+      "soft": [
+        [
+          "abdominal/liver",
+          "thorax/diaphragm",
+          "surface-contact"
+        ],
+        [
+          "abdominal/liver",
+          "digestive/colon",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "digestive/esophagus",
+          "thorax/left-lung",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/spleen",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "digestive/colon",
+          "abdominal/pancreas",
+          "surface-contact"
+        ],
+        [
+          "digestive/duodenum",
+          "abdominal/stomach",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/falciform",
+          "surface-contact"
+        ],
+        [
+          "abdominal/pancreas",
+          "digestive/duodenum",
+          "surface-contact"
+        ],
+        [
+          "abdominal/stomach",
+          "digestive/esophagus",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/left-kidney",
+          "surface-contact"
+        ],
+        [
+          "thorax/diaphragm",
+          "abdominal/right-adrenal",
+          "surface-contact"
+        ],
+        [
+          "thorax/heart",
+          "abdominal/falciform",
+          "unresolved"
+        ]
+      ]
+    }
+  ],
+  "limitations": "Procedural bowel is a simplified compact route, not a fully segmented or anatomically validated intestinal mesh; diaphragm/lung contact not solved completely. No browser render."
+}

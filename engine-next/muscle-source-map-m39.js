@@ -1,0 +1,19 @@
+// M39 HD source rig audit from the uploaded original GLB. This is a conservative candidate map, not a landmark fit or production replacement.
+// Source: MyoSuite human atlas / BodyParts3D, CC BY 4.0. Name matches must be followed by verified target landmarks.
+const AnatomyM39SourceMap=(function makeMap(){
+const ord=['first','second','third','fourth','fifth'],digits=['thumb','index','middle','ring','little'];
+const counts=[63,112,33,44,61,114,32,42,1822,3068,3152,1246,2458,1815,3061,3258,1276,2448,667,474,359,445,661,482,354,439,1102,1900,1874,2145,1104,1907,1854,2122,8673,8726,608,591,6990,6917,20105,20065,20209,20186,304,303,0,92112,17285,17337,12425,12870,19071,17424,11692,4156,4155,2384,2385,70898,709,740,9698,9684,0,247,400,25725,25760,0,0,571,569,1998,1943,13515,13543,381688,2236,2237,395,409,0,0,13241,13163];
+const blocked={34:'left forefoot composite',35:'right forefoot composite',42:'left foot composite',43:'right foot composite',47:'head and jaw combined',59:'left/right pelvis combined in source rig',77:'thoracic and upper trunk composite'};
+const m=Array.from({length:86},(_,id)=>({id,influences:counts[id],status:blocked[id]?'regional-registration-required':counts[id]?'candidate':'unused',...(blocked[id]?{reason:blocked[id]}:{})}));
+function label(id,name,expectedId){Object.assign(m[id],{targetName:name,...(expectedId===undefined?{}:{expectedId})});}
+function ph(id,side,digit,part){label(id,`${part} phalanx of ${side} ${digit}${digit==='thumb'?'':' finger'}`);}
+ph(0,'right','little','Distal');for(let i=0;i<4;i++){ph(1+i,'left',digits[i+1],'Distal');ph(18+i,'left',digits[i+1],'Middle');ph(22+i,'right',digits[i+1],'Middle');ph(26+i,'left',digits[i+1],'Proximal');ph(30+i,'right',digits[i+1],'Proximal');}for(let i=0;i<3;i++)ph(5+i,'right',digits[i+1],'Distal');
+for(let i=0;i<5;i++){label(8+i,`Left ${ord[i]} metacarpal bone`);label(13+i,`Right ${ord[i]} metacarpal bone`);}
+for(const [id,n,expected] of [[36,'Right capitate bone'],[37,'Left capitate bone'],[38,'Left clavicle',60],[39,'Right clavicle',167],[40,'Left femur',74],[41,'Right femur',169],[44,'Left hamate bone'],[45,'Right hamate bone'],[48,'Left humerus',77],[49,'Right humerus',172],[55,'Left lunate bone'],[56,'Right lunate bone'],[57,'Left patella',88],[58,'Right patella',183],[60,'Left pisiform bone'],[61,'Right pisiform bone'],[62,'Left radius',90],[63,'Right radius',154],[65,'Left scaphoid bone'],[66,'Right scaphoid bone'],[67,'Left scapula',92],[68,'Right scapula',186],[75,'Left tibia',95],[76,'Right tibia',189],[78,'Left trapezium bone'],[79,'Right trapezium bone'],[80,'Left trapezoid bone'],[81,'Right trapezoid bone'],[84,'Left ulna',99],[85,'Right ulna',193]])label(id,n,expected);
+for(let i=0;i<5;i++)label(50+i,`${ord[i]} lumbar vertebra`);
+ph(71,'left','thumb','Distal');ph(72,'right','thumb','Distal');ph(73,'right','thumb','Proximal');ph(74,'left','thumb','Proximal');
+const normalize=s=>String(s).toLowerCase().trim().replace(/\s+/g,' ').replace(/ bone$/,'');
+function resolve(bones){if(!Array.isArray(bones))throw Error('Target bones required');return m.map(r=>{if(r.status!=='candidate')return {...r};const ids=bones.map((b,i)=>normalize(b[0])===normalize(r.targetName)?i:-1).filter(i=>i>=0);return {...r,match:ids.length===1&&(r.expectedId===undefined||ids[0]===r.expectedId)?'name-match-only':'unresolved',targetId:ids.length===1&&(r.expectedId===undefined||ids[0]===r.expectedId)?ids[0]:null};});}
+return {source:{sha256:'11303157ba7bae54a865c58966e7e0a45b0dc07dccb7ca323a1b2f4a5748068b',meshes:416,vertices:699042,joints:86,weightedJoints:80,positiveInfluences:958336,regionalInfluences:602492,verticesWithRegionalInfluence:562691,meshesWithRegionalInfluence:298,remainingMeshes:118,remainingMeshVertices:104429,cardiacPapillaryMeshes:5},records:m,resolve};
+})();
+if(typeof module!=='undefined')module.exports=AnatomyM39SourceMap;

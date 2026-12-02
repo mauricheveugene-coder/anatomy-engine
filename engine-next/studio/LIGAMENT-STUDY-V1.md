@@ -1,0 +1,7 @@
+# Knee ligament visual study V1
+
+Original parametric geometry in Anatomy Studio. The study is a visual approximation, not a scan of a donor and not yet the production ligament solver. Existing Engine anchors and bone surfaces are reused. Bone reference crops retain the project's existing attribution. All colors are hand-selected estimates from gross anatomical photographs, not calibrated tissue color measurements.
+
+References: https://pubmed.ncbi.nlm.nih.gov/24972997/ (ACL ribbon near femoral insertion); https://pubmed.ncbi.nlm.nih.gov/24841941/ (flat ACL midsubstance); https://pubmed.ncbi.nlm.nih.gov/22030378/ (fan-shaped MCL versus cord-like LCL); https://pubmed.ncbi.nlm.nih.gov/17349472/ (PCL bundles); https://pmc.ncbi.nlm.nih.gov/articles/PMC8649102/ (gross medial knee specimen). No source image, texture or external mesh copied. PCL is a single lobed envelope, not two separately validated footprints. MCL/LCL widths, twist and colors are modeling estimates. Model-specific collisions and range-of-motion verification remain outstanding.
+
+Release 2.3.74: integrated the eight study meshes in the default Engine renderer, individual colors, smooth normals, fibre layout and versioned cache. Opt-in legacy correction/mechanics modes retain their original solver geometry; the study surfaces have not been independently collision-validated. Other 475 models are unchanged. Existing baseline audit does not certify the study surfaces.

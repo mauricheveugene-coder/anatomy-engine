@@ -1,0 +1,5 @@
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html
+Original OBJ meshes extracted without modification.
+Modified: indexed surface conversion, coincident vertex welding, skull-frame rendering. No claim of watertight volume or elastic nasal mechanics.

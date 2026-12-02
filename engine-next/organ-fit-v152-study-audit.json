@@ -1,0 +1,155 @@
+{
+  "version": "V152-study",
+  "method": "Nearest oriented triangle distance, local smoothed displacement, bounded volume compensation; three strengths per organ. Signed distance is an estimate; face normal change is not a self-intersection audit.",
+  "results": [
+    {
+      "id": "right-adrenal",
+      "before": {
+        "negative": 980,
+        "min": -5.365079563185748
+      },
+      "baseline": {
+        "quality": {
+          "vertices": 4939,
+          "triangles": 9874,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "contacts": [
+          [
+            "liver",
+            "surface-contact"
+          ]
+        ]
+      },
+      "trial": {
+        "strength": 0.65,
+        "after": {
+          "negative": 872,
+          "min": -1.9486387657757855
+        },
+        "delta": -0.03508891222765431,
+        "flipped": 86,
+        "maxMove": 3.57777604918201,
+        "score": 0.3440147277723009
+      },
+      "audited": {
+        "quality": {
+          "vertices": 4939,
+          "triangles": 9874,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "contacts": [
+          [
+            "liver",
+            "surface-contact"
+          ]
+        ]
+      },
+      "originalVolumeMl": 4.098736053521576,
+      "correctedVolumeMl": 4.097297851625314
+    },
+    {
+      "id": "left-adrenal",
+      "before": {
+        "negative": 1786,
+        "min": -5.097428824979493
+      },
+      "baseline": {
+        "quality": {
+          "vertices": 9896,
+          "triangles": 19788,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "contacts": [
+          [
+            "left-kidney",
+            "surface-contact"
+          ]
+        ]
+      },
+      "trial": {
+        "strength": 1.05,
+        "after": {
+          "negative": 87,
+          "min": -0.6682443565890798
+        },
+        "delta": -0.026785965194031647,
+        "flipped": 623,
+        "maxMove": 5.102452699212408,
+        "score": 0.29434132845554406
+      },
+      "audited": {
+        "quality": {
+          "vertices": 9896,
+          "triangles": 19788,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "contacts": [
+          [
+            "left-kidney",
+            "surface-contact"
+          ]
+        ]
+      },
+      "originalVolumeMl": 9.581072739550232,
+      "correctedVolumeMl": 9.578506356741
+    }
+  ],
+  "bone": {
+    "contacts": [
+      {
+        "structure": "abdominal/left-adrenal",
+        "bone": "Eleventh thoracic vertebra",
+        "boneId": 2
+      },
+      {
+        "structure": "abdominal/left-adrenal",
+        "bone": "Twelfth thoracic vertebra",
+        "boneId": 3
+      }
+    ],
+    "unresolvedPairs": [],
+    "work": 2106
+  },
+  "referenceIds": [
+    "right-kidney",
+    "left-kidney",
+    "liver",
+    "stomach",
+    "spleen",
+    "pancreas",
+    "bladder",
+    "gallbladder"
+  ],
+  "limitations": [
+    "No continuous motion validation",
+    "No full self-intersection audit",
+    "No clinical validation",
+    "Not production replacement"
+  ],
+  "license": "BodyParts3D, Copyright 2008 Life Science Integrated Database Center, CC BY-SA 2.1 Japan, https://creativecommons.org/licenses/by-sa/2.1/jp/ ; mirror Kevin-Mattheus-Moerman/BodyParts3D. Adaptation: exact Float32 vertex welding, T12 atlas translation, candidate placement, rounding. Adaptation V152: locally smoothed displacement and bounded volume compensation."
+}

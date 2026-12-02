@@ -1,0 +1,19 @@
+# C20 — cartilage system audit and optimization
+
+Scope: C17 geometry baseline, 206 bones, 601 cartilage meshes, 546 articular contacts. C18 and C19 remain separately pending; Sculpt ear preview is not integrated into skeletal cartilage. Re-audit when those geometries are integrated. No anatomy or license changes in the C20 runtime optimizations.
+
+## Verified CI evidence (commit 11dac2ef, 2026-12-01)
+- Render: 312,029 original bone triangles; 269,201 at full-body zoom (13.7% fewer); 89,392 in a selected 4x close-up (71.4% fewer than total). Pixel count 913,536 -> 513,864 at full-body zoom (43.75% fewer); full render resolution at 4x with adaptive load scaling disabled.
+- LOD visual comparison: worst silhouette difference 0.2052% across 8 browser/view pairs; no anatomical validation implied.
+- Dynamic close-up: cartilage 161,160 -> 10,798 submitted triangles (93.3% fewer); muscle 27,428 -> 0 in that particular viewport, not a general reduction.
+- Exact synthetic buffer partial upload 7,200 -> 216 bytes; 80 refit comparisons passed. These are unit test workloads, not device-wide memory/transfer reductions.
+- SDF cache and tendon mask reuse confirmed in Chromium and WebKit. All 546 articular contacts returned finite residuals, but maximum residuals were 4.317 mm Chromium and 4.350 mm WebKit; contact accuracy remains an open issue.
+- CPU occlusion found zero additional hidden bones in sampled views and incurred up to 18.5 ms CPU cost in Chromium. Keep it opt-in.
+- Headless input-to-two-rAF median, cartilage off/on: Chromium 222.05/685.35 ms; WebKit 249/496 ms. Earlier C20 snapshot cb58ed57: Chromium 232.30/684.75 ms; WebKit 173.5/314 ms. This is noisy separate-run CI data, NOT proof of FPS gains, and the cartilage path remains expensive. Need controlled A/B on identical hardware and repeatable iPhone tests.
+- Skeleton topology audit: 6 degenerate triangles, 2,481 boundary edges, 3,999 nonmanifold edges, 156 inconsistent edges. Packed index topology, not welded or clinical validation. No destructive repair as part of renderer optimization.
+
+## Release gate
+C20.8 MuJoCo changes pending latest CI at audit time. Merge latest Sculpt main into the C20 branch only, retain Sculpt assets and navigation, update service worker cache namespace to prevent stale runtime at eventual deployment. Main stays untouched until integration tests pass. Do not equate synthetic timings with device FPS.
+
+## C20.10 contact target reuse
+Cache only the rest-extrusion compression target when the full participating bone-frame signature and SDF revision are unchanged. Continue viscoelastic integration and residual sampling each step. Explicitly invalidate on field revision and margin changes. Exact reference-vs-cache test added (180 steps). No contact penetration correction or geometry changes in this patch.

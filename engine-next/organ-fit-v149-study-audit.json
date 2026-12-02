@@ -1,0 +1,54 @@
+{
+  "version": "V149-study",
+  "source": "studio/adrenal-v149-study.json",
+  "quality": [
+    {
+      "id": "right-adrenal",
+      "vertices": 4939,
+      "triangles": 9874,
+      "nonfinite": 0,
+      "invalid": 0,
+      "degenerate": 0,
+      "duplicates": 0,
+      "boundary": 0,
+      "nonmanifold": 0,
+      "winding": 0
+    },
+    {
+      "id": "left-adrenal",
+      "vertices": 9896,
+      "triangles": 19788,
+      "nonfinite": 0,
+      "invalid": 0,
+      "degenerate": 0,
+      "duplicates": 0,
+      "boundary": 0,
+      "nonmanifold": 0,
+      "winding": 0
+    }
+  ],
+  "bone": {
+    "structures": 2,
+    "bones": 206,
+    "boneTriangles": 312029,
+    "candidates": 19,
+    "checked": 19,
+    "separated": 18,
+    "contacts": [
+      {
+        "structure": "V149-study/right-adrenal",
+        "bone": "Twelfth thoracic vertebra",
+        "boneId": 3
+      }
+    ],
+    "unresolvedPairs": [],
+    "work": 4995,
+    "meshesWithInvalidOrDegenerateFaces": {
+      "bone": 0,
+      "soft": 0
+    },
+    "method": "full-resolution current-pose bone triangles vs visible cached soft-tissue meshes; surface contact only; intended interfaces, containment and continuous movement not classified"
+  },
+  "bilateral": [],
+  "method": "reloaded saved rounded meshes; full-resolution neutral skeleton surface check; no posed/continuous/containment/device validation; not integrated."
+}

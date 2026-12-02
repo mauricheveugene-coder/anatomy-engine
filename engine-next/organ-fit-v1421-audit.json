@@ -1,0 +1,276 @@
+{
+  "version": "V142.1",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "bones": 206,
+  "boneVertices": 155223,
+  "boneTriangles": 312029,
+  "method": "Actual source bone coordinates, three respiratory samples with identity skeletal anchors; no full-body movement or containment test",
+  "ureterFit": {
+    "1": {
+      "firstY": 0,
+      "x": 32,
+      "off": 5,
+      "mid": 5,
+      "hits": [],
+      "score": 8
+    },
+    "-1": {
+      "firstY": 0,
+      "x": 32,
+      "off": 5,
+      "mid": 5,
+      "hits": [],
+      "score": 8
+    }
+  },
+  "samples": [
+    {
+      "breath": 0,
+      "checked": 228,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "work": 73262
+    },
+    {
+      "breath": 0.5,
+      "checked": 228,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "work": 72598
+    },
+    {
+      "breath": 1,
+      "checked": 224,
+      "contacts": [],
+      "unresolved": [
+        {
+          "structure": "abdominal/falciform",
+          "bone": "Sternum",
+          "boneId": 198
+        }
+      ],
+      "work": 75782
+    }
+  ],
+  "softSurfaceAuditNeutral": {
+    "counts": {
+      "surface-contact": 38,
+      "no-surface-contact": 31,
+      "unresolved": 2
+    },
+    "results": [
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/stomach",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "thorax/diaphragm",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/stomach",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/colon",
+        "b": "digestive/small-intestine",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/stomach",
+        "b": "abdominal/spleen",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/pancreas",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/colon",
+        "b": "digestive/duodenum",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/esophagus",
+        "b": "thorax/left-lung",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/spleen",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/right-kidney",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "thorax/heart",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/pancreas",
+        "b": "abdominal/stomach",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/small-intestine",
+        "b": "digestive/duodenum",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/gallbladder",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/falciform",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "thorax/heart",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/stomach",
+        "b": "abdominal/falciform",
+        "status": "unresolved"
+      },
+      {
+        "a": "abdominal/left-kidney",
+        "b": "abdominal/spleen",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "digestive/esophagus",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/duodenum",
+        "b": "abdominal/stomach",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/falciform",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/pancreas",
+        "b": "digestive/duodenum",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/pancreas",
+        "b": "abdominal/gallbladder",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/stomach",
+        "b": "digestive/esophagus",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/colon",
+        "b": "abdominal/pancreas",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/right-adrenal",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/left-ureter",
+        "b": "abdominal/left-kidney",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/right-kidney",
+        "b": "abdominal/right-ureter",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/left-adrenal",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/left-kidney",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/bladder",
+        "b": "abdominal/left-ureter",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/right-ureter",
+        "b": "abdominal/bladder",
+        "status": "surface-contact"
+      },
+      {
+        "a": "thorax/heart",
+        "b": "abdominal/falciform",
+        "status": "unresolved"
+      },
+      {
+        "a": "thorax/diaphragm",
+        "b": "abdominal/right-adrenal",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/right-kidney",
+        "b": "abdominal/right-adrenal",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/left-kidney",
+        "b": "abdominal/left-adrenal",
+        "status": "surface-contact"
+      },
+      {
+        "a": "digestive/colon",
+        "b": "digestive/rectum",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/liver",
+        "b": "abdominal/round-ligament",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/gallbladder",
+        "b": "abdominal/cystic-duct-stump",
+        "status": "surface-contact"
+      },
+      {
+        "a": "abdominal/falciform",
+        "b": "abdominal/round-ligament",
+        "status": "surface-contact"
+      }
+    ]
+  }
+}

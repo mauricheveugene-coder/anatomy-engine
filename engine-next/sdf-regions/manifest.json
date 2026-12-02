@@ -1,0 +1,291 @@
+{
+  "stepMm": 2,
+  "quantizationMm": 0.125,
+  "regions": {
+    "cervical": {
+      "file": "cervical.json",
+      "ids": [
+        8,
+        11,
+        14,
+        17,
+        19,
+        23,
+        24
+      ],
+      "decodedBytes": 325520
+    },
+    "thoracic": {
+      "file": "thoracic.json",
+      "ids": [
+        1,
+        2,
+        3,
+        5,
+        7,
+        10,
+        13,
+        16,
+        18,
+        20,
+        21,
+        22
+      ],
+      "decodedBytes": 1203870
+    },
+    "lumbar": {
+      "file": "lumbar.json",
+      "ids": [
+        4,
+        6,
+        9,
+        12,
+        15
+      ],
+      "decodedBytes": 661428
+    },
+    "ribsLeft": {
+      "file": "ribsLeft.json",
+      "ids": [
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59
+      ],
+      "decodedBytes": 6389734
+    },
+    "ribsRight": {
+      "file": "ribsRight.json",
+      "ids": [
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153
+      ],
+      "decodedBytes": 6423978
+    },
+    "sternum": {
+      "file": "sternum.json",
+      "ids": [
+        198
+      ],
+      "decodedBytes": 266772
+    },
+    "sacral": {
+      "file": "sacral.json",
+      "ids": [
+        195,
+        199
+      ],
+      "decodedBytes": 572208
+    },
+    "handLeft": {
+      "file": "handLeft.json",
+      "ids": [
+        29,
+        30,
+        32,
+        33,
+        34,
+        61,
+        63,
+        65,
+        67,
+        69,
+        72,
+        76,
+        82,
+        89,
+        91,
+        96,
+        97,
+        98,
+        103,
+        108,
+        109,
+        111,
+        125,
+        126,
+        128,
+        129,
+        130
+      ],
+      "decodedBytes": 272092
+    },
+    "handRight": {
+      "file": "handRight.json",
+      "ids": [
+        39,
+        40,
+        42,
+        43,
+        44,
+        104,
+        115,
+        116,
+        118,
+        134,
+        135,
+        137,
+        138,
+        139,
+        155,
+        157,
+        159,
+        161,
+        163,
+        166,
+        171,
+        177,
+        184,
+        185,
+        190,
+        191,
+        192
+      ],
+      "decodedBytes": 272378
+    },
+    "footLeft": {
+      "file": "footLeft.json",
+      "ids": [
+        25,
+        26,
+        27,
+        28,
+        31,
+        62,
+        64,
+        66,
+        68,
+        70,
+        71,
+        73,
+        79,
+        81,
+        84,
+        93,
+        105,
+        106,
+        107,
+        110,
+        119,
+        123,
+        124,
+        127,
+        140,
+        141
+      ],
+      "decodedBytes": 508588
+    },
+    "footRight": {
+      "file": "footRight.json",
+      "ids": [
+        35,
+        36,
+        37,
+        38,
+        41,
+        112,
+        113,
+        114,
+        117,
+        120,
+        122,
+        131,
+        132,
+        133,
+        136,
+        156,
+        158,
+        160,
+        162,
+        164,
+        165,
+        168,
+        174,
+        176,
+        179,
+        187
+      ],
+      "decodedBytes": 507736
+    },
+    "cranial": {
+      "file": "cranial.json",
+      "ids": [
+        45,
+        46,
+        78,
+        80,
+        83,
+        85,
+        86,
+        87,
+        94,
+        100,
+        121,
+        173,
+        175,
+        178,
+        180,
+        181,
+        182,
+        188,
+        194,
+        196,
+        197
+      ],
+      "decodedBytes": 2739974
+    },
+    "mandible": {
+      "file": "mandible.json",
+      "ids": [
+        102
+      ],
+      "decodedBytes": 277536
+    },
+    "ossicles": {
+      "file": "ossicles.json",
+      "ids": [
+        200,
+        201,
+        202,
+        203,
+        204,
+        205
+      ],
+      "decodedBytes": 165340
+    },
+    "hyoid": {
+      "file": "hyoid.json",
+      "ids": [
+        47
+      ],
+      "decodedBytes": 17250
+    },
+    "clavicles": {
+      "file": "clavicles.json",
+      "ids": [
+        60,
+        167
+      ],
+      "decodedBytes": 443352
+    }
+  },
+  "perFieldResolution": true
+}

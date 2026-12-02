@@ -1,0 +1,120 @@
+{
+  "version": "V145-study",
+  "method": "Original binary STL triangles, exact vertex welding and 0.001 mm rounding; T12 bounding-center translation consistent with abdominal-v50.js. Full neutral skeleton triangle surface audit. No containment, pose, organ-neighbor or clinical validation. Not active in main renderer.",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "referenceT12": [
+    -0.6249,
+    -62.31215,
+    1089.71503
+  ],
+  "currentT12": [
+    -0.6699999999999999,
+    -61.97,
+    1075.775
+  ],
+  "translation": [
+    -0.04509999999999992,
+    0.34215000000000373,
+    -13.940029999999979
+  ],
+  "boneReport": {
+    "structures": 4,
+    "bones": 206,
+    "boneTriangles": 312029,
+    "candidates": 30,
+    "checked": 30,
+    "separated": 27,
+    "contacts": [
+      {
+        "structure": "atlas-v145/right-kidney",
+        "bone": "Right twelfth rib",
+        "boneId": 144
+      },
+      {
+        "structure": "atlas-v145/bladder",
+        "bone": "Right hip bone",
+        "boneId": 0
+      },
+      {
+        "structure": "atlas-v145/bladder",
+        "bone": "Left hip bone",
+        "boneId": 101
+      }
+    ],
+    "unresolvedPairs": [],
+    "work": 13600,
+    "meshesWithInvalidOrDegenerateFaces": {
+      "bone": 0,
+      "soft": 0
+    },
+    "method": "full-resolution current-pose bone triangles vs visible cached soft-tissue meshes; surface contact only; intended interfaces, containment and continuous movement not classified"
+  },
+  "softReport": {
+    "structures": 4,
+    "candidates": 1,
+    "counts": {
+      "surface-contact": 1,
+      "no-surface-contact": 0,
+      "unresolved": 0
+    },
+    "work": 380,
+    "quality": [
+      {
+        "id": "atlas-v145/spleen",
+        "vertices": 4510,
+        "triangles": 9016,
+        "nonfinite": 0,
+        "invalid": 0,
+        "degenerate": 0,
+        "duplicates": 0,
+        "boundary": 0,
+        "nonmanifold": 0,
+        "winding": 0
+      },
+      {
+        "id": "atlas-v145/right-kidney",
+        "vertices": 6199,
+        "triangles": 12394,
+        "nonfinite": 0,
+        "invalid": 0,
+        "degenerate": 0,
+        "duplicates": 0,
+        "boundary": 0,
+        "nonmanifold": 0,
+        "winding": 0
+      },
+      {
+        "id": "atlas-v145/left-kidney",
+        "vertices": 7681,
+        "triangles": 15358,
+        "nonfinite": 0,
+        "invalid": 0,
+        "degenerate": 0,
+        "duplicates": 0,
+        "boundary": 0,
+        "nonmanifold": 0,
+        "winding": 0
+      },
+      {
+        "id": "atlas-v145/bladder",
+        "vertices": 2010,
+        "triangles": 4016,
+        "nonfinite": 0,
+        "invalid": 0,
+        "degenerate": 0,
+        "duplicates": 0,
+        "boundary": 0,
+        "nonmanifold": 0,
+        "winding": 0
+      }
+    ],
+    "results": [
+      {
+        "a": "atlas-v145/left-kidney",
+        "b": "atlas-v145/spleen",
+        "status": "surface-contact"
+      }
+    ],
+    "method": "triangle SAT with BVH, cross-system by default, endpoint only; containment and intended connections not classified; floating point tolerance; no automatic geometry changes"
+  }
+}

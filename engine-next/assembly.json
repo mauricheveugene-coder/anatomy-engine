@@ -1,0 +1,148 @@
+{
+  "format": "anatomy-engine-next-v1",
+  "version": "0.1.0",
+  "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
+  "sourceEngine": "Anatomy Engine 2.4.6 · C36 / V158 test",
+  "studioVersion": "0.34.3",
+  "xpbdVersion": "0.6",
+  "sourceFiles": 298,
+  "sourceBytes": 122421011,
+  "groups": [
+    {
+      "id": "skeleton",
+      "name": "Скелет, суставы, IK",
+      "status": "existing",
+      "files": [
+        "skeleton-data.js",
+        "engine.js",
+        "ik.js",
+        "joint-math.js",
+        "renderer.js",
+        "bone-lod-c20.json"
+      ]
+    },
+    {
+      "id": "muscle",
+      "name": "Мышцы и сухожилия",
+      "status": "existing",
+      "files": [
+        "muscle-data.js",
+        "muscle-math.js",
+        "muscle-preview.js",
+        "muscle-groups.js",
+        "tendon-worker.js",
+        "muscle-retarget-m39.js",
+        "face-muscles.js",
+        "jaw-muscles.js"
+      ]
+    },
+    {
+      "id": "ligament",
+      "name": "Связки и крепления",
+      "status": "existing",
+      "files": [
+        "ligament-engine.js",
+        "ligament-study-v1.js",
+        "ligament-scale-audit.js",
+        "ATTRIBUTION-ligaments.txt"
+      ]
+    },
+    {
+      "id": "cartilage",
+      "name": "Хрящи, диски, мениски",
+      "status": "existing",
+      "files": [
+        "cartilage-data.js",
+        "cartilage-engine.js",
+        "articular-engine.js",
+        "articular-contact.js",
+        "disc-engine.js",
+        "meniscus-engine.js",
+        "labrum-engine.js",
+        "pubic-disc-engine.js",
+        "c16-disc-engine.js"
+      ]
+    },
+    {
+      "id": "contact",
+      "name": "SDF и пространственная защита",
+      "status": "existing",
+      "files": [
+        "sdf-regions.js",
+        "sdf-regions/manifest.json",
+        "colliders.js",
+        "anatomical_field_grid.json",
+        "shoulder-field-data.js",
+        "forearm-field-data.js",
+        "lower-body-field-data.js"
+      ]
+    },
+    {
+      "id": "organs",
+      "name": "Органы, дыхание, глаза, зубы",
+      "status": "existing",
+      "files": [
+        "organ-engine.js",
+        "soft-tissue-engine.js",
+        "dental-engine.js",
+        "nasal-engine.js",
+        "abdominal-v50.js",
+        "thoracic-v70.js",
+        "bowel-atlas-v145.js",
+        "digestive-v70.js",
+        "eye-data-v01.json",
+        "airway-v13"
+      ]
+    },
+    {
+      "id": "systems",
+      "name": "Сосуды, нервы, лимфа",
+      "status": "existing",
+      "files": [
+        "vascular-v80.js",
+        "vascular-v90.js",
+        "nervous-v100.js",
+        "lymphatic-v110.js"
+      ]
+    },
+    {
+      "id": "studio",
+      "name": "Anatomy Studio и Sculpt",
+      "status": "existing",
+      "files": [
+        "studio/index.html",
+        "studio/sculpt.html",
+        "studio/sculpt-ear.html",
+        "studio/sculpt-bronch.html",
+        "studio/version.json"
+      ]
+    },
+    {
+      "id": "xpbd",
+      "name": "XPBD · физика тканей",
+      "status": "experimental",
+      "files": [
+        "xpbd-tissue.js",
+        "xpbd-muscle-demo.js",
+        "studio/xpbd-lab.html",
+        "XPBD-TISSUE.md",
+        "tests/xpbd-surface-contact.cjs"
+      ]
+    }
+  ],
+  "changedPaths": [
+    "index.html",
+    "sw.js",
+    "update.js",
+    "manifest.webmanifest",
+    "studio/index.html",
+    "studio/studio.js",
+    "studio/sculpt.html",
+    "studio/sculpt-ear.html",
+    "studio/sculpt-bronch.html"
+  ],
+  "excluded": [
+    ".github (repository workflows remain at root)"
+  ],
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes."
+}

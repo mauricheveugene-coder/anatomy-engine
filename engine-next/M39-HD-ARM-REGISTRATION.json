@@ -1,0 +1,499 @@
+{
+  "sourceSha": "11303157ba7bae54a865c58966e7e0a45b0dc07dccb7ca323a1b2f4a5748068b",
+  "sourceMeshes": 416,
+  "weightedSourceJoints": 80,
+  "directMappings": 73,
+  "aggregateMeshes": 298,
+  "restEdgeRejected": 64,
+  "legOrientationReview": 3,
+  "preliminaryCandidates": 51,
+  "sourceCandidateVertices": 41857,
+  "sourceCandidateTriangles": 33622,
+  "method": "Regional labelled landmark proper rotations and scaling with per-bone target centers; original vertex weights. Local offline audit used rounded target centers. Browser rechecks actual target centers and source checksum; pose edge guard hides highly distorted meshes. Collision, attachment and anatomical surface validation not completed. Production layer retained.",
+  "candidateIds": [
+    "FJ1466M",
+    "FJ1466",
+    "FJ1467M",
+    "FJ1467",
+    "FJ1470M",
+    "FJ1470",
+    "FJ1483M",
+    "FJ1490M",
+    "FJ1517M",
+    "FJ1492M",
+    "FJ1493M",
+    "FJ1495M",
+    "FJ1499M",
+    "FJ1469M",
+    "FJ1498M",
+    "FJ1500M",
+    "FJ1501M",
+    "FJ1506M",
+    "FJ1507M",
+    "FJ1508M",
+    "FJ1481M",
+    "FJ1481",
+    "FJ1482M",
+    "FJ1482",
+    "FJ1517",
+    "FJ1492",
+    "FJ1493",
+    "FJ1495",
+    "FJ1499",
+    "FJ1469",
+    "FJ1498",
+    "FJ1500",
+    "FJ1501",
+    "FJ1504",
+    "FJ1506",
+    "FJ1507",
+    "FJ1508",
+    "FJ1509M",
+    "FJ1509",
+    "FJ1511M",
+    "FJ1511",
+    "FJ1512M",
+    "FJ1512",
+    "FJ1513M",
+    "FJ1513",
+    "FJ1514M",
+    "FJ1514",
+    "FJ1515M",
+    "FJ1515",
+    "FJ1518M",
+    "FJ1518"
+  ],
+  "sourceToTarget": [
+    {
+      "sourceId": 0,
+      "targetId": 40,
+      "targetName": "Distal phalanx of right little finger"
+    },
+    {
+      "sourceId": 1,
+      "targetId": 29,
+      "targetName": "Distal phalanx of left index finger"
+    },
+    {
+      "sourceId": 2,
+      "targetId": 32,
+      "targetName": "Distal phalanx of left middle finger"
+    },
+    {
+      "sourceId": 3,
+      "targetId": 33,
+      "targetName": "Distal phalanx of left ring finger"
+    },
+    {
+      "sourceId": 4,
+      "targetId": 30,
+      "targetName": "Distal phalanx of left little finger"
+    },
+    {
+      "sourceId": 5,
+      "targetId": 39,
+      "targetName": "Distal phalanx of right index finger"
+    },
+    {
+      "sourceId": 6,
+      "targetId": 42,
+      "targetName": "Distal phalanx of right middle finger"
+    },
+    {
+      "sourceId": 7,
+      "targetId": 43,
+      "targetName": "Distal phalanx of right ring finger"
+    },
+    {
+      "sourceId": 8,
+      "targetId": 61,
+      "targetName": "Left first metacarpal bone"
+    },
+    {
+      "sourceId": 9,
+      "targetId": 63,
+      "targetName": "Left second metacarpal bone"
+    },
+    {
+      "sourceId": 10,
+      "targetId": 65,
+      "targetName": "Left third metacarpal bone"
+    },
+    {
+      "sourceId": 11,
+      "targetId": 67,
+      "targetName": "Left fourth metacarpal bone"
+    },
+    {
+      "sourceId": 12,
+      "targetId": 69,
+      "targetName": "Left fifth metacarpal bone"
+    },
+    {
+      "sourceId": 13,
+      "targetId": 155,
+      "targetName": "Right first metacarpal bone"
+    },
+    {
+      "sourceId": 14,
+      "targetId": 157,
+      "targetName": "Right second metacarpal bone"
+    },
+    {
+      "sourceId": 15,
+      "targetId": 159,
+      "targetName": "Right third metacarpal bone"
+    },
+    {
+      "sourceId": 16,
+      "targetId": 161,
+      "targetName": "Right fourth metacarpal bone"
+    },
+    {
+      "sourceId": 17,
+      "targetId": 163,
+      "targetName": "Right fifth metacarpal bone"
+    },
+    {
+      "sourceId": 18,
+      "targetId": 108,
+      "targetName": "Middle phalanx of left index finger"
+    },
+    {
+      "sourceId": 19,
+      "targetId": 111,
+      "targetName": "Middle phalanx of left middle finger"
+    },
+    {
+      "sourceId": 20,
+      "targetId": 103,
+      "targetName": "Middle phalanx of left ring finger"
+    },
+    {
+      "sourceId": 21,
+      "targetId": 109,
+      "targetName": "Middle phalanx of left little finger"
+    },
+    {
+      "sourceId": 22,
+      "targetId": 115,
+      "targetName": "Middle phalanx of right index finger"
+    },
+    {
+      "sourceId": 23,
+      "targetId": 118,
+      "targetName": "Middle phalanx of right middle finger"
+    },
+    {
+      "sourceId": 24,
+      "targetId": 104,
+      "targetName": "Middle phalanx of right ring finger"
+    },
+    {
+      "sourceId": 25,
+      "targetId": 116,
+      "targetName": "Middle phalanx of right little finger"
+    },
+    {
+      "sourceId": 26,
+      "targetId": 125,
+      "targetName": "Proximal phalanx of left index finger"
+    },
+    {
+      "sourceId": 27,
+      "targetId": 128,
+      "targetName": "Proximal phalanx of left middle finger"
+    },
+    {
+      "sourceId": 28,
+      "targetId": 129,
+      "targetName": "Proximal phalanx of left ring finger"
+    },
+    {
+      "sourceId": 29,
+      "targetId": 126,
+      "targetName": "Proximal phalanx of left little finger"
+    },
+    {
+      "sourceId": 30,
+      "targetId": 134,
+      "targetName": "Proximal phalanx of right index finger"
+    },
+    {
+      "sourceId": 31,
+      "targetId": 137,
+      "targetName": "Proximal phalanx of right middle finger"
+    },
+    {
+      "sourceId": 32,
+      "targetId": 138,
+      "targetName": "Proximal phalanx of right ring finger"
+    },
+    {
+      "sourceId": 33,
+      "targetId": 135,
+      "targetName": "Proximal phalanx of right little finger"
+    },
+    {
+      "sourceId": 34,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 35,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 36,
+      "targetId": 166,
+      "targetName": "Right capitate"
+    },
+    {
+      "sourceId": 37,
+      "targetId": 72,
+      "targetName": "Left capitate"
+    },
+    {
+      "sourceId": 38,
+      "targetId": 60,
+      "targetName": "Left clavicle"
+    },
+    {
+      "sourceId": 39,
+      "targetId": 167,
+      "targetName": "Right clavicle"
+    },
+    {
+      "sourceId": 40,
+      "targetId": 74,
+      "targetName": "Left femur"
+    },
+    {
+      "sourceId": 41,
+      "targetId": 169,
+      "targetName": "Right femur"
+    },
+    {
+      "sourceId": 42,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 43,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 44,
+      "targetId": 76,
+      "targetName": "Left hamate"
+    },
+    {
+      "sourceId": 45,
+      "targetId": 171,
+      "targetName": "Right hamate"
+    },
+    {
+      "sourceId": 46,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 47,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 48,
+      "targetId": 77,
+      "targetName": "Left humerus"
+    },
+    {
+      "sourceId": 49,
+      "targetId": 172,
+      "targetName": "Right humerus"
+    },
+    {
+      "sourceId": 50,
+      "targetId": 4,
+      "targetName": "First lumbar vertebra"
+    },
+    {
+      "sourceId": 51,
+      "targetId": 6,
+      "targetName": "Second lumbar vertebra"
+    },
+    {
+      "sourceId": 52,
+      "targetId": 9,
+      "targetName": "Third lumbar vertebra"
+    },
+    {
+      "sourceId": 53,
+      "targetId": 12,
+      "targetName": "Fourth lumbar vertebra"
+    },
+    {
+      "sourceId": 54,
+      "targetId": 15,
+      "targetName": "Fifth lumbar vertebra"
+    },
+    {
+      "sourceId": 55,
+      "targetId": 82,
+      "targetName": "Left lunate"
+    },
+    {
+      "sourceId": 56,
+      "targetId": 177,
+      "targetName": "Right lunate"
+    },
+    {
+      "sourceId": 57,
+      "targetId": 88,
+      "targetName": "Left patella"
+    },
+    {
+      "sourceId": 58,
+      "targetId": 183,
+      "targetName": "Right patella"
+    },
+    {
+      "sourceId": 59,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 60,
+      "targetId": 89,
+      "targetName": "Left pisiform"
+    },
+    {
+      "sourceId": 61,
+      "targetId": 184,
+      "targetName": "Right pisiform"
+    },
+    {
+      "sourceId": 62,
+      "targetId": 90,
+      "targetName": "Left radius"
+    },
+    {
+      "sourceId": 63,
+      "targetId": 154,
+      "targetName": "Right radius"
+    },
+    {
+      "sourceId": 64,
+      "targetId": 195,
+      "targetName": "Sacrum"
+    },
+    {
+      "sourceId": 65,
+      "targetId": 91,
+      "targetName": "Left scaphoid"
+    },
+    {
+      "sourceId": 66,
+      "targetId": 185,
+      "targetName": "Right scaphoid"
+    },
+    {
+      "sourceId": 67,
+      "targetId": 92,
+      "targetName": "Left scapula"
+    },
+    {
+      "sourceId": 68,
+      "targetId": 186,
+      "targetName": "Right scapula"
+    },
+    {
+      "sourceId": 69,
+      "targetId": 93,
+      "targetName": "Left talus"
+    },
+    {
+      "sourceId": 70,
+      "targetId": 187,
+      "targetName": "Right talus"
+    },
+    {
+      "sourceId": 71,
+      "targetId": 34,
+      "targetName": "Distal phalanx of left thumb"
+    },
+    {
+      "sourceId": 72,
+      "targetId": 44,
+      "targetName": "Distal phalanx of right thumb"
+    },
+    {
+      "sourceId": 73,
+      "targetId": 139,
+      "targetName": "Proximal phalanx of right thumb"
+    },
+    {
+      "sourceId": 74,
+      "targetId": 130,
+      "targetName": "Proximal phalanx of left thumb"
+    },
+    {
+      "sourceId": 75,
+      "targetId": 95,
+      "targetName": "Left tibia"
+    },
+    {
+      "sourceId": 76,
+      "targetId": 189,
+      "targetName": "Right tibia"
+    },
+    {
+      "sourceId": 77,
+      "targetId": null,
+      "targetName": null
+    },
+    {
+      "sourceId": 78,
+      "targetId": 96,
+      "targetName": "Left trapezium"
+    },
+    {
+      "sourceId": 79,
+      "targetId": 190,
+      "targetName": "Right trapezium"
+    },
+    {
+      "sourceId": 80,
+      "targetId": 97,
+      "targetName": "Left trapezoid"
+    },
+    {
+      "sourceId": 81,
+      "targetId": 191,
+      "targetName": "Right trapezoid"
+    },
+    {
+      "sourceId": 82,
+      "targetId": 98,
+      "targetName": "Left triquetral"
+    },
+    {
+      "sourceId": 83,
+      "targetId": 192,
+      "targetName": "Right triquetral"
+    },
+    {
+      "sourceId": 84,
+      "targetId": 99,
+      "targetName": "Left ulna"
+    },
+    {
+      "sourceId": 85,
+      "targetId": 193,
+      "targetName": "Right ulna"
+    }
+  ],
+  "license": "MyoSuite / BodyParts3D CC BY 4.0, geometry adapted by registration"
+}

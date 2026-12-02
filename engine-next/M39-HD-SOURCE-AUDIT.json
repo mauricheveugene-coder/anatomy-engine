@@ -1,0 +1,31 @@
+{
+  "source": "User supplied original fullbody_atlas.glb",
+  "sha256": "11303157ba7bae54a865c58966e7e0a45b0dc07dccb7ca323a1b2f4a5748068b",
+  "bytes": 26784568,
+  "meshes": 416,
+  "vertices": 699042,
+  "triangles": 671630,
+  "skinJoints": 86,
+  "weightedJoints": 80,
+  "invalidPositionsWeightsIndices": 0,
+  "sourceAxis": "Y up, +Z anterior",
+  "boundsMeters": {
+    "min": [
+      -0.25037774,
+      0.06139624,
+      -0.329963
+    ],
+    "max": [
+      0.20033045,
+      1.66527152,
+      0.03062726
+    ]
+  },
+  "materials": 0,
+  "limitations": [
+    "Source rig uses only 86 joints, not the current engine skeleton.",
+    "No materials supplied; tendon color requires independent assignment.",
+    "Rest pose source render reviewed; anatomical intersections and target pose registration not validated.",
+    "Original binary is not stored in repository; local import or source download required."
+  ]
+}

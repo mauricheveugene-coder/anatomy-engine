@@ -1,0 +1,207 @@
+{
+  "version": "V145.1",
+  "sourceCommit": "8b8fe15f15b411e9d34b45b14f86327ef027f0dc",
+  "verifiedCommit": "8b8fe15f15b411e9d34b45b14f86327ef027f0dc",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "method": "Actual atlas triangle surface compared to previous runtime geometry, all 206 full-resolution neutral skeletal bones, 3 respiratory samples. Atlas bowel preview off; identity anchors; surface-only BVH triangle tests, no containment or full pose validation.",
+  "source": "BodyParts3D FMA7205 CC BY-SA 2.1 JP; 2 mm inferior correction; 7681 vertices, 15358 triangles",
+  "phases": [
+    {
+      "breath": 0,
+      "before": {
+        "volumeMl": 106,
+        "quality": {
+          "vertices": 738,
+          "triangles": 1472,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "left-adrenal",
+            "status": "surface-contact"
+          },
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          },
+          {
+            "id": "diaphragm",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "after": {
+        "volumeMl": 117,
+        "quality": {
+          "vertices": 7681,
+          "triangles": 15358,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          },
+          {
+            "id": "diaphragm",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "newContacts": []
+    },
+    {
+      "breath": 0.5,
+      "before": {
+        "volumeMl": 106,
+        "quality": {
+          "vertices": 738,
+          "triangles": 1472,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "left-adrenal",
+            "status": "surface-contact"
+          },
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          },
+          {
+            "id": "diaphragm",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "after": {
+        "volumeMl": 117,
+        "quality": {
+          "vertices": 7681,
+          "triangles": 15358,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "newContacts": []
+    },
+    {
+      "breath": 1,
+      "before": {
+        "volumeMl": 106,
+        "quality": {
+          "vertices": 738,
+          "triangles": 1472,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "left-adrenal",
+            "status": "surface-contact"
+          },
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          },
+          {
+            "id": "diaphragm",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "after": {
+        "volumeMl": 117,
+        "quality": {
+          "vertices": 7681,
+          "triangles": 15358,
+          "nonfinite": 0,
+          "invalid": 0,
+          "degenerate": 0,
+          "duplicates": 0,
+          "boundary": 0,
+          "nonmanifold": 0,
+          "winding": 0
+        },
+        "boneContacts": [],
+        "unresolvedBone": [],
+        "contacts": [
+          {
+            "id": "spleen",
+            "status": "surface-contact"
+          },
+          {
+            "id": "left-ureter",
+            "status": "surface-contact"
+          }
+        ]
+      },
+      "newContacts": []
+    }
+  ],
+  "limitations": "No device/browser test. Heart, right kidney, bladder, diaphragm, spleen not replaced by this patch. Kidney/ureter lumen continuity unverified; existing contacts with spleen, diaphragm and ureter not classified."
+}

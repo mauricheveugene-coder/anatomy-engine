@@ -1,0 +1,56 @@
+{
+  "version": "V151-study",
+  "source": "studio/adrenal-v150-study.json",
+  "status": "V150 candidate imported into separate editable studio workspace; original main runtime unchanged",
+  "neutralTranslationSearch": {
+    "perOrgan": 105,
+    "total": 210,
+    "axisOffsetsMm": [
+      0,
+      2,
+      4,
+      6,
+      8
+    ],
+    "method": "zero and all 26 cube-shell translations at each radius, sorted by Euclidean norm; exact SAT/BVH tests against seven runtime abdominal solid meshes and atlas spleen, followed by full skeleton surface audit for organ-contact-free candidates",
+    "result": [
+      {
+        "id": "right-adrenal",
+        "initialContacts": [
+          "liver"
+        ],
+        "contactFreeCandidateWithNoBoneContact": null
+      },
+      {
+        "id": "left-adrenal",
+        "initialContacts": [
+          "left-kidney"
+        ],
+        "contactFreeCandidateWithNoBoneContact": null
+      }
+    ]
+  },
+  "nearestTriangleEstimate": [
+    {
+      "id": "right-adrenal",
+      "target": "liver",
+      "verticesWithNegativeOrientedDistance": 980,
+      "totalVertices": 4939,
+      "minimumSignedDistanceMm": -5.365079563185748
+    },
+    {
+      "id": "left-adrenal",
+      "target": "left-kidney",
+      "verticesWithNegativeOrientedDistance": 1786,
+      "totalVertices": 9896,
+      "minimumSignedDistanceMm": -5.097428824979493
+    }
+  ],
+  "limitations": [
+    "Oriented closest triangle distance is an estimate, not robust inside/outside containment.",
+    "No accepted shape deformation; local deformation trial did not return a result.",
+    "No continuous pose, respiration, clinical or iPhone validation.",
+    "Only the studio imports V150; production runtime keeps old adrenal meshes."
+  ],
+  "license": "Source BodyParts3D, Copyright 2008 Life Science Integrated Database Center, CC BY-SA 2.1 Japan; original V150 model and its attribution unchanged."
+}
