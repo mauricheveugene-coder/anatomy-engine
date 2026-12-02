@@ -20,6 +20,12 @@ function sampleWorld(f,x,y,z,sample,contains,strict=false){
  if(strict&&(lx<f.o[0]||ly<f.o[1]||lz<f.o[2]||lx>=f.o[0]+step*(f.n[0]-1)||ly>=f.o[1]+step*(f.n[1]-1)||lz>=f.o[2]+step*(f.n[2]-1)))return null;
  return sample(f,lx,ly,lz);
 }
+// Reusable contact selection for legacy muscle solvers. Same ordering and weights.
+function strongestPush(fields,x,y,z,contains,push,out){
+ let best=0;out[0]=out[1]=out[2]=0;
+ for(const f of fields){if(!contains(f,x,y,z))continue;const v=push(f,x,y,z);if(v){const d=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];if(d>best){best=d;out[0]=v[0];out[1]=v[1];out[2]=v[2];}}}return best;
+}
+function createContactAdapter({sample,contains,push}){const always=()=>true;return Object.freeze({distance:(f,p,checkBounds=true)=>sampleWorld(f,p[0],p[1],p[2],sample,checkBounds?contains:always),strongest:(fields,x,y,z,out)=>strongestPush(fields,x,y,z,contains,push,out)});}
 function createCollision({fields,prepare,contains,sample,push,poseRevision,fieldRevision}){
  let index=new Map(),indexed=null,preparedPose=null,preparedField=null,preparations=0,queries=0;
  function refresh(){const p=poseRevision(),f=fieldRevision();if(p!==preparedPose||f!==preparedField){prepare();preparedPose=p;preparedField=f;preparations++;}if(f!==indexed){index=new Map(fields().map(x=>[x.id,x]));indexed=f;}}
@@ -33,5 +39,5 @@ function createCollision({fields,prepare,contains,sample,push,poseRevision,field
  }
  return Object.freeze({query,audit,push(id,x,y,z){const q=query(id,x,y,z);return q.status==='sampled'?push(index.get(id),x,y,z):null;},coverage(){refresh();return {poseRevision:poseRevision(),fieldRevision:fieldRevision(),loadedIds:[...index.keys()]};},stats:()=>({preparations,queries,fields:index.size})});
 }
-const api=Object.freeze({createSkeleton,createCollision,sampleWorld});if(typeof window!=='undefined')window.AnatomySharedEngines=api;if(typeof module!=='undefined')module.exports=api;
+const api=Object.freeze({createSkeleton,createCollision,sampleWorld,strongestPush,createContactAdapter});if(typeof window!=='undefined')window.AnatomySharedEngines=api;if(typeof module!=='undefined')module.exports=api;
 })();
