@@ -137,7 +137,10 @@
         "studio/sculpt-engine-bridge.js",
         "tests/sculpt-engine-bridge.cjs",
         "studio/SCULPT-ENGINE-BRIDGE.md",
-        "tests/sculpt-engine-review.cjs"
+        "tests/sculpt-engine-review.cjs",
+        "studio/sculpt-skeleton-adapter.js",
+        "tests/sculpt-skeleton-adapter.cjs",
+        "studio/SCULPT-SKELETON-ADAPTER.md"
       ]
     },
     {
@@ -202,6 +205,13 @@
       "scope": "world-space mesh snapshots, both attachment ends pinned, strict contact veto, staged patch with stale snapshot rejection; transitive dependencies, mandatory review callbacks for supplied tissue kinds, SDF and pose, stale snapshot veto",
       "runtimeIntegration": false,
       "engineAdaptersImplemented": false
+    },
+    "skeletonAdapter": {
+      "version": "0.1.0",
+      "status": "experimental",
+      "scope": "read-only rest skeleton extraction, actual knee ligament bone anchor pins, SDF rebuild plan",
+      "runtimeIntegration": false,
+      "actualFixtureTested": true
     }
   }
 }
