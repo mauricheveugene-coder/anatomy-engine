@@ -2,6 +2,20 @@
 const AnatomyAbdominalV50=(function abdominalV50(base){
  const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1)),mix=(a,b,t)=>add(mul(a,1-t),mul(b,t));
  const names=[['right-kidney','Правая почка'],['left-kidney','Левая почка'],['right-adrenal','Правый надпочечник'],['left-adrenal','Левый надпочечник'],['liver','Печень'],['stomach','Желудок'],['spleen','Селезёнка'],['pancreas','Поджелудочная железа'],['bladder','Мочевой пузырь'],['right-ureter','Правый мочеточник'],['left-ureter','Левый мочеточник']];
+ // A single scratch array per GL context, shared by all organ systems.
+ // WebGL copies the supplied data before returning; no CPU mesh retains this scratch.
+ const uploadScratch=new WeakMap(),uploadStorage=new WeakMap();
+ function uploadGeometry(gl,part,geometry){
+  const size=geometry.vertices.length*6;
+  let scratch=uploadScratch.get(gl);
+  if(!scratch||scratch.length<size){scratch=new Float32Array(size);uploadScratch.set(gl,scratch);}
+  const out=scratch.length===size?scratch:scratch.subarray(0,size);
+  for(let i=0;i<geometry.vertices.length;i++){out.set(geometry.vertices[i],i*6);out.set(geometry.normals[i],i*6+3);}
+  const prior=uploadStorage.get(part);
+  if(prior&&prior.gl===gl&&prior.buffer===part.vbo&&prior.size===size&&typeof gl.bufferSubData==='function')gl.bufferSubData(gl.ARRAY_BUFFER,0,out);
+  else{gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);uploadStorage.set(part,{gl,buffer:part.vbo,size});}
+ }
+ function uploadScratchBytes(gl){return uploadScratch.get(gl)?.byteLength||0;}
  function mesh(v,indices){const tri=new Uint16Array(indices),normal=v.map(()=>[0,0,0]);let vol=0;const o=v[0];for(let i=0;i<tri.length;i+=3){const a=tri[i],b=tri[i+1],c=tri[i+2],n=cross(sub(v[b],v[a]),sub(v[c],v[a]));vol+=dot(sub(v[a],o),cross(sub(v[b],o),sub(v[c],o)))/6;for(const k of [a,b,c])normal[k]=add(normal[k],n);}if(vol<0){for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];}return {vertices:v,normals:normal.map(n=>unit(mul(n,vol<0?-1:1))),tri,volume:Math.abs(vol)};}
 
  // Liver V58 — approved candidate; adapted FMA7197 cross-section data.
@@ -238,10 +252,10 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  contacts=[];for(const pair of pairs){const a=posed[pair.a],b=posed[pair.b],r=contact(a,b,pair.restGap);Object.assign(b,{v:r.v,scale:r.scale,n:r.n});contacts.push({pair:pair.a+'/'+pair.b,restGap:pair.restGap,before:r.before,after:r.after,scale:r.scale,limited:r.limited});}
  for(const p of parts){let geom;if(p.kind!=='ureter'){const q=posed[p.id];geom=mesh(q.v,p.tri);}else{const k=by[(p.side<0?'right':'left')+'-kidney'],q=posed[k.id],raw=transform(k.frame,[-p.side*13,-2,-6]),start=q.scale===1?raw:compress([raw],q.o,q.n,q.scale)[0],end=transform(by.bladder.frame,[p.side*19,16,6]);geom=tube([start,...p.anchors.map(a=>a.now),end]);p.endpoints=[start,end];}
  p.geometry=geom;p.dirty=true;}}
- function draw(){drawCalls=0;if(!visible)return;try{update();for(const p of parts){if(selection.size&&!selection.has(p.id)&&!selection.has(p.parent))continue;const m=p.geometry;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffer');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){const out=new Float32Array(m.vertices.length*6);for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,p.color);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;lastKey='';sync();}finally{restore();}}
+ function draw(){drawCalls=0;if(!visible)return;try{update();for(const p of parts){if(selection.size&&!selection.has(p.id)&&!selection.has(p.parent))continue;const m=p.geometry;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffer');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){uploadGeometry(gl,p,m);p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,p.color);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;lastKey='';sync();}finally{restore();}}
  function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints})),registration:'V147 atlas-derived bilateral kidneys plus liver/stomach; existing landmark-relative anchors; neutral three-phase surface comparison; no continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
  function fitBounds(){update();return anatomyAuditBoundsV110(parts,true,new Set(),'abdominal');}
  return {draw,setVisible,setSelection,diagnostics,auditBounds,fitBounds};}
- return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors};
+ return {names,solid,tube,layout,contact,compress,mesh,create,uploadGeometry,uploadScratchBytes,stomachAnchors:StomachS2Anchors};
 })(typeof AnatomyAbdominalV45!=='undefined'?AnatomyAbdominalV45:typeof require==='function'?require('./abdominal-v45.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyAbdominalV50;
