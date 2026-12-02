@@ -16,4 +16,46 @@ async function runParallelSculptJobs(jobs,makeClient,{concurrency=2,settings={},
  try{await Promise.all(Array.from({length:Math.min(concurrency,jobs.length)},lane));}finally{signal?.removeEventListener("abort",stop);stop();}
  return jobs.map((j,i)=>results[i]||{id:j.id,steps:[],stop:"cancelled",selfIntersectionsVerified:false});
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createSculptWorkerClient,runParallelSculptJobs};else globalThis.AnatomySculptWorkers={createSculptWorkerClient,runParallelSculptJobs};
+function createAttachmentWorkerController(makeClient){
+ if(typeof makeClient!=='function')throw Error('Invalid worker factory');
+ let client=null,generation=0,ready=false,closed=false,active=null,queued=null;
+ const cancelled=()=>({ok:false,reason:'superseded'});
+ function reset(reason){
+  generation++;ready=false;
+  if(queued){queued.resolve({ok:false,reason});queued=null;}
+  if(active){active.resolve({ok:false,reason});active=null;}
+  const old=client;client=null;if(old)old.close(reason);
+ }
+ async function init(payload){
+  if(closed)return {ok:false,reason:'controller-closed'};
+  reset('superseded');const g=generation;
+  try{
+   const c=makeClient();client=c;
+   const result=await c.request('attachment-init',payload);
+   if(g!==generation)return cancelled();
+   ready=result.ok===true;
+   if(!ready)reset('initialization-rejected');
+   return result;
+  }catch(e){if(g!==generation)return cancelled();reset('worker-error');return {ok:false,reason:'worker-error',error:String(e.message||e)};}
+ }
+ function pump(){
+  if(!ready||active||!queued||!client)return;
+  const task=queued;queued=null;active=task;const g=generation,c=client;
+  (async()=>{
+   try{
+    const result=await c.request('attachment-preview',task.patch);
+    if(g===generation&&active===task)task.resolve(queued?cancelled():result);
+   }catch(e){if(g===generation&&active===task){task.resolve({ok:false,reason:'worker-error',error:String(e.message||e)});active=null;reset('worker-error');}}
+   finally{if(g===generation&&active===task){active=null;pump();}}
+  })();
+ }
+ function preview(patch){
+  if(closed||!ready)return Promise.resolve({ok:false,reason:closed?'controller-closed':'not-initialized'});
+  // Snapshot at enqueue time: a later brush update cannot mutate the queued input.
+  let snapshot;
+  try{snapshot=structuredClone(patch);}catch(e){return Promise.resolve({ok:false,reason:'invalid-patch'});}
+  return new Promise(resolve=>{if(queued)queued.resolve(cancelled());queued={patch:snapshot,resolve};pump();});
+ }
+ return {init,preview,cancel(){if(!closed)reset('cancelled');},close(){if(!closed){closed=true;reset('controller-closed');}}};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};else globalThis.AnatomySculptWorkers={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};
