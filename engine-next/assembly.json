@@ -372,7 +372,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 7,
+    "unitSuites": 8,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -384,7 +384,9 @@
       "iterations": 5,
       "syntheticDistortion": true
     },
-    "airwayV28": "source and regression test ported; full test not run"
+    "airwayV28": "source and regression test ported; full test not run",
+    "muscleTendonEquivalenceCasesV7": 720,
+    "workerAudit": "simulated worker lifecycle passed; real browser not run"
   },
   "scheduler": {
     "limit": 1,
