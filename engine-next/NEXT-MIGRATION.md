@@ -13,3 +13,7 @@ Rebased integration onto the complete Next snapshot (source 5ded99d69b602382bdca
 
 ## 0.1.2 — modular V4
 Bounded optional compute dispatcher with one concurrent job, latest pending task per owner, FIFO fairness, cancellation and diagnostics. Ligament dynamics connected with 3-second timeout, termination and release on disable, and visibility suspension. Other tissue modules and legacy tendon laboratory not connected. Not a shared worker pool or FPS guarantee. Studio 0.35.0 root update a098d85362c2b141a6e4cf5cddc5c0042064ebec discovered; not overwritten or ported yet. Browser/iPhone checks remain outstanding.
+
+
+## 0.1.3 — modular V5
+Extracted the existing musclePhysics numerical solver and adaptive/independent tendon functions into muscle-core.js and tendon-core.js. The renderer uses them synchronously with identical inputs and history. 360 comparisons against the previous source produced identical serialized state; reduced intermediate fascicle arrays from 11 to 1 per solve, no measured FPS gain. Tests cover synthetic strain bounds, axial volume proxy, endpoint invariance. Existing geometry, collision and XPBD paths unchanged. Worker scheduling for muscle/tendon not connected yet. Root C37 and airway V28 updates identified, not ported. PR currently has upstream merge conflicts, no automatic merge. Browser and iPhone tests outstanding.
