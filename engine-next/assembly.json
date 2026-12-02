@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.13-modular-v25",
+  "version": "0.2.14-modular-v26",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -225,7 +225,8 @@
     "soft-tissue-engine.js",
     "digestive-v70.js",
     "tests/camera-packed-layers.cjs",
-    "tests/idle-refinement.cjs"
+    "tests/idle-refinement.cjs",
+    "tests/pose-work.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -673,6 +674,26 @@
       "rootCI": "V24 modular smoke failed in root ligaments.test.cjs:762",
       "browser": "not confirmed",
       "iphone": "not measured"
+    },
+    "v26": {
+      "poseWork": {
+        "topologyCases": 12,
+        "unchangedRegionChecks": 200,
+        "probes": 100,
+        "commits": 1,
+        "nasal": {
+          "changed": 1,
+          "reused": 101
+        },
+        "dental": {
+          "changed": 3,
+          "reused": 100
+        }
+      },
+      "v25IndependentCI": "16/16 passed, run 46899857781",
+      "v25Browser": "Chromium/WebKit Next smoke steps passed; overall run cancelled; root browser failure",
+      "browser": "V26 not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -689,7 +710,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "GPU dental; C50 execution; root CI and browser equivalence; device checks"
+    "GPU dental; root CI; V26 browser and device FPS validation"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

@@ -63,3 +63,6 @@ jobs:
       - name: idle-refinement.cjs
         if: always()
         run: node engine-next/tests/idle-refinement.cjs
+      - name: pose-work.cjs
+        if: always()
+        run: node engine-next/tests/pose-work.cjs
