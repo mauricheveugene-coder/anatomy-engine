@@ -3,11 +3,13 @@ const fs=require('node:fs');const R=new Function(fs.readFileSync('renderer.js','
 // V13.1 mobile framebuffer budget: preserve detail after idle, never increase active cost.
 {
  const assert=require('node:assert/strict');let cases=0;
- for(const w of [320,375,393,430,852])for(const h of [320,600,852,932])for(const d of [1,1.5,2])for(const q of [.55,.7,.75,.875,1])for(const mag of [1,1.59,1.6,3]){
-  const active=R.mobilePixelQuality(w,h,d,q,mag),idle=R.mobilePixelQuality(w,h,d,q,mag,true),budget=mag>=1.6?900000:650000;
+ for(const w of [320,375,393,430,852])for(const h of [320,600,852,932])for(const d of [1,1.5,2])for(const q of [.55,.7,.75,.875,1])for(const mag of [.75,.875,.999,1]){
+  const active=R.mobilePixelQuality(w,h,d,q,mag),idle=R.mobilePixelQuality(w,h,d,q,mag,true),budget=mag>=1?900000:650000;
   assert(active<=q&&active>=.55);assert.equal(idle,q);assert(w*h*d*d*active*active<=Math.max(budget,w*h*d*d*.55*.55)+1e-6);cases++;
  }
  assert.equal(R.mobilePixelQuality(0,852,2,.75,1),.75);
- const overview=R.mobilePixelQuality(393,852,2,.75,1),detail=R.mobilePixelQuality(393,852,2,1,2);
+ const overview=R.mobilePixelQuality(393,852,2,.75,.75),detail=R.mobilePixelQuality(393,852,2,1,1);
  assert(overview<.75&&detail<1);console.log('IPHONE_V13_1 '+JSON.stringify({cases,overviewPixels:Math.round(393*852*4*overview**2),detailPixels:Math.round(393*852*4*detail**2),idleQualityRestored:true}));
 }
+
+{const assert=require('node:assert/strict'),z=R.adaptiveZoomState();let prior;for(let i=0;i<240;i++){const base=R.adaptiveZoomScale(z,1.6+(i%2?.02:-.02));const q=R.mobilePixelQuality(393,852,2,base,base);if(i)assert.equal(q,prior);prior=q;}console.log('IPHONE_ZOOM_HYSTERESIS 240 stable samples');}
