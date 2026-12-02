@@ -826,11 +826,11 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  function attachmentAxes(b,t,V,W,twist=0){
   const end=t<.5?0:1,d=Math.min(t,1-t);
-  if(d>=.36)return [V,W];
+  if(d>=0.46)return [V,W];
   const fixed=attachmentBasis(b,end,twist);if(!fixed)return [V,W];
   if(d<=1e-8)return fixed;
   const alignment=Math.max(-1,Math.min(1,(dot(fixed[0],V)+dot(fixed[1],W)+dot(cross(fixed[0],fixed[1]),cross(V,W))-1)/2));
-  const span=.18+.18*Math.acos(alignment)/Math.PI;
+  const span=.18+0.28*Math.acos(alignment)/Math.PI;
   if(d>=span)return [V,W];
   const h=d/span,k=1-h*h*(3-2*h);
   return frameRotation(fixed[0],fixed[1],V,W,k);
