@@ -328,7 +328,7 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
   if(button)button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
   function draw(selection=null){
-   drawCalls=0;wallDraws=0;layerDraws={cartilage:0,organs:0,ligaments:0};if(selection){const next=!!(selection.cartilage||selection.organs||selection.ligaments);if(next&&!visible){error='';load();}visible=next;layers={cartilage:!!selection.cartilage,organs:!!selection.organs,ligaments:!!selection.ligaments};}if(!visible||!geometry)return;
+   drawCalls=0;wallDraws=0;layerDraws={cartilage:0,organs:0,ligaments:0};if(selection){const next=!!(selection.cartilage||selection.organs||selection.ligaments);const was=layers?Object.values(layers).some(Boolean):visible;if(next&&!was){error='';load();}visible=next;layers={cartilage:!!selection.cartilage,organs:!!selection.organs,ligaments:!!selection.ligaments};}if(!visible||!geometry)return;
    try{
     if(!vertexBuffer){vertexBuffer=gl.createBuffer();indexBuffer=gl.createBuffer();if(!vertexBuffer||!indexBuffer)throw Error('WebGL buffer');world=new Float32Array(geometry.rest.length);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,geometry.idx,gl.STATIC_DRAW);dirty=true;}
     gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);
