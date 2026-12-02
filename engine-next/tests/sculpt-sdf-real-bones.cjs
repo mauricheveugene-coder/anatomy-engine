@@ -110,3 +110,23 @@ for(const id of [200,201,202,203,204,205]){
  shellReport.push({id,components:r.components,contactPairs:r.contacts.contactPairs,markedFaces:r.markedFaces.length,examples:r.contacts.examples,nested:r.nested,ambiguous:r.ambiguous,containmentComplete:r.containmentComplete,testedPairs:r.contacts.testedPairs,visitedNodes:r.contacts.visitedNodes});
 }
 console.log('REAL BONE SHELL DIAGNOSTICS '+JSON.stringify(shellReport));
+
+ // Defect view: bind exact marked face IDs to the real packed mesh, independent of camera orientation.
+const {buildDefectFrame}=require('../studio/shell-defect-view.js');
+const counts=[[200,0,0],[201,41,34],[202,317,121],[203,0,0],[204,45,36],[205,235,114]];
+for(const [id,pairs,marked] of counts){
+ const mesh=boneSnapshot(bones,positions,indices,id,'defect-view-v25:'+id),r=auditMeshShells(mesh,G),before=JSON.stringify({mesh,r});
+ assert.equal(r.contacts.contactPairs,pairs);assert.equal(r.markedFaces.length,marked);
+ for(const yawDeg of [0,45,90,180])for(const pitchDeg of [-45,0,45]){
+  const frame=buildDefectFrame(mesh,r,{yawDeg,pitchDeg});
+  assert.equal(frame.points.length,mesh.vertices.length);assert.equal(frame.faces.length,mesh.tri.length/3);assert.equal(frame.markedCount,marked);
+  assert.deepEqual(frame.faces.filter(f=>f.marked).map(f=>f.id).sort((a,b)=>a-b),r.markedFaces);
+  assert(frame.points.every(p=>p.every(Number.isFinite)));
+  for(const f of frame.faces)assert.deepEqual(f.ids,mesh.tri.slice(f.id*3,f.id*3+3));
+  assert(frame.faces.every((f,i)=>i===0||frame.faces[i-1].depth<=f.depth));
+ }
+ assert.throws(()=>buildDefectFrame(mesh,{...r,sourceRevision:'stale'}));
+ assert.throws(()=>buildDefectFrame(mesh,{...r,markedFaces:[mesh.tri.length/3]}));
+ assert.equal(JSON.stringify({mesh,r}),before);
+}
+console.log('PASS 72 real-bone defect projection views, exact face mapping, stale revision, immutable input');
