@@ -23,3 +23,10 @@ function tests(createCollisionGuard,smartRelax,createGuard){
  return {assertions:n,relaxSteps:r.acceptedSteps};
 }
 console.log(JSON.stringify(tests(createCollisionGuard,smartRelax,createGeometryGuard)));
+
+const rv=[[.4,.2,1],[0,0,-1],[1,0,0],[0,1,0],[-1,0,0],[0,-1,0]],rf=[0,2,3,0,3,4,0,4,5,0,5,2,1,3,2,1,4,3,1,5,4,1,2,5];
+let rejected=false;try{smartRelax(rv,rf,{obstacles:[{vertices:[[0,0,0],[2,0,0],[0,2,0]],tri:[0,1,2]}]});}catch(e){rejected=String(e).includes('Unsafe baseline');}
+if(!rejected)throw Error('Unsafe baseline not rejected');
+const injected=smartRelax(rv,rf,{maxVolumeChangeFraction:.02,createCollision:()=>{let calls=0;return {check:()=>++calls===1?{ok:true}:{ok:false,reason:'test-veto'}};}});
+if(injected.acceptedSteps!==0||injected.collisionVetoes===0||JSON.stringify(injected.vertices)!==JSON.stringify(rv))throw Error('Collision veto did not roll back');
+console.log('PASS collision guard integrated by default; unsafe baseline and candidate rollback');
