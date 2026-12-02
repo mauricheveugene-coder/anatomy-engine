@@ -38,3 +38,4 @@ jobs:
           node tests/ligament-normal-performance.cjs
           node tests/ligament-surface-performance.cjs
           node tests/ligament-safe-surface-performance.cjs
+          node tests/ligament-sdf-cache-performance.cjs
