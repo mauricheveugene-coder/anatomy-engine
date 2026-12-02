@@ -2,7 +2,7 @@
 // Open source surface meshes: cross-section compensation, not exact enclosed volume.
 const AnatomyCartilage=Object.freeze((()=>{
  const add=(a,b)=>a.map((x,k)=>x+b[k]),sub=(a,b)=>a.map((x,k)=>x-b[k]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),lerp=(a,b,w)=>a.map((x,k)=>x+(b[k]-x)*w),length=a=>Math.hypot(...a),unit=a=>mul(a,1/(length(a)||1)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
- const weight=w=>clamp((w-.05)/.90,0,1);
+ const weight=w=>w<=.05?0:w>=.95?1:(w-.05)/.90;
  function frame(g){return [g[0].now,...g.slice(1).map(a=>sub(a.now,g[0].now))];}
  function transform(f,p){return f[0].map((x,k)=>x+p[0]*f[1][k]+p[1]*f[2][k]+p[2]*f[3][k]);}
  function registration(m,end,bones,vertices){
