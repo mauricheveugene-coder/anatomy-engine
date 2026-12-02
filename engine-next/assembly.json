@@ -489,6 +489,14 @@
       "missing": 0,
       "offlineCoverage": true,
       "orderChecked": true
+    },
+    "v16Regression": {
+      "suitesRun": 8,
+      "passed": 8,
+      "method": "JavaScript numerical checks with assertion shim; static inventory against Git tree",
+      "c46ResidualSamples": 0,
+      "c47EdgeCases": 4,
+      "c48CacheCases": 4
     }
   },
   "scheduler": {
@@ -560,7 +568,7 @@
       "live": false,
       "maxVolumeChange": 0.05,
       "maxShiftMm": 2,
-      "checks": "caps, volume, sampled bone contact non-regression; heuristic limits"
+      "checks": "caps, volume, sampled bone contact non-regression; heuristic limits; fixed side-ring positions, finite geometry"
     }
   }
 }
