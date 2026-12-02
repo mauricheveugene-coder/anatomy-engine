@@ -1,0 +1,85 @@
+{
+  "reference": "right-kidney-v147-study.json",
+  "method": "Endpoint nonadjacent triangle SAT via existing V120 BVH, artificial distortion. No adjacent-triangle, continuous or anatomy-placement certification.",
+  "initialRms": 1.2279901617565059,
+  "referenceAudit": {
+    "complete": true,
+    "pairs": [],
+    "work": 380311,
+    "tests": 2086,
+    "reason": "complete"
+  },
+  "initialAudit": {
+    "complete": true,
+    "pairs": [],
+    "work": 381494,
+    "tests": 2325,
+    "reason": "complete"
+  },
+  "steps": [
+    {
+      "rms": 1.1787769352106494,
+      "volumeErrorPct": -1.9391749977333284,
+      "contact": {
+        "complete": true,
+        "pairs": [],
+        "work": 379476,
+        "tests": 2315,
+        "reason": "complete"
+      },
+      "move": 0.06249942559907504
+    },
+    {
+      "rms": 1.130218927888762,
+      "volumeErrorPct": -1.8885939633576543,
+      "contact": {
+        "complete": true,
+        "pairs": [],
+        "work": 380890,
+        "tests": 2310,
+        "reason": "complete"
+      },
+      "move": 0.06249942560032267
+    },
+    {
+      "rms": 1.0823723957072588,
+      "volumeErrorPct": -1.836195514978567,
+      "contact": {
+        "complete": true,
+        "pairs": [],
+        "work": 380439,
+        "tests": 2305,
+        "reason": "complete"
+      },
+      "move": 0.06249942560157519
+    },
+    {
+      "rms": 1.0352953114372734,
+      "volumeErrorPct": -1.7825407849018537,
+      "contact": {
+        "complete": true,
+        "pairs": [],
+        "work": 380663,
+        "tests": 2310,
+        "reason": "complete"
+      },
+      "move": 0.06249942560284559
+    },
+    {
+      "rms": 0.9890508419107251,
+      "volumeErrorPct": -1.7281512507010488,
+      "contact": {
+        "complete": true,
+        "pairs": [],
+        "work": 380705,
+        "tests": 2307,
+        "reason": "complete"
+      },
+      "move": 0.06249942560412581
+    }
+  ],
+  "checks": {
+    "passed": 33,
+    "total": 33
+  }
+}
