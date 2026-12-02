@@ -1,6 +1,21 @@
 const {openPanel,clickControl,selectControl}=require('./panel-controls.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const R=vm.runInNewContext(fs.readFileSync('renderer.js','utf8')+'\n;AnatomyRenderer',{atob:s=>Buffer.from(s,'base64').toString('binary')});
+// Partial indexed bone uploads must reconstruct the exact full-pose buffer, including reset-to-rest.
+{
+ const bones=Array.from({length:80},(_,i)=>[0,0,0,0,0,0,i*7]),rest=Float32Array.from({length:80*7*6},(_,i)=>i/13),pose=rest.slice(),gpu=new Float32Array(rest.length);
+ let prev=new Uint8Array(bones.length),curr=new Uint8Array(bones.length),seed=71,full=0,partial=0,skipped=0,bytes=0;
+ const gl={ARRAY_BUFFER:1,bufferSubData(target,offset,data){assert.equal(target,1);gpu.set(data,offset/4);}};
+ for(let frame=0;frame<501;frame++){
+  curr.fill(0);for(let i=0;i<bones.length;i++){if(prev[i])pose.set(rest.subarray(i*42,(i+1)*42),i*42);}
+  for(let i=0;i<bones.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;if(frame%7===0?i<75:frame%5!==0&&seed%19===0){curr[i]=1;for(let j=i*42;j<(i+1)*42;j++)pose[j]=rest[j]+frame+1;}}
+  const result=R.uploadBonePose(gl,pose,bones,prev,curr,frame===0);bytes+=result.bytes;if(result.full)full++;else if(result.calls)partial++;else skipped++;
+  assert.deepEqual(gpu,pose);const expected=rest.map((x,j)=>curr[Math.floor(j/42)]?x+frame+1:x);assert.deepEqual(pose,expected);
+  [prev,curr]=[curr,prev];
+ }
+ assert(full>0&&partial>0&&skipped>0);assert(bytes<501*pose.byteLength);
+ console.log('BONE_POSE_UPLOAD '+JSON.stringify({frames:501,full,partial,skipped,bytes,baseline:501*pose.byteLength}));
+}
 let seed=20;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 for(let i=0;i<2000;i++){
  const lo=Array.from({length:3},()=>random()*2000-1000),hi=lo.map(x=>x+random()*300+1);

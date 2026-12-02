@@ -1,0 +1,31 @@
+{
+  "stage": "V14.0 Beta 2 integration stage 1",
+  "releaseReady": false,
+  "mainSnapshot": "1f68570745fca58db96aa3b689ee5b9626a8ea05",
+  "performanceSnapshot": "a419f57c471d3b65a21d62166a5029f516281f13",
+  "commonBase": "44c79ad9b70f3dc8b88127d427e77f11e85627e5",
+  "mainOnlyCount": 346,
+  "performanceOnlyCount": 49,
+  "reconciled": [
+    "ligament-engine.js",
+    "soft-tissue-engine.js"
+  ],
+  "unresolved": [
+    "abdominal-v50.js",
+    "digestive-v70.js",
+    "engine.js",
+    "index.html",
+    "renderer.js",
+    "studio/sculpt.html",
+    "sw.js",
+    "tests/browser-smoke.cjs",
+    "thoracic-v70.js"
+  ],
+  "notes": "Main is the starting tree, including engine-next and XPBD. Unresolved root files intentionally remain main versions; this branch is a staging checkpoint and must not be published or treated as an integrated runnable release. Existing Beta 1 remains immutable.",
+  "tests": [
+    "LIGAMENT_NORMAL_PREVIEW {\"checks\":18,\"repaired\":45,\"geometryUnchanged\":true,\"degenerateUnchanged\":true,\"syntheticMesh\":true}",
+    "LOCAL_SURFACE_V13_12 {\"globalRejected\":true,\"localAccepted\":true,\"attempts\":14,\"improved\":557,\"window\":{\"center\":0.25,\"radius\":0.25},\"unknownRejected\":true}",
+    "PRECISION_SURFACE_V13_14 {\"wideRejected\":true,\"precisionAccepted\":true,\"attempts\":36,\"improved\":138,\"window\":{\"center\":0.5,\"radius\":0.08333333333333333,\"precision\":true},\"unknownRejected\":true}",
+    "LIGAMENT_SDF_CACHE_V13_10 {\"cases\":18,\"referenceCalls\":352800,\"cacheCalls\":76320,\"saved\":276480,\"exactResults\":true,\"bounded\":true}"
+  ]
+}

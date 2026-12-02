@@ -182,3 +182,11 @@ body{margin:0;padding:0 max(10px,env(safe-area-inset-right,0px)) 10px max(10px,e
 .ae-assembly-grid #organLayer[aria-pressed=mixed]{background:#d8b77933;outline:1px solid #d8b779;color:#dfc28b}
 @media(max-width:365px){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.stage #fpsMeter{max-width:40px;font-size:9px}}
 @media(max-height:500px) and (orientation:landscape){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.ae-organ-scroll{max-height:calc(100dvh - 105px)}}
+
+/* V13.3: only the FPS trigger receives events; the fullscreen controls wrapper remains transparent to IK gestures. */
+.stage #fpsMeter[role="button"]{pointer-events:auto;touch-action:manipulation;cursor:pointer}
+.stage #fpsMeter[role="button"]:focus-visible{outline:2px solid #dfc28b;outline-offset:2px}
+
+/* V13.11: stable native touch target while the FPS value changes. */
+.stage #fpsMeter[role="button"]{box-sizing:border-box;width:44px;min-width:44px;max-width:44px;height:36px;min-height:36px;padding:0 2px;border:0;justify-content:center;overflow:hidden;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(max-width:365px){.stage #fpsMeter[role="button"]{width:40px;min-width:40px;max-width:40px;font-size:9px}}

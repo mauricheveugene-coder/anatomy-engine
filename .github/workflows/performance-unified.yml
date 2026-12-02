@@ -1,0 +1,43 @@
+name: Unified performance gate
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/*performance.cjs','tests/unified-upload.cjs','renderer.js','engine.js','.github/workflows/performance-unified.yml']
+  push:
+    branches: ['performance-v12-unified*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -e
+          for test in sdf muscle-contact disc cartilage organ-mesh organ-upload sculpt sculpt-worker adaptive; do
+            node tests/$test-performance.cjs
+          done
+          node tests/gpu-rigid-math.cjs
+          node tests/gpu-dental-math.cjs
+          node tests/unified-upload.cjs
+          node tests/unified-layout.cjs
+          node tests/sculpt-gpu-lifecycle.cjs
+          node tests/engine-lifecycle.cjs
+          node tests/sculpt-history-memory.cjs
+          node tests/sdf-cache-memory.cjs
+          node tests/local-sdf-performance.cjs
+          node tests/sculpt-local-normals.cjs
+          node tests/sculpt-remesh-worker.cjs
+          node tests/ligament-study.test.cjs
+          node tests/merge-preservation-performance.cjs
+          node tests/ligament-normal-performance.cjs
+          node tests/ligament-surface-performance.cjs
+          node tests/ligament-safe-surface-performance.cjs
+          node tests/ligament-sdf-cache-performance.cjs
+          node tests/ligament-local-surface-performance.cjs
+          node tests/ligament-precision-surface-performance.cjs

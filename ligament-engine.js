@@ -2206,6 +2206,79 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
 // Read-only discrete surface audit; excludes attachment-adjacent rings.
 // Distances in mm. Negative signed distances indicate possible penetration.
 // Missing fields, untested poses, and between-sample intersections are not cleared.
+// V13.8: paired interior surface samples, excluding attachment strips and caps.
+// This is a sampled SDF audit, not an exact triangle/triangle intersection proof.
+// V13.9: side-strip vertices refer to A,D,B,D,C,B in each quad.
+function surfaceEndVertex(i,segments,sides){
+ const vertex=i/6,sideVertices=segments*sides*6;
+ if(vertex>=sideVertices)return true;
+ const strip=Math.floor(vertex/(sides*6)),slot=vertex%6;
+ return (strip===0&&(slot===0||slot===1||slot===3))||(strip===segments-1&&(slot===2||slot===4||slot===5));
+}
+function pinSurfaceBlend(before,candidate,segments,sides,amount,window=null){
+ const out=before.slice();
+ for(let i=0;i<out.length;i+=6){
+  if(surfaceEndVertex(i,segments,sides))continue;
+  const strip=Math.floor(i/(36*sides)),slot=(i/6)%6,ring=strip+([2,4,5].includes(slot)?1:0);
+  const x=window?Math.max(0,1-Math.abs(ring/segments-window.center)/window.radius):1;
+  const weight=amount*(window?x*x*(3-2*x):1);if(weight===0)continue;
+  for(let k=0;k<3;k++)out[i+k]=before[i+k]+(candidate[i+k]-before[i+k])*weight;
+  const n=[0,1,2].map(k=>before[i+3+k]+(candidate[i+3+k]-before[i+3+k])*weight),len=Math.hypot(...n);
+  if(Number.isFinite(len)&&len>1e-8)for(let k=0;k<3;k++)out[i+3+k]=n[k]/len;
+ }
+ return out;
+}
+// Strict preview selection. The baseline is always the fallback, never an unsafe candidate.
+// V13.10: exact-coordinate, bounded, per-review memoization. No quantization or cross-pose reuse.
+function createSurfaceSampleCache(sample,capacity=12000){
+ if(typeof sample!=='function'||!Number.isInteger(capacity)||capacity<0||capacity>50000)throw Error('Invalid surface sample cache');
+ const cache=new Map();let calls=0,hits=0,misses=0,bypassed=0;
+ const memo=p=>{calls++;if(!p.every(Number.isFinite)){misses++;bypassed++;return sample(p);}
+ const key=p.map(x=>Object.is(x,-0)?'-0':String(x)).join('|');
+ if(cache.has(key)){hits++;return cache.get(key);}
+ misses++;const value=sample(p);
+ if(cache.size<capacity)cache.set(key,value);else bypassed++;
+ return value;};
+ return {sample:memo,stats:()=>({calls,hits,misses,bypassed,entries:cache.size,capacity})};
+}
+function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5,localFallback=false,precisionFallback=false){
+ const baseline=auditTopology(before),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
+ let best=null,attempts=0;const rejected={topology:0,contact:0,noImprovement:0};
+ const consider=(amount,window=null)=>{
+  const data=pinSurfaceBlend(before,candidate,segments,sides,amount,window);attempts++;
+  const topology=auditTopology(data);
+  if(!quality.every(k=>topology[k]<=baseline[k])){rejected.topology++;return;}
+  const review=auditSurfacePair(before,data,segments,sides,sample,toleranceMm,true);
+  if(!review.nonRegression){rejected.contact++;return;}
+  if(!review.improved){rejected.noImprovement++;return;}
+  if(!best||review.after.penetrating<best.review.after.penetrating||(review.after.penetrating===best.review.after.penetrating&&review.after.maxDepthMm<best.review.after.maxDepthMm))best={data,amount,review,...(window?{localWindow:window}:{})};
+ };
+ for(const amount of [1,.75,.5,.25,.125])consider(amount);
+ // Only a failed global correction triggers bounded, coherent ring-local proposals.
+ if(!best&&localFallback)for(const center of [.25,.5,.75])for(const amount of [1,.5,.25])consider(amount,{center,radius:.25});
+ // Last resort: at most eleven coherent, narrow ring windows, tested at two amplitudes.
+ // Preserve all accepted global/local candidates and never relax topology or contact guards.
+ if(!best&&localFallback&&precisionFallback){const centers=new Set();for(let i=1;i<=11;i++)centers.add(Math.max(1,Math.min(segments-1,Math.round(i*segments/12))));for(const ring of centers)for(const amount of [1,.5])consider(amount,{center:ring/segments,radius:1/segments,precision:true});}
+ return best?{...best,accepted:true,attempts,rejected}:{data:before,amount:0,review:null,accepted:false,attempts,rejected};
+}
+function auditSurfacePair(before,after,segments,sides,sample,toleranceMm=.5,includeAttachmentStrips=false){
+ if(!Number.isInteger(segments)||segments<3||!Number.isInteger(sides)||sides<3||before.length!==2*(segments+1)*sides*18||after.length!==before.length||typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid surface pair');
+ const weights=[[1,0,0],[0,1,0],[0,0,1],[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]],make=()=>({sampled:0,unknown:0,penetrating:0,maxDepthMm:0,vertexHits:0,interiorHits:0,deepest:null}),a=make(),b=make();let newlyPenetrating=0,worsened=0,improved=0,unknownPairs=0,maxIncreaseMm=0,anchorsUnchanged=true;
+ // Both end rings and caps retain exact positions; normals are not compared.
+ const eqPos=(k)=>[0,1,2].every(j=>Object.is(before[k+j],after[k+j]));
+ for(let i=0;i<before.length;i+=6)if(surfaceEndVertex(i,segments,sides)&&!eqPos(i))anchorsUnchanged=false;
+ const measure=(data,i,w,kind,out)=>{
+  const p=[0,1,2].map(k=>data[i+k]*w[0]+data[i+6+k]*w[1]+data[i+12+k]*w[2]);
+  const hit=sample(p),d=typeof hit==='number'?hit:hit?.distanceMm;if(!Number.isFinite(d)){out.unknown++;return null;}
+  out.sampled++;const depth=Math.max(0,-d-toleranceMm);if(depth>0){out.penetrating++;out[kind==='vertex'?'vertexHits':'interiorHits']++;if(-d>out.maxDepthMm){out.maxDepthMm=-d;out.deepest={pointMm:p,boneId:hit?.boneId??null,triangle:i/18,kind};}}return depth;
+ };
+ for(let i=includeAttachmentStrips?0:2*sides*18;i<2*(includeAttachmentStrips?segments:segments-1)*sides*18;i+=18)for(let k=0;k<weights.length;k++){
+  const kind=k<3?'vertex':k<6?'edge':'centroid',x=measure(before,i,weights[k],kind,a),y=measure(after,i,weights[k],kind,b);
+  if(x===null||y===null){unknownPairs++;continue;}
+  if(x===0&&y>0)newlyPenetrating++;if(y>x+1e-6){worsened++;maxIncreaseMm=Math.max(maxIncreaseMm,y-x);}else if(x>y+1e-6)improved++;
+ }
+ return {before:a,after:b,unknownPairs,newlyPenetrating,worsened,improved,maxIncreaseMm,anchorsUnchanged,nonRegression:anchorsUnchanged&&unknownPairs===0&&worsened===0&&newlyPenetrating===0,attachmentStripsExcluded:!includeAttachmentStrips,exactIntersection:false};
+}
 function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null,mechanics=false){
  if(typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid ligament audit configuration');
  const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
@@ -2398,6 +2471,23 @@ function createPackedCache(){
  return {update,stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
 }
 
+function repairRenderNormals(data){
+ if(!data||data.length%18)throw Error('Invalid ligament triangle data');
+ let repaired=0,skipped=0,triangles=0;
+ for(let i=0;i<data.length;i+=18){
+  const ax=data[i+6]-data[i],ay=data[i+7]-data[i+1],az=data[i+8]-data[i+2],bx=data[i+12]-data[i],by=data[i+13]-data[i+1],bz=data[i+14]-data[i+2];
+  let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;const len=Math.hypot(x,y,z);
+  if(!Number.isFinite(len)||len<2e-8){skipped++;continue;}x/=len;y/=len;z/=len;
+  let changed=false;
+  for(let k=i+3;k<i+18;k+=6){let a=data[k],b=data[k+1],c=data[k+2],n=Math.hypot(a,b,c);
+   if(Number.isFinite(n)&&Math.abs(n-1)<=1e-3&&a*x+b*y+c*z>=-1e-5)continue;
+   if(!Number.isFinite(n)||n<1e-8){a=x;b=y;c=z;}else{a/=n;b/=n;c/=n;const d=a*x+b*y+c*z;if(d<.05){const t=.05-d;a+=t*x;b+=t*y;c+=t*z;}n=Math.hypot(a,b,c);if(n<1e-8){a=x;b=y;c=z;}else{a/=n;b/=n;c/=n;}}
+   data[k]=a;data[k+1]=b;data[k+2]=c;repaired++;changed=true;
+  }
+  if(changed)triangles++;
+ }
+ return {data,repaired,triangles,skipped};
+}
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
 function auditTopology(data){
  if(!data||data.length%18)throw Error('Invalid ligament triangle data');
@@ -2416,6 +2506,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,repairRenderNormals,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,auditSurfacePair,selectSafeSurface,createSurfaceSampleCache,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

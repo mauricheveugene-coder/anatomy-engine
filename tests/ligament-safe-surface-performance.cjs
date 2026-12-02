@@ -1,0 +1,6 @@
+const assert=require('node:assert/strict'),A=require('../ligament-engine.js');const N=12,S=10,b={id:'synthetic',side:'left',A:{now:[0,0,0]},B:{now:[0,0,35]},axis:{now:[10,0,0]},restLength:35,width:3,depth:1,bow:0};
+const before=A.mesh(b),candidate=before.slice();for(let i=0;i<candidate.length;i+=6)candidate[i]+=1;
+const sample=p=>p[0]-1;const raw=A.auditSurfacePair(before,candidate,N,S,sample);assert(!raw.anchorsUnchanged);const result=A.selectSafeSurface(before,candidate,N,S,sample);assert(result.accepted);assert(result.review.nonRegression);assert(result.review.improved>0);assert(result.review.anchorsUnchanged);assert.equal(result.review.before.sampled,1680);assert.equal(result.review.worsened,0);assert.equal(A.auditTopology(result.data).closed,true);assert.equal(result.attempts,5);
+const beforeCopy=before.slice();assert.equal(A.selectSafeSurface(before,candidate,N,S,()=>null).accepted,false);assert.equal(A.selectSafeSurface(before,candidate,N,S,p=>-p[0]-1).accepted,false);assert.deepEqual(before,beforeCopy);
+const endOnly=before.slice();endOnly[0]+=.01;assert(!A.auditSurfacePair(before,endOnly,N,S,sample).anchorsUnchanged);
+console.log('SAFE_SURFACE_V13_9 '+JSON.stringify({accepted:result.accepted,attempts:result.attempts,amount:result.amount,improved:result.review.improved,fullStripSamples:1680,anchorsFixed:true,unknownRejected:true}));
