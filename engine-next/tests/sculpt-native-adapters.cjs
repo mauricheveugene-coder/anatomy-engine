@@ -76,3 +76,36 @@ c3.patch.vertices[3][2]=.01;if(r3.reviewers.ligament(c3).ok)throw Error('adjacen
 a3.A.surfaceAnchor.footprintFaces=[1];if(ligamentBonePins(b3,[a3]).complete)throw Error('invalid explicit footprint no fallback');
 if(r3.reviewers.sdf(c3).ok)throw Error('SDF gate preserved');
 console.log('footprint integration assertions: 5');
+
+function proposalTests(fn){
+ const b={id:'bone:1',boneId:1,revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[2,2,0],[.1,.1,.1],[.3,.1,.1],[.1,.3,.1],[0,0,1]],tri:[0,1,2,2,1,3,2,3,4,5,6,7,1,0,8]};
+ const a={revision:'r1',face:0,weights:[.5,.25,.25]},p=[.25,.25,0],options={radiusMm:1.2};
+ let n=0;const eq=(x,s)=>{if(!x)throw Error(s);n++};
+ const r=fn(b,a,p,options);
+ eq(r.ok&&r.proposalOnly&&r.anchor.footprintFaces.join(',')==='0,1','connected nearby faces only');
+ eq(r.vertices.join(',')==='0,1,2,3','pins union');
+ eq(fn(b,a,p,{radiusMm:.9}).anchor?.footprintFaces.join(',')==='0','smaller radius');
+ eq(fn(b,a,p,{radiusMm:.1}).reason==='seed-outside-radius','seed must fit');
+ eq(fn(b,a,p,{radiusMm:1.2,maxFaces:1}).reason==='footprint-budget','no partial footprint');
+ eq(fn(b,{...a,revision:'old'},p,options).reason==='invalid-anchor','stale revision');
+ eq(fn(b,a,[.25,.25,.01],options).reason==='invalid-anchor','anchor mismatch');
+ eq(fn(b,a,p,{radiusMm:NaN}).reason==='invalid-options','invalid radius');
+ eq(fn(b,a,p,{radiusMm:101}).reason==='invalid-options','max radius');
+ eq(fn(b,a,p,{radiusMm:1.2,maxNormalAngleDeg:91}).reason==='invalid-options','invalid normal angle');
+ eq(fn({...b,tri:[...b.tri,0,1,3]},a,p,options).reason==='non-manifold-edge','third incidence');
+ eq(fn({...b,tri:[0,1,2,1,2,3]},a,p,options).reason==='inconsistent-winding','winding');
+ eq(fn({...b,tri:[...b.tri,0,0,1]},a,p,options).reason==='invalid-mesh-face','degenerate face');
+ eq(fn(b,a,p,{radiusMm:1.2,maxNormalAngleDeg:90}).anchor?.footprintFaces.includes(4),'explicit angle allows perpendicular face');
+ eq(!r.anchor.footprintFaces.includes(3),'disconnected nearby shell excluded');
+ eq(JSON.stringify(a)==='{"revision":"r1","face":0,"weights":[0.5,0.25,0.25]}','input unchanged');
+ return n;
+}
+const {proposeAttachmentFootprint}=require('../studio/sculpt-native-adapters.js');
+console.log('proposal helper assertions:',proposalTests(proposeAttachmentFootprint));
+const b4={id:'bone:1',boneId:1,revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0]],tri:[0,1,2,2,1,3]};
+const proposed4=proposeAttachmentFootprint(b4,{revision:'r1',face:0,weights:[.5,.25,.25]},[.25,.25,0],{radiusMm:1.2});
+if(!proposed4.ok||!proposed4.proposalOnly)throw Error('proposal metadata');
+const r4=createBoneReview({bone:b4,bands:[{id:'reviewed',bones:[1,0],A:{now:[.25,.25,0],surfaceAnchor:proposed4.anchor}}],manifest});
+if(!r4.anchors.complete||r4.anchors.pins.join(',')!=='0,1,2,3')throw Error('reviewed proposal compatible');
+if(r4.reviewers.sdf().ok)throw Error('proposal cannot bypass SDF');
+console.log('proposal integration assertions: 3');
