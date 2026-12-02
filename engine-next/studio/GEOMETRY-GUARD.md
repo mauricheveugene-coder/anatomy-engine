@@ -6,3 +6,6 @@ Run: node engine-next/tests/geometry-guard.cjs and node engine-next/tests/studio
 
 ## 0.2
 Surface fit now checks the session guard during its existing line search, before building the candidate reference BVH. The accepted candidate is checked again before commit. Added serial bounded batch API `runSculptBatch` with independent jobs, rollback, stop reasons and explicit unknown self-intersection status. Next Auto Sculpt demo uses the guarded session with manual step, five-step batch and stop between steps. No Web Worker yet; individual steps remain synchronous. Demo limits (3 mm / 5%) are for synthetic kidney distortion only, not for bones. No actual anatomical assets are changed.
+
+## 0.3
+Separate sculpt worker with persistent session, shared protocol and request timeout. Next Auto Sculpt demo uses the worker; stop occurs between correction steps. Independent batch pool supports 1–4 concurrent workers (default 2), order-preserving results, cancellation and job isolation. Browser client and Node worker_threads use the same protocol and existing fitting/guard algorithms. A worker is created per independent batch job and terminated afterwards; large mesh structured clones have memory cost, so no automatic full-skeleton run or FPS claim. Worker test added to CI. No self-intersection proof, anatomical validation, remeshing or changes to original geometry.
