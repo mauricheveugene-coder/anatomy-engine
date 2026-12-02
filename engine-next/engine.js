@@ -1,4 +1,6 @@
 const c=document.getElementById('c'),r=document.getElementById('r'),ctx=r.getContext('2d'),sel=document.getElementById('sel'),height=document.getElementById('height'),gt=document.getElementById('heightTrack');let a=0,pitch=0,roll=0,savedPitch=0,savedRoll=0,selected=-1,selectedBones=new Set(),zoomMode=false,mag=1,panX=0,panY=0,savedAngle=0;const gl=c.getContext('webgl',{antialias:true});function main(){let comparison=null;if(!gl){document.getElementById('info').textContent='WebGL недоступен';return}const moduleHost=window.AnatomyModuleHost?.create();
+const mobileScheduler=window.AnatomyMobileScheduler?.create({limit:1});
+window.anatomyMobileScheduler=()=>mobileScheduler?.stats();
 const moduleRun=moduleHost?moduleHost.run:(_id,task)=>task();
 if(moduleHost){
  moduleHost.provide('poseRevision',()=>c20PoseRevision);
@@ -611,13 +613,13 @@ const dynamicsClient=window.AnatomyLigamentDynamics?.createClient(result=>{
  ligamentStrainRuns=AnatomyLigaments.fibreDrawRuns(dynamicsLayout.entries,dynamicsLayout.colors,levels);
  dynamicsStatus.textContent='Worker · '+result.keys.length+' · относительное натяжение';
  render();
-},error=>{dynamicsToggle.checked=false;dynamicsLatest=null;dynamicsStatus.textContent='Базовый режим · '+error;jointDirty=true;render();},{interval:()=>{const ms=c20Adaptive.ema||16.7;return ms>30?100:ms>20?50:34;}});
+},error=>{dynamicsToggle.checked=false;dynamicsLatest=null;dynamicsStatus.textContent='Базовый режим · '+error;jointDirty=true;render();},{scheduler:mobileScheduler,interval:()=>{const ms=c20Adaptive.ema||16.7;return ms>30?100:ms>20?50:34;}});
 function resetLigamentDynamics(){dynamicsLatest=null;dynamicsLayout=null;dynamicsClient?.setEnabled(!!dynamicsToggle.checked&&showJoints&&!document.hidden);dynamicsStatus.textContent=dynamicsToggle.checked?'Worker · ожидание позы':'Базовый режим';jointDirty=true;render();}
 dynamicsToggle.disabled=!dynamicsClient||typeof Worker==='undefined';
 dynamicsToggle.addEventListener('change',resetLigamentDynamics);
 dynamicsElasticity.addEventListener('change',resetLigamentDynamics);
 dynamicsVolume.addEventListener('change',resetLigamentDynamics);
-document.addEventListener('visibilitychange',()=>{if(dynamicsToggle.checked)resetLigamentDynamics();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){mobileScheduler?.suspend(true);if(dynamicsToggle.checked)resetLigamentDynamics();}else{mobileScheduler?.suspend(false);if(dynamicsToggle.checked)resetLigamentDynamics();}});
 window.anatomyLigamentDynamics=()=>({...(dynamicsClient?.stats()||{enabled:false}),experimental:true,clinicalValidated:false,geometryDrivenByWorker:false,geometry:ligamentGeometry.stats(),volumeMode:dynamicsVolume.checked});
 
 
