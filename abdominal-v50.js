@@ -226,14 +226,19 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
   }
   return mesh(v,m.tri);
  }
- function solid(kind,side=1){if(kind==='kidney'&&side<0)return mesh(rightKidneyAtlasV147.vertices,rightKidneyAtlasV147.tri);if(kind==='kidney'&&side>0)return mesh(leftKidneyAtlasV1451.vertices,leftKidneyAtlasV1451.tri);if(kind==='stomach')return stomachV152(mesh);if(kind==='liver')return liverV152(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const N=32,M=24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
+ function solid(kind,side=1){if(kind==='kidney'&&side<0)return mesh(rightKidneyAtlasV147.vertices,rightKidneyAtlasV147.tri);if(kind==='kidney'&&side>0)return mesh(leftKidneyAtlasV1451.vertices,leftKidneyAtlasV1451.tri);if(kind==='stomach')return stomachV152(mesh);if(kind==='liver')return liverV152(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const detailed=kind==='spleen'||kind==='pancreas',N=detailed?64:32,M=detailed?48:24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
  function point(t,p){const s=Math.sin(t),x=s*Math.cos(p),y=s*Math.sin(p),z=Math.cos(t);if(kind==='liver'){const taper=1-.30*Math.max(0,x)-.22*Math.max(0,-z);return [dims[0]*x,dims[1]*y*taper,dims[2]*z*taper-13*x];}if(kind==='stomach')return [dims[0]*x+18*z,dims[1]*y*(.95+.13*z),dims[2]*z-12*x];if(kind==='spleen'){
- const medial=Math.max(0,-x),hilum=3.0*medial**3*Math.exp(-((z/.44)**2+(y/.55)**2));
- const notch=2.6*Math.exp(-(((z-.66)/.18)**2+((y+.48)/.25)**2))*Math.max(0,z);
- return [dims[0]*x+9*z+hilum,dims[1]*y*(.84+.16*x)*(1-.09*medial),dims[2]*z-notch];
+ // V153: deeper but bounded medial impression and second shallow superior notch.
+ const medial=Math.max(0,-x),hilum=4.0*medial**3*Math.exp(-((z/.44)**2+(y/.55)**2));
+ const notch=3.2*Math.exp(-(((z-.66)/.18)**2+((y+.48)/.25)**2))*Math.max(0,z);
+ const notch2=.95*Math.exp(-(((z-.80)/.13)**2+((y+.24)/.16)**2))*Math.max(0,z)*s*s;
+ return [dims[0]*x+9*z+hilum,dims[1]*y*(.84+.16*x)*(1-.09*medial),dims[2]*z-notch-notch2];
  }if(kind==='pancreas'){
  const neck=1-.23*Math.exp(-(((x+.37)/.19)**2)),tail=1-.22*Math.max(0,x);
- const lobes=1-.028*(1+Math.sin(23*x+2*Math.cos(p)))*s*s;
+ // Low-amplitude multiscale lobular surface relief; fade at the poles and tail.
+ const fade=s*s*(1-.5*Math.max(0,x));
+ const lobes=1-.028*(1+Math.sin(23*x+2*Math.cos(p)))*s*s
+ -.018*fade*(1+Math.sin(39*x+3*Math.sin(p)))*(.65+.35*Math.cos(5*p+7*x)**2);
  const k=neck*tail*lobes;
  return [dims[0]*x,dims[1]*y*(1-.25*x)*k,dims[2]*z*(1-.25*x)*k+9*x+2*Math.cos(x*7)];
  }
@@ -299,7 +304,7 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  for(const p of parts){let geom;if(p.kind!=='ureter'){const q=posed[p.id];geom=mesh(q.v,p.tri);}else{const k=by[(p.side<0?'right':'left')+'-kidney'],q=posed[k.id],raw=transform(k.frame,[-p.side*13,-2,-6]),start=q.scale===1?raw:compress([raw],q.o,q.n,q.scale)[0],end=transform(by.bladder.frame,[p.side*19,16,6]);geom=tube([start,...p.anchors.map(a=>a.now),end]);p.endpoints=[start,end];}
  p.geometry=geom;p.dirty=true;}}
  function draw(){drawCalls=0;if(!visible)return;try{update();for(const p of parts){if(selection.size&&!selection.has(p.id)&&!selection.has(p.parent))continue;const m=p.geometry;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffer');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){const size=m.vertices.length*6;const out=p.packed?.length===size?p.packed:(p.packed=new Float32Array(size));for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,p.color);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;lastKey='';sync();}finally{restore();}}
- function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints})),registration:'V152 bounded atlas liver/stomach surface refinement; V150 abdominal shapes retained; no continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
+ function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints})),registration:'V153 higher resolution spleen, pancreas and asymmetric adrenal surface relief; V152 atlas liver/stomach retained; no continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
  function fitBounds(){update();return anatomyAuditBoundsV110(parts,true,new Set(),'abdominal');}
  return {draw,setVisible,setSelection,diagnostics,auditBounds,fitBounds};}
  return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors};
