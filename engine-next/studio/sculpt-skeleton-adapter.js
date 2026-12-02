@@ -1,7 +1,7 @@
 // Rest skeleton / knee ligament anchor adapter 0.1.0; read-only, mm.
 function createSkeletonAdapter(bones,positions,indices,{revision,poseId='rest'}={}){
  if(!Array.isArray(bones)||!bones.length||!positions||positions.length%6||!indices||typeof revision!=='string'||!revision||poseId!=='rest')throw Error('Rest skeleton data required');
- const count=positions.length/6;
+ const count=positions.length/6,issuedAudits=new WeakMap();
  function range(id){
  if(!Number.isInteger(id)||id<0||id>=bones.length)throw Error('Unknown bone');
  const b=bones[id],start=b[6],end=bones[id+1]?.[6]??count,first=b[4],last=first+b[5];
@@ -26,11 +26,12 @@ function createSkeletonAdapter(bones,positions,indices,{revision,poseId='rest'}=
  const rows=[],pinsByBone={};for(const b of bands){if(!b||!Array.isArray(b.bones)||b.bones.length!==2||!b.A?.rest||!b.B?.rest)throw Error('Invalid knee band');
  for(const [end,anchor,bone] of [['A',b.A,b.bones[0]],['B',b.B,b.bones[1]]]){const mapped=mapLandmark(bone,anchor.rest);rows.push({id:b.id,side:b.side,end,...mapped});if(mapped.ok)pinsByBone[bone]=[...new Set([...(pinsByBone[bone]||[]),...mapped.localIndices])].sort((a,b)=>a-b);}
  }
- return {ok:rows.every(r=>r.ok),rows,pinsByBone,sourceRevision:revision,poseId,scope:'knee-bone-endpoints-only'};
+ const audit={ok:rows.every(r=>r.ok),rows,pinsByBone,sourceRevision:revision,poseId,scope:'knee-bone-endpoints-only'};
+ issuedAudits.set(audit,{ok:audit.ok,pinsByBone:Object.fromEntries(Object.entries(pinsByBone).map(([k,v])=>[k,v.slice()]))});return audit;
  }
  function reviewPatch(id,patch,audit){
- const mesh=extract(id),pins=audit?.pinsByBone?.[id];
- if(!audit?.ok||audit.sourceRevision!==revision||audit.poseId!==poseId||!Array.isArray(pins)||!pins.length)return {ok:false,reason:'missing-current-knee-anchor-audit'};
+ const mesh=extract(id),trusted=issuedAudits.get(audit),pins=trusted?.pinsByBone?.[id];
+ if(!trusted?.ok||audit.sourceRevision!==revision||audit.poseId!==poseId||!Array.isArray(pins)||!pins.length)return {ok:false,reason:'missing-current-knee-anchor-audit'};
  if(!patch||!Array.isArray(patch.vertices)||patch.vertices.length!==mesh.vertices.length||!patch.tri||patch.tri.length!==mesh.tri.length||!mesh.tri.every((x,i)=>x===patch.tri[i]))return {ok:false,reason:'topology-changed'};
  if(!patch.vertices.every(p=>p&&p.length===3&&Array.from(p).every(Number.isFinite)))return {ok:false,reason:'invalid-patch'};
  if(pins.some(i=>!mesh.vertices[i]||mesh.vertices[i].some((x,k)=>x!==patch.vertices[i][k])))return {ok:false,reason:'knee-anchor-moved'};
