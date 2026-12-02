@@ -1,12 +1,12 @@
-let F,G,P,R,send,subscribe;
+let F,G,P,R,A,send,subscribe;
 if(typeof require==='function'&&typeof module!=='undefined'){
  const {parentPort}=require('node:worker_threads');
- F=require('./surface-fit.js');G=require('./geometry-guard.js');P=require('./sculpt-worker-protocol.js');R=require('./smart-remesh.js');
+ F=require('./surface-fit.js');G=require('./geometry-guard.js');P=require('./sculpt-worker-protocol.js');R=require('./smart-remesh.js');A=require('./sculpt-native-adapters.js');
  send=m=>parentPort.postMessage(m);subscribe=fn=>parentPort.on('message',fn);
 }else{
  importScripts('./surface-fit.js','./geometry-guard.js','./sculpt-worker-protocol.js','./smart-remesh.js');
- F=globalThis.AnatomySurfaceFit;G=globalThis.AnatomyGeometryGuard;P=globalThis.AnatomySculptProtocol;R=globalThis.AnatomySmartRemesh;
+ F=globalThis.AnatomySurfaceFit;G=globalThis.AnatomyGeometryGuard;P=globalThis.AnatomySculptProtocol;R=globalThis.AnatomySmartRemesh;A=globalThis.AnatomySculptNative;
  send=m=>self.postMessage(m);subscribe=fn=>self.addEventListener('message',e=>fn(e.data));
 }
-const dispatch=P.createSculptWorkerProtocol(F,G,R);
+const dispatch=P.createSculptWorkerProtocol(F,G,R,A);
 subscribe(m=>{try{send({id:m.id,ok:true,result:dispatch(m.type,m.payload)});}catch(e){send({id:m?.id,ok:false,error:String(e.message||e)});}});
