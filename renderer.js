@@ -1,3 +1,4 @@
+const anatomyOrganUploadScratch=new WeakMap();
 // WebGL mesh preparation and shader initialization; original operations preserved.
 // V155: gross external tissue appearance, not a histological or cutaway material.
 // Parameters: highlight strength, highlight exponent, soft diffuse fill.
@@ -32,8 +33,12 @@ const anatomyOrganDetailFallbackV156=[.035,.035,1.0];
 const anatomyOrganDetailLocationsV156=new WeakMap();
 const anatomyCameraViews=new WeakMap(),anatomyGeometryBounds=new WeakMap(),anatomyMeshChunks=new WeakMap(),anatomyChunkTrees=new WeakMap();
 const AnatomyRenderer=Object.freeze({
+ // Shared synchronous upload scratch: bufferData copies the view before returning.
+ // One allocation per context, not per anatomical mesh or layer.
+ uploadOrganPacked(gl,mesh){const n=mesh.vertices.length*6;let q=anatomyOrganUploadScratch.get(gl);if(!q){q={data:new Float32Array(0),allocations:0,uploads:0,bytes:0};anatomyOrganUploadScratch.set(gl,q);}let out;if(n>1048576){out=new Float32Array(n);q.allocations++;}else{if(q.data.length<n){q.data=new Float32Array(Math.min(1048576,Math.max(n,Math.ceil(q.data.length*1.5),1024)));q.allocations++;}out=q.data.subarray(0,n);}for(let i=0;i<mesh.vertices.length;i++){out.set(mesh.vertices[i],i*6);out.set(mesh.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);q.uploads++;q.bytes+=out.byteLength;},
+ organUploadStats(gl){const q=anatomyOrganUploadScratch.get(gl);return q?{allocations:q.allocations,uploads:q.uploads,bytes:q.bytes,scratchBytes:q.data.byteLength}:null;},
  beginCameraCull(gl,view,enabled=true){anatomyCameraViews.set(gl,{view,enabled,checked:0,rejected:0,rejectedTriangles:0,chunkChecks:0,chunkRejectedTriangles:0,chunkTreeNodes:0,chunkTreeAccepted:0,deferredMeshes:0,deferredTriangles:0});},
- cameraCullStats(gl){const s=anatomyCameraViews.get(gl);return s?{enabled:s.enabled,checked:s.checked,rejected:s.rejected,rejectedTriangles:s.rejectedTriangles,chunkChecks:s.chunkChecks,chunkRejectedTriangles:s.chunkRejectedTriangles,chunkTreeNodes:s.chunkTreeNodes,chunkTreeAccepted:s.chunkTreeAccepted,deferredMeshes:s.deferredMeshes,deferredTriangles:s.deferredTriangles,occlusion:s.occlusion?{sampled:s.occlusion.sampled,coveredTiles:s.occlusion.covered,cpuMs:s.occlusion.cpuMs,tests:s.occlusion.tests,rejectedTriangles:s.occlusion.rejectedTriangles}:null}:null;},
+ cameraCullStats(gl){const s=anatomyCameraViews.get(gl);return s?{enabled:s.enabled,checked:s.checked,rejected:s.rejected,rejectedTriangles:s.rejectedTriangles,chunkChecks:s.chunkChecks,chunkRejectedTriangles:s.chunkRejectedTriangles,chunkTreeNodes:s.chunkTreeNodes,chunkTreeAccepted:s.chunkTreeAccepted,deferredMeshes:s.deferredMeshes,deferredTriangles:s.deferredTriangles,organUpload:this.organUploadStats(gl),occlusion:s.occlusion?{sampled:s.occlusion.sampled,coveredTiles:s.occlusion.covered,cpuMs:s.occlusion.cpuMs,tests:s.occlusion.tests,rejectedTriangles:s.occlusion.rejectedTriangles}:null}:null;},
  packedBounds(data,stride=6,first=0,count=data.length/stride-first){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];if(!data||count<=0)return null;for(let i=first*stride,end=(first+count)*stride;i<end;i+=stride)for(let k=0;k<3;k++){const x=data[i+k];if(!Number.isFinite(x))return null;if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}return {lo,hi};},
  // Indexed bone ranges are conservative and preserve original triangle order and winding.
  // Partial indexed meshes: compute ranges lazily, cache only while posed geometry is current.
