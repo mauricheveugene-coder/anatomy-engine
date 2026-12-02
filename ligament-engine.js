@@ -822,12 +822,12 @@ const AnatomyLigaments=Object.freeze((()=>{
   cache.set(key,value);return value;
  }
  function footprintPerformance(groups){
-  const totals={frames:0,entries:0,hits:0,misses:0,evictions:0,triangleCandidates:0,triangleEvaluations:0};
+  const totals={frames:0,entries:0,hits:0,misses:0,evictions:0,triangleCandidates:0,triangleEvaluations:0,spatialQueries:0,spatialNodes:0,spatialBaseline:0,spatialCandidates:0};
   for(const [, ,g] of groups)for(const b of [...g.bands,...(g.rings||[])])for(const f of b.attachmentFrames||[]){
    if(!f?.footprintCache)continue;totals.frames++;totals.entries+=f.footprintCache.size;
-   for(const k of ['hits','misses','evictions','triangleCandidates','triangleEvaluations'])totals[k]+=f.footprintStats?.[k]||0;
+   for(const k of ['hits','misses','evictions','triangleCandidates','triangleEvaluations','spatialQueries','spatialNodes','spatialBaseline','spatialCandidates'])totals[k]+=f.footprintStats?.[k]||0;
   }
-  return {...totals,triangleRejectionRate:totals.triangleCandidates?1-totals.triangleEvaluations/totals.triangleCandidates:null,hitRate:totals.hits+totals.misses?totals.hits/(totals.hits+totals.misses):null};
+  return {...totals,spatialRejectionRate:totals.spatialBaseline?1-totals.spatialCandidates/totals.spatialBaseline:null,triangleRejectionRate:totals.triangleCandidates?1-totals.triangleEvaluations/totals.triangleCandidates:null,hitRate:totals.hits+totals.misses?totals.hits/(totals.hits+totals.misses):null};
  }
  // C32: prepare triangle bounds and invariant edges once per attachment.
  function footprintTriangleData(f){
@@ -837,6 +837,35 @@ const AnatomyLigaments=Object.freeze((()=>{
    const min=[0,1,2].map(k=>Math.min(a[k],d[k],c[k])),max=[0,1,2].map(k=>Math.max(a[k],d[k],c[k]));
    return {tri,a,d,c,ab,ac,aa,bb,cc,det:aa*cc-bb*bb,min,max,pad:max.map((x,k)=>1e-6*(Math.abs(ab[k])+Math.abs(ac[k]))+1e-8)};
   });
+ }
+ // C33: bounded BVH of local triangle boxes. Preserve original triangle
+ // ordering for deterministic nearest-hit tie breaking.
+ function footprintSpatialIndex(f){
+  if(f.spatialIndex)return f.spatialIndex;
+  const triangles=footprintTriangleData(f);
+  function node(ids){
+   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+   for(const id of ids){const q=triangles[id];for(let k=0;k<3;k++){min[k]=Math.min(min[k],q.min[k]-q.pad[k]);max[k]=Math.max(max[k],q.max[k]+q.pad[k]);}}
+   if(ids.length<=8)return {min,max,ids};
+   const ext=max.map((x,k)=>x-min[k]),axis=ext.indexOf(Math.max(...ext));
+   ids.sort((a,b)=>triangles[a].min[axis]+triangles[a].max[axis]-triangles[b].min[axis]-triangles[b].max[axis]||a-b);
+   const mid=ids.length>>1;return {min,max,left:node(ids.slice(0,mid)),right:node(ids.slice(mid))};
+  }
+  return f.spatialIndex=triangles.length?node(triangles.map((_,i)=>i)):{min:[0,0,0],max:[0,0,0],ids:[]};
+ }
+ function footprintSpatialQuery(f,p,reach){
+  const tree=footprintSpatialIndex(f),stats=f.footprintStats||(f.footprintStats={}),ids=[];
+  const lo=p.map((x,k)=>x-reach[k]),hi=p.map((x,k)=>x+reach[k]);
+  stats.spatialQueries=(stats.spatialQueries||0)+1;
+  stats.spatialBaseline=(stats.spatialBaseline||0)+f.surfaceTriangles.length;
+  function visit(q){
+   stats.spatialNodes=(stats.spatialNodes||0)+1;
+   if([0,1,2].some(k=>hi[k]<q.min[k]||lo[k]>q.max[k]))return;
+   if(q.ids){for(const id of q.ids)ids.push(id);return;}visit(q.left);visit(q.right);
+  }
+  visit(tree);ids.sort((a,b)=>a-b);
+  stats.spatialCandidates=(stats.spatialCandidates||0)+ids.length;
+  return ids;
  }
  function conformStudyFootprints(b,points,N,S){
   const smooth=x=>x*x*(3-2*x);
@@ -859,7 +888,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     function project(p){
      let best=Infinity,hit=null;
      const reach=n.map(x=>Math.abs(x)*reachRay);
-     for(const q0 of rayTriangles){
+     for(const id of footprintSpatialQuery(f,p,reach)){const q0=rayTriangles[id];
       stats.triangleCandidates=(stats.triangleCandidates||0)+1;
       if([0,1,2].some(k=>p[k]+reach[k]<q0.min[k]-q0.pad[k]||p[k]-reach[k]>q0.max[k]+q0.pad[k]))continue;
       stats.triangleEvaluations=(stats.triangleEvaluations||0)+1;
@@ -878,7 +907,7 @@ const AnatomyLigaments=Object.freeze((()=>{
      const reach=Math.min(4,Math.max(.7,Math.max(b.width,b.depth)*.8));
      let best=reach*reach,hit=null;
      const consider=q=>{const d=sub(q,p),d2=dot(d,d);if(d2<best){best=d2;hit=q;}};
-     for(const q0 of triangles){
+     for(const id of footprintSpatialQuery(f,p,[reach,reach,reach])){const q0=triangles[id];
       stats.triangleCandidates=(stats.triangleCandidates||0)+1;
       if([0,1,2].some(k=>p[k]<q0.min[k]-reach||p[k]>q0.max[k]+reach))continue;
       stats.triangleEvaluations=(stats.triangleEvaluations||0)+1;
@@ -1889,6 +1918,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
