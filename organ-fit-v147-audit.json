@@ -1,0 +1,42 @@
+{
+  "version": "V147",
+  "baseCommit": "4b8d2b1ac1a9ee84d70ee87dd4ad578c9a1d1e99",
+  "skeletonBlob": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "method": "Current abdominal runtime with identity anchors; full resolution bone triangle BVH and neighboring abdominal surface BVH, before/after. The source study vertices and existing runtime origin match within 0.00051 mm.",
+  "before": {
+    "vertices": 738,
+    "triangles": 1472,
+    "boneContacts": [],
+    "softContacts": [
+      "right-adrenal",
+      "liver",
+      "right-ureter"
+    ]
+  },
+  "after": {
+    "vertices": 6199,
+    "triangles": 12394,
+    "boneContacts": [],
+    "softContacts": [
+      "right-adrenal",
+      "liver",
+      "right-ureter"
+    ],
+    "quality": {
+      "vertices": 6199,
+      "triangles": 12394,
+      "nonfinite": 0,
+      "invalid": 0,
+      "degenerate": 0,
+      "duplicates": 0,
+      "boundary": 0,
+      "nonmanifold": 0,
+      "winding": 0
+    }
+  },
+  "bones": 206,
+  "boneTriangles": 312029,
+  "newSoftContacts": [],
+  "unresolvedBonePairs": [],
+  "limitations": "Neutral abdominal runtime only. Existing contacts not classified; diaphragm, respiration, real posed skeleton, containment, renal lumen and browser/device render not tested."
+}
