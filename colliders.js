@@ -17,11 +17,15 @@ function sdfWorldBounds(f){
 // Exact per-field frame cache: never approximate a moved collider or omit candidates.
 function refreshSdfFrame(f,cache,force=false){
  const frame=f.frame,origin=frame[0].now,old=cache.get(f),step=f.step||2;
- let same=!force&&!!old&&f.contactOrigin===origin&&f.contactAxes===old.axes&&f.worldBounds===old.bounds&&Object.is(step,old.step);
- if(same){let i=0;for(const a of frame){for(let k=0;k<3;k++)if(!Object.is(a.now[k],old.coords[i++]))same=false;}for(let k=0;k<3;k++)if(!Object.is(f.o[k],old.o[k])||!Object.is(f.n[k],old.n[k]))same=false;}
+ let same=!force&&!!old&&f.contactOrigin===origin&&f.contactAxes===old.axes&&f.worldBounds===old.bounds&&Object.is(step,old.step)&&old.coords.length===frame.length*3;
+ if(same){outer:for(let i=0;i<frame.length;i++){const p=frame[i].now;for(let k=0;k<3;k++)if(!Object.is(p[k],old.coords[i*3+k])){same=false;break outer;}}}
+ if(same)for(let k=0;k<3;k++)if(!Object.is(f.o[k],old.o[k])||!Object.is(f.n[k],old.n[k])){same=false;break;}
  if(same)return false;
  f.contactOrigin=origin;f.contactAxes=frame.slice(1).map(a=>a.now.map((v,k)=>v-origin[k]));f.worldBounds=sdfWorldBounds(f);
- cache.set(f,{coords:frame.flatMap(a=>Array.from(a.now)),o:Array.from(f.o),n:Array.from(f.n),step,axes:f.contactAxes,bounds:f.worldBounds});return true;
+ const entry=old&&old.coords.length===frame.length*3?old:{coords:new Float64Array(frame.length*3),o:new Float64Array(3),n:new Float64Array(3)};
+ for(let i=0;i<frame.length;i++)for(let k=0;k<3;k++)entry.coords[i*3+k]=frame[i].now[k];
+ for(let k=0;k<3;k++){entry.o[k]=f.o[k];entry.n[k]=f.n[k];}
+ entry.step=step;entry.axes=f.contactAxes;entry.bounds=f.worldBounds;cache.set(f,entry);return true;
 }
 function sdfContainsWorld(f,x,y,z){
  const b=f.worldBounds;return !b||(x>=b[0][0]&&x<=b[0][1]&&y>=b[1][0]&&y<=b[1][1]&&z>=b[2][0]&&z<=b[2][1]);
@@ -46,6 +50,6 @@ function createSdfBroadPhase(){
   function refit(n){if(!n||!dirty.has(n))return;if(!n.items){refit(n.left);refit(n.right);}const prior=area(n);bounds(n);treeCost+=area(n)-prior;stats.refittedNodes++;}
   refit(root);stats.refits++;stats.refittedLeaves+=dirtyLeaves.size;stats.reusedLeaves+=leafCount-dirtyLeaves.size;refitsSinceBuild++;if(Number.isFinite(treeCost)&&Number.isFinite(buildCost)&&treeCost>Math.max(1,buildCost)*1.35){stats.qualityRebuilds++;rebuild(list);}
  }
- function query(lo,hi,pad=0){stats.queries++;stats.baselineChecks+=fields.length;const l=lo.map(x=>x-pad),h=hi.map(x=>x+pad);const exact=f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=l[k]&&a<=h[k]);if(!l.every(Number.isFinite)||!h.every(Number.isFinite)||l.some((x,k)=>x>h[k]))return fields.filter(exact);const ids=[];function visit(n){if(!n)return;stats.nodeChecks++;if(n.lo.some((x,k)=>x>h[k]||n.hi[k]<l[k]))return;if(n.items){for(const i of n.items){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}}else{visit(n.left);visit(n.right);}}visit(root);for(const i of fallback){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}return ids.sort((a,b)=>a-b).map(i=>fields[i]);}
+ function query(lo,hi,pad=0){stats.queries++;stats.baselineChecks+=fields.length;const l=lo.map(x=>x-pad),h=hi.map(x=>x+pad);const exact=f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=l[k]&&a<=h[k]);if(!l.every(Number.isFinite)||!h.every(Number.isFinite)||l.some((x,k)=>x>h[k])||l.length!==3||h.length!==3)return fields.filter(exact);const [lx,ly,lz]=l,[hx,hy,hz]=h,ids=[];function visit(n){if(!n)return;stats.nodeChecks++;const a=n.lo,b=n.hi;if(a[0]>hx||b[0]<lx||a[1]>hy||b[1]<ly||a[2]>hz||b[2]<lz)return;if(n.items){for(const i of n.items){stats.fieldChecks++;const q=versions[i];if(q[0][1]>=lx&&q[0][0]<=hx&&q[1][1]>=ly&&q[1][0]<=hy&&q[2][1]>=lz&&q[2][0]<=hz)ids.push(i);}}else{visit(n.left);visit(n.right);}}visit(root);for(const i of fallback){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}return ids.sort((a,b)=>a-b).map(i=>fields[i]);}
  return {refresh,query,stats:()=>({...stats,fields:fields.length,refitsSinceBuild,qualityRatio:buildCost>0&&Number.isFinite(treeCost)?treeCost/buildCost:null})};
 }
