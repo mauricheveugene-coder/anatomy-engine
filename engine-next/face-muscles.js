@@ -110,7 +110,8 @@ function skinBoneContact(top,p,fields){
  const valid=fields.filter(f=>f.contactOrigin&&f.contactAxes&&f.worldBounds),start=p.slice(),q=p.slice(),lip=new Set(top.lipBoundary);
  const stats={fields:valid.length,before:0,after:0,pinnedInside:0,corrected:0,maxBefore:0,maxAfter:0,maxShift:0,accepted:false};
  if(!valid.length)return stats;
- const distance=(f,a)=>{const d=sub(a,f.contactOrigin),v=f.contactAxes.map(ax=>ax.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
+ const adapter=typeof AnatomySharedEngines!=='undefined'?AnatomySharedEngines.createContactAdapter({sample:sdfSample,contains:()=>true,push:sdfPush}):null;
+ const distance=(f,a)=>{if(adapter)return adapter.distance(f,a,false);const d=sub(a,f.contactOrigin),v=f.contactAxes.map(ax=>ax.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
  const nearby=Array.from({length:p.length/3},(_,i)=>valid.filter(f=>f.worldBounds.every(([a,b],k)=>p[i*3+k]>=a-3&&p[i*3+k]<=b+3)));
  function measure(a){let count=0,max=0;for(let i=0;i<a.length;i+=3){const v=Array.from(a.subarray(i,i+3)),d=Math.max(0,...nearby[i/3].map(f=>-distance(f,v)));if(d>.5){count++;max=Math.max(max,d);}}return {count,max};}
  const prior=measure(start);stats.before=stats.after=prior.count;stats.maxBefore=stats.maxAfter=prior.max;

@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.0-modular-v12",
+  "version": "0.2.1-modular-v13",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C44 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C45 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -188,7 +188,10 @@
     "tests/skin-fat-core.test.cjs",
     "tests/ligament-contact-c43.test.cjs",
     "tests/shared-contact-v12.test.cjs",
-    "tests/ligament-contact-c44.test.cjs"
+    "tests/ligament-contact-c44.test.cjs",
+    "jaw-muscles.js",
+    "tests/shared-contact-v13.test.cjs",
+    "tests/ligament-contact-c45.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -404,7 +407,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 17,
+    "unitSuites": 19,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -445,7 +448,16 @@
       "accepted": 12,
       "samples": 118
     },
-    "sharedContact": "1000 exact legacy comparisons; 1000 repeated queries one prepare; strict audit budget and revision checks passed"
+    "sharedContact": "1000 exact legacy comparisons; 1000 repeated queries one prepare; strict audit budget and revision checks passed",
+    "c45": {
+      "cases": 24,
+      "remaining": 0,
+      "pruned": 66,
+      "rejected": 1248,
+      "accepted": 12,
+      "samples": 0
+    },
+    "muscleContact": "1000 exact strongest-push comparisons and legacy sampling passed"
   },
   "scheduler": {
     "limit": 1,
@@ -476,8 +488,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "1b7d9cd7c95fc190f67b85d1d1c127b3e86c8f9d",
-    "scope": "C44 oblique residual contact correction",
+    "commit": "ddc71ef89f972707a80b9398aafbbc2af8b3f866",
+    "scope": "C45 inter-ring pressure axis correction",
     "rootUnchanged": true
   },
   "routeCore": {
@@ -499,7 +511,10 @@
       "c16-disc",
       "pubic-disc",
       "labrum",
-      "meniscus"
+      "meniscus",
+      "legacy arm muscle",
+      "jaw muscle",
+      "facial skin"
     ],
     "liveCrossTissueSolver": false
   }

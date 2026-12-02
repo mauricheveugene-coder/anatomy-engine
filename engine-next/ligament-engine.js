@@ -1285,6 +1285,20 @@ const AnatomyLigaments=Object.freeze((()=>{
     const v=push(chosen[i][j]);if(v?.length!==3||!v.every(Number.isFinite))continue;
     const projected=sub(v,mul(normal,dot(v,normal))),m=length(projected);if(m>mag){axis=unit(projected);mag=m;}
    }
+   // C45: a face or longitudinal edge may touch bone while both rings'
+   // vertices are clear. Recover the pressure axis from those actual samples.
+   if(!axis){
+    for(const k of [i-1,i]){
+     const A=chosen[k],B=chosen[k+1],depth=before[k===i-1?1:2];
+     for(let j=0;j<S;j++){
+      const n=(j+1)%S,p=A[j],d=A[n],b=B[j],c=B[n],pts=[mul(add(p,b),.5),mul(add(d,b),.5),mul(add(add(p,d),b),1/3),mul(add(add(d,c),b),1/3)];
+      for(let t=0;t<4;t++)if(depth[j*4+t]>1e-8){
+       const v=push(pts[t]);if(v?.length!==3||!v.every(Number.isFinite))continue;
+       const projected=sub(v,mul(normal,dot(v,normal))),m=length(projected);if(m>mag){axis=unit(projected);mag=m;}
+      }
+     }
+    }
+   }
    if(!axis)continue;
    const across=unit(cross(normal,axis)),refs=[rr[i],ss[i-1],ss[i]];
    // Cumulative width measured against the raw anatomical ring, not only

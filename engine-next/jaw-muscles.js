@@ -24,7 +24,8 @@ const AnatomyJawMuscles=(()=>{
 
 // M20: correction of free belly only. Never move the attachment rings or cap centers.
 // SDF is sampled in bone-local coordinates; a pose-dependent field list is supplied by engine.
- const distance=(f,p)=>{const d=sub(p,f.contactOrigin),v=f.contactAxes.map(a=>a.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
+ const adapter=typeof AnatomySharedEngines!=='undefined'?AnatomySharedEngines.createContactAdapter({sample:sdfSample,contains:()=>true,push:sdfPush}):null;
+ const distance=(f,p)=>{if(adapter)return adapter.distance(f,p,false);const d=sub(p,f.contactOrigin),v=f.contactAxes.map(a=>a.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
  function contactCorrect(p,fields){
   const stats={fields:fields.length,before:0,after:0,pinnedInside:0,corrected:0,maxShift:0,maxBefore:0,maxAfter:0};
   const valid=fields.filter(f=>f.contactOrigin&&f.contactAxes&&f.worldBounds);

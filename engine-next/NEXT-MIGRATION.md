@@ -47,3 +47,7 @@ Skin Core extracted from existing facial patch constraint solver (100 exact comp
 
 ## 0.2.0 — Modular V12
 Shared SDF sampling used by ligament and five cartilage paths without changing legacy outside-grid sentinel. Strict bounded audit distinguishes missing, outside and invalid samples; no full cross-tissue physics yet. Revision-aware preparation and 1000 exact sampler comparisons passed. C44 synced and 24 regression fixtures passed thresholds; residual contacts remain. Browser/iPhone and full integration remain pending.
+
+
+## 0.2.1 — Modular V13
+Shared contact adapter integrated into legacy arm muscle collision selection, jaw muscles and facial skin distance sampling. 1000 exact synthetic comparisons, unchanged correction weights and attachment rules. C45 synchronized and 24 original fixture checks passed. Not full tissue-to-tissue physics or M39 migration. Browser/iPhone performance and branch merge pending.

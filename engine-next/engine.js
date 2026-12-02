@@ -229,7 +229,7 @@ const legacyVisualGroup=['legacy-shoulder','Плечевые связки V6',{b
 const ligamentMaterialProfiles=AnatomyLigaments.fibreMaterialProfiles(ligamentGroups.flatMap(([, ,g])=>[...g.bands,...(g.rings||[])]));
 window.anatomyEnthesisPerformance=()=>AnatomyLigaments.footprintPerformance([...ligamentGroups,legacyVisualGroup]);
 window.anatomySpinalSeamAudit=()=>AnatomyLigaments.spinalSeamAudit(spineLigaments);
-window.anatomyEnthesisCoverage=()=>({version:'C44',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+window.anatomyEnthesisCoverage=()=>({version:'C45',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
 window.anatomyEnthesisDetails=(group=null)=>{const all=[...ligamentGroups,legacyVisualGroup];if(group!==null&&!all.some(([key])=>key===group))throw Error('Unknown ligament group');return AnatomyLigaments.enthesisDetails(all.filter(([key])=>group===null||key===group));};
 window.anatomyLegacyShoulderVisualAudit=()=>legacyVisualBands.map(b=>({id:b.id,side:b.side,registration:b.visualRegistration,registrationMm:b.registrationMm,...AnatomyLigaments.auditTopology(AnatomyLigaments.legacyVisualMesh(b))}));
 window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>AnatomyLigamentScaleAudit.inspect({bones,vertices:v,groups:ligamentGroups,ligaments:AnatomyLigaments,study:AnatomyLigamentStudyV1,heightCm,topology});
@@ -778,6 +778,7 @@ function requestSelectedSdf(){if(regionError)preloadSdf();}
 let c20SdfPose=-1,c20SdfFields=-1,c20SdfRebuilds=0,c20SdfCacheHits=0;
 function prepareSdfContact(){if(c20Enabled&&c20SdfPose===c20PoseRevision&&c20SdfFields===c20FieldRevision){c20SdfCacheHits++;return;}for(const f of shoulderFields){f.contactOrigin=f.frame[0].now;f.contactAxes=f.frame.slice(1).map(a=>a.now.map((v,k)=>v-f.contactOrigin[k]));f.worldBounds=sdfWorldBounds(f);}c20SdfPose=c20PoseRevision;c20SdfFields=c20FieldRevision;c20SdfRebuilds++;}
 const sharedEngines=window.AnatomySharedEngines;
+const tissueContact=sharedEngines.createContactAdapter({sample:sdfSample,contains:sdfContainsWorld,push:sdfPush});
 function sharedSdfDistance(f,p){return sharedEngines.sampleWorld(f,p[0],p[1],p[2],sdfSample,sdfContainsWorld);}
 if(moduleHost&&sharedEngines){
  const skeletonService=sharedEngines.createSkeleton({count:bones.length,frameFor:id=>sharedBoneFrames.get(id),revision:()=>c20PoseRevision});
@@ -786,7 +787,7 @@ if(moduleHost&&sharedEngines){
  window.anatomySharedEngines=Object.freeze({skeleton:skeletonService,collision:collisionService});
  window.anatomyTissueContactAudit=(ids,points,options)=>collisionService.audit(ids,points,options);
 }
-function resolveCollision(m){const pos=m.pos,near=sdfCandidates(pos);for(let i=0;i<pos.length;i+=3){const w=m.points[i/3*4+3];if(Math.min(w,1-w)<=(m.del?.001:.02))continue;for(let pass=0;pass<(m.del?5:3);pass++){let best=0,bx=0,by=0,bz=0;for(const f of near){if(!sdfContainsWorld(f,pos[i],pos[i+1],pos[i+2]))continue;const v=sdfPush(f,pos[i],pos[i+1],pos[i+2]);if(v){const d=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];if(d>best){best=d;[bx,by,bz]=v;}}}if(!best)break;const pin=Math.max(0,Math.min(1,Math.min(w,1-w)*18));const free=Math.min(1,Math.max(0,(Math.min(w,1-w)-(m.del?.001:.02))/(m.del?.009:.025)));pos[i]+=bx*free;pos[i+1]+=by*free;pos[i+2]+=bz*free;}}}
+function resolveCollision(m){const pos=m.pos,near=sdfCandidates(pos),correction=new Float64Array(3);for(let i=0;i<pos.length;i+=3){const w=m.points[i/3*4+3];if(Math.min(w,1-w)<=(m.del?.001:.02))continue;for(let pass=0;pass<(m.del?5:3);pass++){const best=tissueContact.strongest(near,pos[i],pos[i+1],pos[i+2],correction);if(!best)break;const [bx,by,bz]=correction;const pin=Math.max(0,Math.min(1,Math.min(w,1-w)*18));const free=Math.min(1,Math.max(0,(Math.min(w,1-w)-(m.del?.001:.02))/(m.del?.009:.025)));pos[i]+=bx*free;pos[i+1]+=by*free;pos[i+2]+=bz*free;}}}
 let showCollision=false, sdfVisualCount=0;
 const sdfVisualBuf=gl.createBuffer(), sdfSurfaceCache=new Map();
 const collisionToggle=document.getElementById('collisionLayer');
