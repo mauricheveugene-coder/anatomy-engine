@@ -130,3 +130,27 @@ for(const [id,pairs,marked] of counts){
  assert.equal(JSON.stringify({mesh,r}),before);
 }
 console.log('PASS 72 real-bone defect projection views, exact face mapping, stale revision, immutable input');
+
+ // 2.6 offline shell-union candidate: never replace packed source or approve commits.
+const {proposeShellUnion}=require('../studio/shell-union-preview.js');
+const unionC=require('../studio/smart-collision.js');
+const unionRun=(m,o)=>proposeShellUnion(m,G,unionC,F,o);
+const uBox=(l,h)=>({vertices:[[l[0],l[1],l[2]],[h[0],l[1],l[2]],[h[0],h[1],l[2]],[l[0],h[1],l[2]],[l[0],l[1],h[2]],[h[0],l[1],h[2]],[h[0],h[1],h[2]],[l[0],h[1],h[2]]],tri:cube.tri.slice()});
+const uCombine=(...meshes)=>{const vertices=[],tri=[];for(const m of meshes){tri.push(...m.tri.map(i=>i+vertices.length));vertices.push(...m.vertices);}return{revision:'union-fixture',vertices,tri}};
+const uA=uBox([0,0,0],[2,2,2]),uB=uBox([1,1,1],[3,3,3]),uPair=uCombine(uA,uB),uBefore=JSON.stringify(uPair);
+const u=unionRun(uPair,{stepMm:.5,landmarkIds:[0]});assert(u.ok);assert.equal(u.volumeMm3,15);assert.equal(u.components,1);assert.equal(u.maxSampledDrift,0);assert.equal(u.readyForCommit,false);assert.equal(u.landmarksChecked,1);assert.equal(JSON.stringify(uPair),uBefore);
+assert.equal(unionRun(uPair,{stepMm:.5,landmarkIds:[6]}).reason,'landmark-lost');
+assert.equal(unionRun(uPair,{stepMm:.5,maxCells:1}).reason,'cell-budget');
+assert.equal(unionRun(uPair,{stepMm:.5,maxWork:1}).reason,'work-budget');
+assert.equal(unionRun(uPair,{stepMm:.5,maxFaces:1}).reason,'face-budget');
+assert.equal(unionRun(uCombine(uA,uBox([4,4,4],[5,5,5])),{stepMm:.5}).reason,'candidate-component-count');
+assert(!unionRun(uPair,{stepMm:.5,voidPaths:[[[-1,1,1],[4,1,1]]]}).ok);
+const uRing=uCombine(uBox([0,0,0],[4,1,1]),uBox([0,3,0],[4,4,1]),uBox([0,0,0],[1,4,1]),uBox([3,0,0],[4,4,1]));
+const uHole=unionRun(uRing,{stepMm:.5,voidPaths:[[[2,2,-1],[2,2,2]]]});assert(uHole.ok);assert.equal(uHole.volumeMm3,12);assert.equal(uHole.voidPathsChecked,1);
+const uReport=[];
+for(const [id,reason] of [[200,'no-multiple-shells'],[201,'candidate-topology'],[202,'source-shell-self-contact'],[203,'no-multiple-shells'],[204,'candidate-topology'],[205,'source-shell-self-contact']]){
+ const m=boneSnapshot(bones,positions,indices,id,'union-real:'+id),before=JSON.stringify(m),r=unionRun(m);
+ assert.equal(r.ok,false);assert.equal(r.reason,reason);assert.equal(r.candidate,undefined);assert.equal(r.readyForCommit,false);assert.equal(JSON.stringify(m),before);
+ uReport.push({id,reason:r.reason,cells:r.cells,work:r.work});
+}
+console.log('SHELL UNION 2.6 '+JSON.stringify(uReport));
