@@ -88,8 +88,32 @@ const AnatomySoftTissue=(()=>{
   return {p,n};
  }
 
- const palette={sclera:[.91,.86,.81],iris:[.28,.43,.36],cornea:[.80,.93,.97],lens:[.055,.046,.041],retina:[.52,.23,.16],'optic-nerve':[.79,.65,.43],cartilage:[.25,.68,.82],eyelid:[.66,.43,.38],'vocal-fold':[.88,.80,.72]};
- const kinds={sclera:0,iris:1,cornea:2,'optic-nerve':3,lens:4,retina:5,cartilage:6,eyelid:7,'vocal-fold':8};
+ // V23: original procedural elastic attachment bands. Selected surface vertices
+ // on the existing thyroid/hyoid/epiglottic meshes; anatomical footprint sizes
+ // and material response are illustrative. References: NBK538202, PMC9873719.
+ const epiglotticBands=[
+  {id:'thyroepiglottic',a:[.47707799077034,-19.852657318115234,25.03969955444336],b:[0,-15.828,28.12],rx:1.55,ry:.55,thyroid:true},
+  {id:'median-hyoepiglottic',a:[-.6,-22.2,45.2],b:[.15,-8.23562,44.97274],rx:2.6,ry:.55},
+  {id:'right-lateral-hyoepiglottic',a:[-15.9,-5.4,47],b:[-6.52611,-8.00242,45.11957],rx:1.35,ry:.48},
+  {id:'left-lateral-hyoepiglottic',a:[14.6,-6.6,46.9],b:[7.64212,-7.81732,44.93665],rx:1.35,ry:.48}
+ ];
+ function epiglotticLigaments(state,offset=[0,0,0]){
+  const add=(a,b)=>a.map((x,k)=>x+b[k]),sub=(a,b)=>a.map((x,k)=>x-b[k]),mul=(a,n)=>a.map(x=>x*n),dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
+  return epiglotticBands.map(b=>{
+   const A=b.thyroid?add(foldAttachmentPose('left',b.a,0,state),offset):b.a.slice(),B=add(epiglotticPoint(b.b,state),offset),d=sub(B,A),length=Math.hypot(...d),restLength=Math.hypot(...sub(b.b,b.a)),T=unit(d);
+   const ref=Math.abs(T[0])<.9?[1,0,0]:[0,0,1],X=unit(sub(ref,mul(T,dot(ref,T)))),Y=unit(cross(T,X)),N=16,R=17,v=[],tri=[];
+   const scale=Math.max(.65,Math.min(1.45,Math.sqrt(restLength/Math.max(.01,length))));
+   for(let i=0;i<R;i++){
+    const t=i/(R-1),center=add(A,mul(d,t)),w=Math.sin(Math.PI*t)**2,r=1+(scale-1)*w,fan=1+.22*(1-w);
+    for(let j=0;j<N;j++){const h=2*Math.PI*j/N;v.push(...add(center,add(mul(X,Math.cos(h)*b.rx*r*fan),mul(Y,Math.sin(h)*b.ry*r))));}
+   }
+   for(let i=0;i<R-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;tri.push(a,b,c,b,d,c);}
+   for(let i=0;i<2;i++){const k=v.length/3;v.push(...(i?B:A));for(let j=0;j<N;j++){const a=i*(R-1)*N+j,b=i*(R-1)*N+(j+1)%N;tri.push(...(i?[k,a,b]:[k,b,a]));}}
+   return {id:b.id,role:'laryngeal-ligament',v,tri,anchors:[A,B],lengthMm:length,restLengthMm:restLength,strain:length/restLength-1};
+  });
+ }
+ const palette={sclera:[.91,.86,.81],iris:[.28,.43,.36],cornea:[.80,.93,.97],lens:[.055,.046,.041],retina:[.52,.23,.16],'optic-nerve':[.79,.65,.43],cartilage:[.25,.68,.82],eyelid:[.66,.43,.38],'vocal-fold':[.88,.80,.72],'laryngeal-ligament':[.86,.75,.57]};
+ const kinds={sclera:0,iris:1,cornea:2,'optic-nerve':3,lens:4,retina:5,cartilage:6,eyelid:7,'vocal-fold':8,'laryngeal-ligament':9};
  // Closed cross-section loft. Rings are deliberately asymmetric, with independent widths, thicknesses and centerlines.
  function loft(id,profiles,shape,side=1){
   const v=[],tri=[],N=40;
@@ -123,7 +147,7 @@ const AnatomySoftTissue=(()=>{
  function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status,swallowState=()=>larynxState(0),larynxOffset=()=>[0,0,0]}){
   let gaze={yaw:0,pitch:0},gazeRevision=0,lids=[],lidVisible=false,closure=0,lidRevision=0,lidBuilds=0,lidUpdates=0;let program=null,eyes=[],loading=null,error='',showEyes=true,showNerves=false,eyeSelection=new Set(),nerveSelection=new Set(),eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
   const setup=(m,frame,center,eye)=>{const a=check(m);return {id:m.id,role:m.role,frame,center,eye,local:new Float32Array(m.v),normal:a.normal,tri:a.tri,out:new Float32Array(m.v.length*3),key:'',vbo:null,ebo:null};};
-  const cart=larynx().map(m=>setup(m,larynxFrame,origin,false)),folds=['left','right'].map(side=>setup(foldMesh(side,larynxState(0)),larynxFrame,origin,false));let foldRevision=-1;
+  const cart=larynx().map(m=>setup(m,larynxFrame,origin,false)),folds=['left','right'].map(side=>setup(foldMesh(side,larynxState(0)),larynxFrame,origin,false));let foldRevision=-1;const ligaments=epiglotticLigaments(larynxState(0)).map(m=>setup(m,larynxFrame,origin,false));let ligamentRevision='',ligamentReport=[];
   const names=['rot','tilt','twist','scale','factor','camera'];
   function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   function init(){if(program)return;const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,`
@@ -155,7 +179,7 @@ const AnatomySoftTissue=(()=>{
     const attrs=['pos','norm','localPos'].map(n=>gl.getAttribLocation(program,n));const base=gl.getUniformLocation(program,'base'),kind=gl.getUniformLocation(program,'kind');
     const order=group.filter(m=>m.role!=='cornea').concat(group.filter(m=>m.role==='cornea'));
     for(const m of order){if(!m.vbo){m.vbo=gl.createBuffer();m.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}
-     const offset=m.eye?[0,0,0]:larynxOffset(),f=m.frame.map(a=>a.now),key=f.flat().join(',')+'|'+offset.join(',')+(m.eye&&m.role!=='eyelid'?'|'+gazeRevision:!m.eye?'|'+throat.revision:''),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
+     const offset=m.eye||m.role==='laryngeal-ligament'?[0,0,0]:larynxOffset(),f=m.frame.map(a=>a.now),key=f.flat().join(',')+'|'+offset.join(',')+(m.eye&&m.role!=='eyelid'?'|'+gazeRevision:!m.eye?'|'+throat.revision:''),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
      gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
      if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];if(m.eye&&m.role!=='eyelid'&&(gaze.yaw||gaze.pitch)){const w=m.role==='optic-nerve'?nerveWeight(z):1,local={yaw:gaze.yaw*w,pitch:gaze.pitch*w},q=rotateGaze(p,local),r=rotateGaze(n,local);for(let k=0;k<3;k++){p[k]=q[k];n[k]=r[k];}}if(!m.eye&&m.role==='cartilage'){const q=cartilagePose(m.id,p,n,throat);for(let k=0;k<3;k++){p[k]=q.p[k];n[k]=q.n[k];}}for(let k=0;k<3;k++){m.out[j+k]=offset[k]+o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
      attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.uniform3fv(base,palette[m.role]);gl.uniform1i(kind,kinds[m.role]);
@@ -166,10 +190,10 @@ const AnatomySoftTissue=(()=>{
    }catch(e){error=String(e.message||e);ui();}finally{gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(mainProgram);restore();}
   }
   function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible).concat(showEyes&&lidVisible?lids.filter(isVisible):[]),true);}
-  function larynxDemand(query,state=swallowState()){let demand=0;for(const m of cart.concat(folds)){const local=m.role==='vocal-fold'?foldMesh(m.id.startsWith('left')?'left':'right',state).v:m.local;const f=m.frame.map(a=>a.now),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));for(let i=0;i<local.length;i+=3){const q=cartilagePose(m.id,Array.from(local.slice(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state).p,p=o.map((x,k)=>x+axes[0][k]*(m.center[0]+q[0])+axes[1][k]*(m.center[1]+q[1])+axes[2][k]*(m.center[2]+q[2]));demand=Math.max(demand,query(...p));}}return demand;}
-  function drawLarynx(){cartDraws=0;const state=swallowState();if(state.revision!==foldRevision){for(const m of folds){const mesh=foldMesh(m.id.startsWith('left')?'left':'right',state),checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}foldRevision=state.revision;}drawGroup(cart.concat(folds),false);}
-  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V22 two-stage epiglottic flexion and cartilage-linked vocal folds; no clinical airway seal or flow calibration'};}
+  function larynxDemand(query,state=swallowState()){let demand=0;for(const m of cart.concat(folds)){const local=m.role==='vocal-fold'?foldMesh(m.id.startsWith('left')?'left':'right',state).v:m.local;const f=m.frame.map(a=>a.now),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));for(let i=0;i<local.length;i+=3){const q=m.id==='epiglottis'?epiglotticPoint(Array.from(local.slice(i,i+3)),state):cartilagePose(m.id,Array.from(local.slice(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state).p,p=o.map((x,k)=>x+axes[0][k]*(m.center[0]+q[0])+axes[1][k]*(m.center[1]+q[1])+axes[2][k]*(m.center[2]+q[2]));demand=Math.max(demand,query(...p));}}return demand;}
+  function drawLarynx(){cartDraws=0;const state=swallowState();if(state.revision!==foldRevision){for(const m of folds){const mesh=foldMesh(m.id.startsWith('left')?'left':'right',state),checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}foldRevision=state.revision;}const f=larynxFrame.map(a=>a.now),axes=f.slice(1).map(a=>a.map((x,k)=>x-f[0][k])),off=larynxOffset(),localOffset=axes.map(a=>a.reduce((sum,x,k)=>sum+x*off[k],0)),key=state.revision+'|'+localOffset.join(',');if(key!==ligamentRevision){const meshes=epiglotticLigaments(state,localOffset);ligamentReport=meshes.map(m=>({id:m.id,lengthMm:m.lengthMm,restLengthMm:m.restLengthMm,strain:m.strain}));for(let i=0;i<meshes.length;i++){const m=ligaments[i],mesh=meshes[i],checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}ligamentRevision=key;}drawGroup(cart.concat(folds,ligaments),false);}
+  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),epiglotticLigaments:ligamentReport,larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V23 elastic epiglottic attachment bands and V22 flexion; no clinical airway seal or flow calibration'};}
   return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,larynxDemand,diagnostics,setGaze,getGaze,setLids,getLids};
  }
- return {create,larynx,check,larynxState,swallowPhase,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
+ return {create,larynx,check,larynxState,swallowPhase,foldMesh,epiglotticLigaments,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
 })();
