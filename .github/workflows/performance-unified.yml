@@ -1,0 +1,27 @@
+name: Unified performance gate
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/*performance.cjs','tests/unified-upload.cjs','renderer.js','engine.js','.github/workflows/performance-unified.yml']
+  push:
+    branches: ['performance-v12-unified*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -e
+          for test in sdf muscle-contact disc cartilage organ-mesh organ-upload sculpt sculpt-worker adaptive; do
+            node tests/$test-performance.cjs
+          done
+          node tests/gpu-rigid-math.cjs
+          node tests/unified-upload.cjs
+          node tests/ligament-study.test.cjs
