@@ -153,6 +153,7 @@ const shoulderBoneIds=new Set([60,77,92,167,172,186]);
 const forearmBoneIds=new Set([90,99,154,193,77,172]);
 function contactDistance(f,x,y,z){const o=f.contactOrigin,u=f.contactAxes,dx=x-o[0],dy=y-o[1],dz=z-o[2];return sdfSample(f,u[0][0]*dx+u[0][1]*dy+u[0][2]*dz,u[1][0]*dx+u[1][1]*dy+u[1][2]*dz,u[2][0]*dx+u[2][1]*dy+u[2][2]*dz);}
 function restContact(f,x,y,z){return sdfSample(f,x,y,z);}
+const mp21RestTargets=typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.restContactTargetCache==='function'&&(typeof location==='undefined'||new URLSearchParams(location.search).get('restTargets')!=='0')?AnatomyRenderer.restContactTargetCache():null;
 function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneIds=new Set(),neckBoneIds=new Set()){
  if(!m.fit||!fields.length)return;
  const start=m.offset*6,end=start+m.v.length*2,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
@@ -160,8 +161,10 @@ function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneId
  const near=fields.filter(f=>(m.fit.region==='neck'?neckBoneIds:m.fit.region==='hand'||m.fit.region==='foot'?digitBoneIds:m.fit.region==='leg'?legBoneIds:m.fit.region==='forearm'?forearmBoneIds:shoulderBoneIds).has(f.id)&&f.worldBounds.every(([a,b],k)=>a<=hi[k]+12&&b>=lo[k]-12));if(!near.length)return;
  stats.meshes++;let changed=false;
  function target(f,i){let weight=0;for(let q=0;q<3;q++)if(m.fit.ids[m.fit.slots[i+q]]===f.id)weight+=m.fit.weights[i+q];if(weight<.85)return .2;const d=restContact(f,m.v[i],m.v[i+1],m.v[i+2]);return Math.min(.2,Math.max(-2,d));}
+ const cached=mp21RestTargets?near.map(f=>mp21RestTargets.get(m,f,()=>{const out=new Float64Array(m.v.length/3);for(let i=0;i<m.v.length;i+=3)out[i/3]=target(f,i);return out;})):null;
+ const targets=new Float64Array(near.length);
  for(let i=0,j=start;j<end;i+=3,j+=6){
-  const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;const targets=near.map(f=>target(f,i));
+  const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;for(let h=0;h<near.length;h++)targets[h]=cached?cached[h][i/3]:target(near[h],i);
   for(let pass=0;pass<4;pass++){let best=0,push=null;
    for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targets[h]-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;push=p.map(v=>v*scale);}
    if(!push)break;x+=push[0];y+=push[1];z+=push[2];const len=Math.hypot(x-ox,y-oy,z-oz);if(len>10){const q=10/len;x=ox+(x-ox)*q;y=oy+(y-oy)*q;z=oz+(z-oz)*q;break;}
@@ -178,6 +181,7 @@ function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneId
  for(let i=0,j=start;j<end;i+=3,j+=6){const len=Math.hypot(n[i],n[i+1],n[i+2]);if(len>1e-8){vertices[j+3]=n[i]/len;vertices[j+4]=n[i+1]/len;vertices[j+5]=n[i+2]/len;}}
 }
 const newContactStats=()=>({fields:[],meshes:0,corrected:0,penetratingBefore:0,penetratingAfter:0,maxBefore:0,maxAfter:0,maxShift:0});
+if(typeof window!=='undefined')window.anatomyMuscleRestTargets=()=>mp21RestTargets?.stats()||null;
 
 
 // M04: robust covariance-volume proxy for open low-LOD meshes. Not a physical volume measurement.
