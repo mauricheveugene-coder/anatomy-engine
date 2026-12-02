@@ -1682,7 +1682,7 @@ function createSurfaceSampleCache(sample,capacity=12000){
  return value;};
  return {sample:memo,stats:()=>({calls,hits,misses,bypassed,entries:cache.size,capacity})};
 }
-function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5,localFallback=false){
+function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5,localFallback=false,precisionFallback=false){
  const baseline=auditTopology(before),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
  let best=null,attempts=0;const rejected={topology:0,contact:0,noImprovement:0};
  const consider=(amount,window=null)=>{
@@ -1697,6 +1697,9 @@ function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5
  for(const amount of [1,.75,.5,.25,.125])consider(amount);
  // Only a failed global correction triggers bounded, coherent ring-local proposals.
  if(!best&&localFallback)for(const center of [.25,.5,.75])for(const amount of [1,.5,.25])consider(amount,{center,radius:.25});
+ // Last resort: at most eleven coherent, narrow ring windows, tested at two amplitudes.
+ // Preserve all accepted global/local candidates and never relax topology or contact guards.
+ if(!best&&localFallback&&precisionFallback){const centers=new Set();for(let i=1;i<=11;i++)centers.add(Math.max(1,Math.min(segments-1,Math.round(i*segments/12))));for(const ring of centers)for(const amount of [1,.5])consider(amount,{center:ring/segments,radius:1/segments,precision:true});}
  return best?{...best,accepted:true,attempts,rejected}:{data:before,amount:0,review:null,accepted:false,attempts,rejected};
 }
 function auditSurfacePair(before,after,segments,sides,sample,toleranceMm=.5,includeAttachmentStrips=false){
