@@ -1227,7 +1227,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   if(poseDrift>2||jump<1e-8)return remember(base);
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
   const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
-   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)),sample(mid(A,D)),sample(mid(B,C)));}return d;};
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   const rr=fresh.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(fresh[i],fresh[i+1]));
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals],q0=quality(auditTopology(base));
@@ -1273,7 +1273,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const rings=unpack(base),chosen=rings.slice(),centers=rings.map(r=>mul(r.reduce((a,p)=>add(a,p),[0,0,0]),1/S));
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
   const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
-   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)),sample(mid(A,D)),sample(mid(B,C)));}return d;};
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   const rr=rings.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(rings[i],rings[i+1]));
   const factors=Array(N+1).fill(1);
@@ -1328,7 +1328,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const rings=unpack(base),original=unpack(data),chosen=rings.slice(),scales=Array(N+1).fill(1);
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
   const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
-   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)),sample(mid(A,D)),sample(mid(B,C)));}return d;};
   const rr=rings.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(rings[i],rings[i+1]));
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   const score=d=>d.every(Number.isFinite)?d.reduce((n,x)=>n+Math.max(0,x)**2,0):Infinity;
@@ -1350,8 +1350,8 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(const k of [i-1,i]){
      const A=chosen[k],B=chosen[k+1],depth=before[k===i-1?1:2];
      for(let j=0;j<S;j++){
-      const n=(j+1)%S,p=A[j],d=A[n],b=B[j],c=B[n],pts=[mul(add(p,b),.5),mul(add(d,b),.5),mul(add(add(p,d),b),1/3),mul(add(add(d,c),b),1/3)];
-      for(let t=0;t<4;t++)if(depth[j*4+t]>1e-8){
+      const n=(j+1)%S,p=A[j],d=A[n],b=B[j],c=B[n],pts=[mul(add(p,b),.5),mul(add(d,b),.5),mul(add(add(p,d),b),1/3),mul(add(add(d,c),b),1/3),mul(add(p,d),.5),mul(add(b,c),.5)];
+      for(let t=0;t<6;t++)if(depth[j*6+t]>1e-8){
        const v=push(pts[t]);if(v?.length!==3||!v.every(Number.isFinite))continue;
        const projected=sub(v,mul(normal,dot(v,normal))),m=length(projected);if(m>mag){axis=unit(projected);mag=m;}
       }
@@ -1415,7 +1415,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals],q0=quality(auditTopology(base));
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
   const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
-   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)),sample(mid(A,D)),sample(mid(B,C)));}return d;};
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   // Pin contact-bearing sections and their immediate neighbors if the
   // original surface had a contact. Smooth only where clearance allows it.
@@ -1464,7 +1464,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const sample=p=>{queries++;return push.penetration(p);};
   const ringDepths=r=>r.map(sample);
   const spanDepths=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
-   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)),sample(mid(A,D)),sample(mid(B,C)));}return d;};
   const score=d=>d.every(Number.isFinite)?d.reduce((n,x)=>n+Math.max(0,x)**2,0):Infinity;
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   const refR=rings.map((r,i)=>i===0||i===N?[]:ringDepths(r)),refS=Array.from({length:N},(_,i)=>spanDepths(rings[i],rings[i+1]));
@@ -1533,7 +1533,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   // Re-read the exact packed coordinates (including Float32 rounding).
   const finalR=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(out.slice(k,k+3));}));
   const rs=finalR.map((r,i)=>i===0||i===N?[]:ringDepths(r)),ss=Array.from({length:N},(_,i)=>spanDepths(finalR[i],finalR[i+1]));
-  info.queries+= (N-1)*S+N*S*4;
+  info.queries+= (N-1)*S+N*S*6;
   if(!rs.every((d,i)=>safe(refR[i],d))||!ss.every((d,i)=>safe(refS[i],d)))return base;
   const all=[...rs,...ss].flat(),sum=score(all),prior=score([...refR,...refS].flat());
   if(!(sum<prior-1e-9))return base;
@@ -1610,14 +1610,14 @@ const AnatomyLigaments=Object.freeze((()=>{
     }if(!accepted||best<1e-10)break;
    }
   }
-  // C36: sample the spaces between rings as well as ring vertices. A thin
+  // C47: include circumferential edge midpoints as well as C36 span samples. A thin
   // bone can intersect a triangle even when every vertex is outside it.
   const spanPoints=(i,offset)=>{
    const a=rings[i],b=rings[i+1],oa=offset[i],ob=offset[i+1],out=[];
    const mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
    for(let j=0;j<S;j++){
     const k=(j+1)%S,A=add(a[j].slice(0,3),oa),D=add(a[k].slice(0,3),oa),B=add(b[j].slice(0,3),ob),C=add(b[k].slice(0,3),ob);
-    out.push(mid(A,B),mid(D,B),cent(A,D,B),cent(D,C,B));
+    out.push(mid(A,B),mid(D,B),cent(A,D,B),cent(D,C,B),mid(A,D),mid(B,C));
    }return out;
   };
   const spanDepths=(i,o)=>memo(spanCache[i],o[i].join(',')+';'+o[i+1].join(','),()=>spanPoints(i,o).map(sample));
