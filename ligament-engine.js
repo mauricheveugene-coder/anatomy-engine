@@ -684,7 +684,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const acceptable=q=>quality(q).every((v,i)=>v<=baseQuality[i]);
   const score=r=>{
    let worst=0,count=0,sum=0;
-   for(let i=1;i<segments-1;i++)for(const p of r[i]){
+   for(let i=1;i<segments;i++)for(const p of r[i]){
     const d=push.penetration(p.slice(0,3));
     if(!Number.isFinite(d))return [Infinity,Infinity,Infinity];
     const v=Math.max(0,d);if(v>1e-8)count++;worst=Math.max(worst,v);sum+=v*v;
@@ -710,7 +710,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   if(push.individual===true&&b){
    for(let pass=0;pass<2&&bestScore[0]>1e-8;pass++){
     let deepest=null,depth=0;
-    for(let i=1;i<segments-1;i++)for(const p of bestRings[i]){
+    for(let i=1;i<segments;i++)for(const p of bestRings[i]){
      const d=push.penetration(p.slice(0,3));if(Number.isFinite(d)&&d>depth){depth=d;deepest={i,p:p.slice(0,3)};}
     }
     if(!deepest)break;
@@ -758,19 +758,20 @@ const AnatomyLigaments=Object.freeze((()=>{
   }));
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
   const baseQuality=quality(auditTopology(data)),contacts=[];
-  for(let i=1;i<segments-1;i++)for(const p of rings[i])contacts.push(push.penetration(p.slice(0,3)));
+  for(let i=1;i<segments;i++)for(const p of rings[i])contacts.push(push.penetration(p.slice(0,3)));
   if(contacts.some(d=>!Number.isFinite(d)))return data;
   let best=data,error=Math.abs(current-ref);
-  for(const amount of [1,.75,.5,.25]){
+  // C34: include extra compensation for the fixed attachment sections.
+  for(const amount of [1,1.25,1.5,2,.75,.5,.25]){
    const candidate=rings.map((ring,i)=>{
     if(i===0||i===segments)return ring.map(p=>p.slice());
     const center=mul(ring.reduce((a,p)=>add(a,p.slice(0,3)),[0,0,0]),1/sides);
-    const taper=Math.min(1,i/2,(segments-i)/2),factor=1+(target-1)*amount*taper;
+    const h=Math.min(1,i/2,(segments-i)/2),taper=h*h*(3-2*h),factor=1+(Math.max(.65,Math.min(1.3,1+(target-1)*amount))-1)*taper;
     return ring.map(p=>[...add(center,mul(sub(p.slice(0,3),center),factor)),...p.slice(3)]);
    });
    let k=0,ok=true;
-   for(let i=1;i<segments-1;i++)for(const p of candidate[i]){
-    const d=push.penetration(p.slice(0,3));if(!Number.isFinite(d)||d>contacts[k]+1e-6)ok=false;k++;
+   for(let i=1;i<segments;i++)for(const p of candidate[i]){
+    const d=push.penetration(p.slice(0,3));if(!Number.isFinite(d)||Math.max(0,d)>Math.max(0,contacts[k])+1e-6)ok=false;k++;
    }
    if(!ok)continue;
    for(let i=1;i<segments;i++)for(let j=0;j<sides;j++){
