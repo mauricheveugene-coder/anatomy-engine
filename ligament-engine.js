@@ -1839,6 +1839,24 @@ function createPackedCache(){
  return {update,stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
 }
 
+// V13.6: render-only normal repair. Never alter positions, winding or routing decisions.
+function repairRenderNormals(data){
+ if(!data||data.length%18)throw Error('Invalid ligament triangle data');
+ let repaired=0,skipped=0,triangles=0;
+ for(let i=0;i<data.length;i+=18){
+  const ax=data[i+6]-data[i],ay=data[i+7]-data[i+1],az=data[i+8]-data[i+2],bx=data[i+12]-data[i],by=data[i+13]-data[i+1],bz=data[i+14]-data[i+2];
+  let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;const len=Math.hypot(x,y,z);
+  if(!Number.isFinite(len)||len<2e-8){skipped++;continue;}x/=len;y/=len;z/=len;
+  let changed=false;
+  for(let k=i+3;k<i+18;k+=6){let a=data[k],b=data[k+1],c=data[k+2],n=Math.hypot(a,b,c);
+   if(Number.isFinite(n)&&Math.abs(n-1)<=1e-3&&a*x+b*y+c*z>=-1e-5)continue;
+   if(!Number.isFinite(n)||n<1e-8){a=x;b=y;c=z;}else{a/=n;b/=n;c/=n;const d=a*x+b*y+c*z;if(d<.05){const t=.05-d;a+=t*x;b+=t*y;c+=t*z;}n=Math.hypot(a,b,c);if(n<1e-8){a=x;b=y;c=z;}else{a/=n;b/=n;c/=n;}}
+   data[k]=a;data[k+1]=b;data[k+2]=c;repaired++;changed=true;
+  }
+  if(changed)triangles++;
+ }
+ return {data,repaired,triangles,skipped};
+}
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
 function auditTopology(data){
  if(!data||data.length%18)throw Error('Invalid ligament triangle data');
@@ -1857,6 +1875,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,repairRenderNormals,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
