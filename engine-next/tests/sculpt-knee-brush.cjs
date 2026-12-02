@@ -4,7 +4,7 @@ const decode=s=>Uint8Array.from(Buffer.from(s,'base64')).buffer;
 const packed=new Int16Array(decode(raw)),positions=new Float32Array(packed.length*2);
 for(let i=0;i<packed.length/3;i++)for(let j=0;j<3;j++)positions[i*6+j]=packed[i*3+j]/10;
 const indices=new Uint16Array(decode(ix)),ligaments=require('../ligament-engine.js');
-const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview,createBrushIndex,createBrushRenderCache}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
+const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview,createBrushIndex,createBrushRenderCache,brushDirtyRect}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
 (async()=>{
  const {adapter,audit,models}=kneeBrushModels(bones,positions,indices,ligaments,createSkeletonAdapter,'next-knee-rest-fixture');
  assert.equal(models.length,6);assert.equal(audit.rows.length,16);
@@ -21,11 +21,13 @@ const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{k
    assert((await ctl.init({bone,pins,options:{widthMm:6}})).ok,'real bone init '+bone.name);
    const project=([x,y,z])=>[x,-z,y],cache=createBrushRenderCache(bone,project);
    bridge=createProtectedBrushPreview(bone,ctl,delta=>{
-    const stats=cache.apply(delta);deltaCount++;assert(stats.vertices<=bone.vertices.length);assert(stats.faces<=bone.tri.length/3);
+    const old=cache.p.map(p=>p.slice());const stats=cache.apply(delta);deltaCount++;assert(stats.vertices<=bone.vertices.length);assert(stats.faces<=bone.tri.length/3);
     for(let k=0;k<delta.indices.length;k++)frame[delta.indices[k]]=Array.from(delta.xyz.subarray(k*3,k*3+3));
     const projected=frame.map(project);assert.deepEqual(cache.p,projected);
     const faces=[];for(let i=0;i<bone.tri.length;i+=3){const ids=bone.tri.slice(i,i+3);faces.push({id:i/3,ids,depth:ids.reduce((s,j)=>s+projected[j][2],0),changed:ids.some(j=>frame[j].some((x,k)=>x!==bone.vertices[j][k]))});}
     faces.sort((a,b)=>a.depth-b.depth||a.id-b.id);assert.deepEqual(cache.orderedFaces(),faces);
+    const touched=faces.filter(f=>f.ids.some(j=>delta.indices.includes(j)));if(touched.length){const b=stats.dirtyBounds;for(const f of touched)for(const j of f.ids)for(const p of [old[j],projected[j]])assert(p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3]);const rect=[b[0]-6,b[1]-6,b[2]+6,b[3]+6],subset=cache.orderedFaces(rect);assert.deepEqual(subset,faces.filter(f=>{const ps=f.ids.map(j=>projected[j]);return Math.min(...ps.map(p=>p[0]))-6<=rect[2]&&Math.max(...ps.map(p=>p[0]))+6>=rect[0]&&Math.min(...ps.map(p=>p[1]))-6<=rect[3]&&Math.max(...ps.map(p=>p[1]))+6>=rect[1];}));}else assert.equal(stats.dirtyBounds,null);
+    assert.equal(brushDirtyRect(null,600,600),null);assert.deepEqual(brushDirtyRect([-1,-1,2,2],600,600),[0,0,8,8]);
    },{sparseFrames:true});
    // Select an unpinned vertex well away from every audited endpoint, using actual mesh coordinates.
    let free=-1,best=-1;for(let i=0;i<bone.vertices.length;i++){const p=bone.vertices[i],d=Math.min(...pins.map(j=>Math.hypot(...p.map((x,k)=>x-bone.vertices[j][k]))));if(d>best){best=d;free=i;}}
