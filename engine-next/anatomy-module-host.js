@@ -37,6 +37,7 @@ const catalog=[
    "collision"
   ],
   [
+   "muscle-core.js",
    "muscle-math.js",
    "muscle-preview.js",
    "muscle-groups.js",
@@ -69,6 +70,7 @@ const catalog=[
    "collision"
   ],
   [
+   "tendon-core.js",
    "tendon-worker.js"
   ]
  ],
