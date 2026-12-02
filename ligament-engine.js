@@ -1647,6 +1647,26 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
 // Read-only discrete surface audit; excludes attachment-adjacent rings.
 // Distances in mm. Negative signed distances indicate possible penetration.
 // Missing fields, untested poses, and between-sample intersections are not cleared.
+// V13.8: paired interior surface samples, excluding attachment strips and caps.
+// This is a sampled SDF audit, not an exact triangle/triangle intersection proof.
+function auditSurfacePair(before,after,segments,sides,sample,toleranceMm=.5){
+ if(!Number.isInteger(segments)||segments<3||!Number.isInteger(sides)||sides<3||before.length!==2*(segments+1)*sides*18||after.length!==before.length||typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid surface pair');
+ const weights=[[1,0,0],[0,1,0],[0,0,1],[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]],make=()=>({sampled:0,unknown:0,penetrating:0,maxDepthMm:0,vertexHits:0,interiorHits:0,deepest:null}),a=make(),b=make();let newlyPenetrating=0,worsened=0,improved=0,unknownPairs=0,maxIncreaseMm=0,anchorsUnchanged=true;
+ // Both end rings and caps retain exact positions; normals are not compared.
+ const eqPos=(k)=>[0,1,2].every(j=>Object.is(before[k+j],after[k+j]));
+ for(let i=2*segments*sides*18;i<before.length;i+=6)if(!eqPos(i))anchorsUnchanged=false;
+ const measure=(data,i,w,kind,out)=>{
+  const p=[0,1,2].map(k=>data[i+k]*w[0]+data[i+6+k]*w[1]+data[i+12+k]*w[2]);
+  const hit=sample(p),d=typeof hit==='number'?hit:hit?.distanceMm;if(!Number.isFinite(d)){out.unknown++;return null;}
+  out.sampled++;const depth=Math.max(0,-d-toleranceMm);if(depth>0){out.penetrating++;out[kind==='vertex'?'vertexHits':'interiorHits']++;if(-d>out.maxDepthMm){out.maxDepthMm=-d;out.deepest={pointMm:p,boneId:hit?.boneId??null,triangle:i/18,kind};}}return depth;
+ };
+ for(let i=2*sides*18;i<2*(segments-1)*sides*18;i+=18)for(let k=0;k<weights.length;k++){
+  const kind=k<3?'vertex':k<6?'edge':'centroid',x=measure(before,i,weights[k],kind,a),y=measure(after,i,weights[k],kind,b);
+  if(x===null||y===null){unknownPairs++;continue;}
+  if(x===0&&y>0)newlyPenetrating++;if(y>x+1e-6){worsened++;maxIncreaseMm=Math.max(maxIncreaseMm,y-x);}else if(x>y+1e-6)improved++;
+ }
+ return {before:a,after:b,unknownPairs,newlyPenetrating,worsened,improved,maxIncreaseMm,anchorsUnchanged,nonRegression:anchorsUnchanged&&unknownPairs===0&&worsened===0,attachmentStripsExcluded:true,exactIntersection:false};
+}
 function auditBand(b, sample, ring=false, toleranceMm=0.5,push=null,mechanics=false){
  if(typeof sample!=='function'||!Number.isFinite(toleranceMm)||toleranceMm<0)throw Error('Invalid ligament audit configuration');
  const segments=ring?b.path.length-1:12,sides=10,data=ring?ringMesh(b):mesh(b,segments,sides,push,mechanics);
@@ -1875,6 +1895,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,repairRenderNormals,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,repairRenderNormals,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,auditSurfacePair,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
