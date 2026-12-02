@@ -391,7 +391,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 12,
+    "unitSuites": 13,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -414,7 +414,8 @@
     "airwayV31": "ported; full regression not run",
     "studioV0352": "synthetic kidney fit, triangle self-contact and budget guard passed",
     "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed",
-    "c42": "source ported; integration checks pending"
+    "c42": "previous ligament suites rerun; temporal renderer wiring syntax checked, dynamic browser test pending",
+    "routeCore": "synthetic exact-cache, phase, scratch, length and radius checks passed"
   },
   "scheduler": {
     "limit": 1,
