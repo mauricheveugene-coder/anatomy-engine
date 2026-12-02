@@ -81,7 +81,7 @@ const AnatomySoftTissue=(()=>{
   for(let i=0;i<normal.length;i+=3){const l=Math.hypot(normal[i],normal[i+1],normal[i+2])||1;for(let k=0;k<3;k++)normal[i+k]*=sign/l;}
   return {normal,tri,volume:Math.abs(volume)};
  }
- function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status,swallowState=()=>larynxState(0)}){
+ function create({gl,mainProgram,headFrame,larynxFrame,restore,render,status,swallowState=()=>larynxState(0),larynxOffset=()=>[0,0,0]}){
   let gaze={yaw:0,pitch:0},gazeRevision=0,lids=[],lidVisible=false,closure=0,lidRevision=0,lidBuilds=0,lidUpdates=0;let program=null,eyes=[],loading=null,error='',showEyes=true,showNerves=false,eyeSelection=new Set(),nerveSelection=new Set(),eyeUploads=0,cartUploads=0,eyeDraws=0,cartDraws=0;
   const setup=(m,frame,center,eye)=>{const a=check(m);return {id:m.id,role:m.role,frame,center,eye,local:new Float32Array(m.v),normal:a.normal,tri:a.tri,out:new Float32Array(m.v.length*3),key:'',vbo:null,ebo:null};};
   const cart=larynx().map(m=>setup(m,larynxFrame,origin,false)),folds=['left','right'].map(side=>setup(foldMesh(side,larynxState(0)),larynxFrame,origin,false));let foldRevision=-1;
@@ -116,9 +116,9 @@ const AnatomySoftTissue=(()=>{
     const attrs=['pos','norm','localPos'].map(n=>gl.getAttribLocation(program,n));const base=gl.getUniformLocation(program,'base'),kind=gl.getUniformLocation(program,'kind');
     const order=group.filter(m=>m.role!=='cornea').concat(group.filter(m=>m.role==='cornea'));
     for(const m of order){if(!m.vbo){m.vbo=gl.createBuffer();m.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}
-     const f=m.frame.map(a=>a.now),key=f.flat().join(',')+(m.eye&&m.role!=='eyelid'?'|'+gazeRevision:!m.eye?'|'+throat.revision:''),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
+     const offset=m.eye?[0,0,0]:larynxOffset(),f=m.frame.map(a=>a.now),key=f.flat().join(',')+'|'+offset.join(',')+(m.eye&&m.role!=='eyelid'?'|'+gazeRevision:!m.eye?'|'+throat.revision:''),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));
      gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
-     if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];if(m.eye&&m.role!=='eyelid'&&(gaze.yaw||gaze.pitch)){const w=m.role==='optic-nerve'?nerveWeight(z):1,local={yaw:gaze.yaw*w,pitch:gaze.pitch*w},q=rotateGaze(p,local),r=rotateGaze(n,local);for(let k=0;k<3;k++){p[k]=q[k];n[k]=r[k];}}if(!m.eye&&m.role==='cartilage'){const q=cartilagePose(m.id,p,n,throat);for(let k=0;k<3;k++){p[k]=q.p[k];n[k]=q.n[k];}}for(let k=0;k<3;k++){m.out[j+k]=o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
+     if(key!==m.key){for(let i=0,j=0;i<m.local.length;i+=3,j+=9){const [x,y,z]=m.local.subarray(i,i+3),[nx,ny,nz]=m.normal.subarray(i,i+3),p=m.eye?[x,-z,y]:[x,y,z],n=m.eye?[nx,-nz,ny]:[nx,ny,nz];if(m.eye&&m.role!=='eyelid'&&(gaze.yaw||gaze.pitch)){const w=m.role==='optic-nerve'?nerveWeight(z):1,local={yaw:gaze.yaw*w,pitch:gaze.pitch*w},q=rotateGaze(p,local),r=rotateGaze(n,local);for(let k=0;k<3;k++){p[k]=q[k];n[k]=r[k];}}if(!m.eye&&m.role==='cartilage'){const q=cartilagePose(m.id,p,n,throat);for(let k=0;k<3;k++){p[k]=q.p[k];n[k]=q.n[k];}}for(let k=0;k<3;k++){m.out[j+k]=offset[k]+o[k]+axes[0][k]*(m.center[0]+p[0])+axes[1][k]*(m.center[1]+p[1])+axes[2][k]*(m.center[2]+p[2]);m.out[j+3+k]=axes[0][k]*n[0]+axes[1][k]*n[1]+axes[2][k]*n[2];m.out[j+6+k]=m.local[i+k];}}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.key=key;if(isEye)eyeUploads++;else cartUploads++;}
      attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.uniform3fv(base,palette[m.role]);gl.uniform1i(kind,kinds[m.role]);
      if(m.role==='cornea'){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
      gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);if(isEye)eyeDraws++;else cartDraws++;
@@ -127,9 +127,10 @@ const AnatomySoftTissue=(()=>{
    }catch(e){error=String(e.message||e);ui();}finally{gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(mainProgram);restore();}
   }
   function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible).concat(showEyes&&lidVisible?lids.filter(isVisible):[]),true);}
+  function larynxDemand(query,state=swallowState()){let demand=0;for(const m of cart){const f=m.frame.map(a=>a.now),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));for(let i=0;i<m.local.length;i+=3){const q=cartilagePose(m.id,Array.from(m.local.subarray(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state).p,p=o.map((x,k)=>x+axes[0][k]*(m.center[0]+q[0])+axes[1][k]*(m.center[1]+q[1])+axes[2][k]*(m.center[2]+q[2]));demand=Math.max(demand,query(...p));}}return demand;}
   function drawLarynx(){cartDraws=0;const state=swallowState();if(state.revision!==foldRevision){for(const m of folds){const mesh=foldMesh(m.id.startsWith('left')?'left':'right',state),checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}foldRevision=state.revision;}drawGroup(cart.concat(folds),false);}
   function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'M27 illustrative larynx motion; no clinical airway seal or flow calibration'};}
-  return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,diagnostics,setGaze,getGaze,setLids,getLids};
+  return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,larynxDemand,diagnostics,setGaze,getGaze,setLids,getLids};
  }
  return {create,larynx,check,larynxState,swallowPhase,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
 })();
