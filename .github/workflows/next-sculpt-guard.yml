@@ -10,6 +10,7 @@ on:
       - 'engine-next/tests/smart-relax.cjs'
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
+      - 'engine-next/tests/sculpt-engine-review.cjs'
       - '.github/workflows/next-sculpt-guard.yml'
   push:
     branches: [main]
@@ -22,6 +23,7 @@ on:
       - 'engine-next/tests/smart-relax.cjs'
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
+      - 'engine-next/tests/sculpt-engine-review.cjs'
       - '.github/workflows/next-sculpt-guard.yml'
 permissions:
   contents: read
@@ -40,3 +42,4 @@ jobs:
       - run: node engine-next/tests/smart-relax.cjs
       - run: node engine-next/tests/smart-collision.cjs
       - run: node engine-next/tests/sculpt-engine-bridge.cjs
+      - run: node engine-next/tests/sculpt-engine-review.cjs
