@@ -1316,7 +1316,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(base.slice(k,k+3));
   }));
   const centers=rings.map(r=>mul(r.reduce((a,p)=>add(a,p),[0,0,0]),1/S));
-  let queries=0;
+  let queries=0,prunedCandidates=0,rejectedEarly=0;
   const sample=p=>{queries++;return push.penetration(p);};
   const ringDepths=r=>r.map(sample);
   const spanDepths=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
@@ -1344,8 +1344,17 @@ const AnatomyLigaments=Object.freeze((()=>{
    const across=axis?unit(cross(normal,axis)):null;
    const refs=[refR[i],refS[i-1],refS[i]];
    function consider(candidate,f,area,dir){
-    const values=[ringDepths(candidate),spanDepths(chosen[i-1],candidate),spanDepths(candidate,chosen[i+1])],cost=values.reduce((n,d)=>n+score(d),0);
-    if((cost<best-1e-9||(selected&&Math.abs(cost-best)<=1e-9&&area>selectedArea+1e-8))&&values.every((d,j)=>safe(refs[j],d))){
+    // C43: all partial contact scores are nonnegative. Reject candidates
+    // as soon as the existing acceptance rule cannot possibly be satisfied.
+    const canWin=cost=>cost<best-1e-9||(selected&&cost<=best+1e-9&&area>selectedArea+1e-8);
+    if(!canWin(0)){prunedCandidates++;return;}
+    const builders=[()=>ringDepths(candidate),()=>spanDepths(chosen[i-1],candidate),()=>spanDepths(candidate,chosen[i+1])];
+    let cost=0;
+    for(let k=0;k<builders.length;k++){
+     const d=builders[k]();cost+=score(d);
+     if(!safe(refs[k],d)||!canWin(cost)){rejectedEarly++;return;}
+    }
+    if(cost<best-1e-9||(selected&&Math.abs(cost-best)<=1e-9&&area>selectedArea+1e-8)){
      best=cost;selected=candidate;factor=f;selectedArea=area;isDirectional=dir;
     }
    }
@@ -1363,7 +1372,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    }
    if(selected){chosen[i]=selected;scales[i]=factor;directional[i]=isDirectional;}
   }
-  info.queries=(info.queries||0)+queries;info.localCompressionAccepted=false;
+  info.queries=(info.queries||0)+queries;info.candidatePruning={prunedCandidates,rejectedEarly};info.localCompressionAccepted=false;
   if(scales.every(f=>f===1))return base;
   const out=base.slice(),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
   const baseQuality=quality(auditTopology(base));
