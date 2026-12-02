@@ -235,7 +235,7 @@ function ligamentPushFor(b,individual=false,packed=null){
  const a=(b.A||b.path?.[0]).now,z=(b.B||b.path?.at(-1)).now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL','PCL-AL','PCL-PM'].includes(b.id)?14:8);
  const min=a.map((x,k)=>Math.min(x,z[k])),max=a.map((x,k)=>Math.max(x,z[k]));
  if(packed)for(let i=0;i<packed.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],packed[i+k]);max[k]=Math.max(max[k],packed[i+k]);}
- const near=shoulderFields.filter(f=>f.id>=0&&f.id<bones.length&&f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=min[k]-pad&&lo<=max[k]+pad));
+ const near=(mp23Enabled?mp23SdfIndex.query(min,max,pad):shoulderFields.filter(f=>f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=min[k]-pad&&lo<=max[k]+pad))).filter(f=>f.id>=0&&f.id<bones.length);
  const push=p=>{
   let best=null,mag=0;
   for(const f of near){
@@ -710,7 +710,7 @@ const anatomyMeshes=anatomyMeshData.filter(([name])=>/FJ(?:146[78]|151[23]|147[7
 for(const m of anatomyMeshes){const p=m.points,n=p.length/4;let lo=[0,0,0],hi=[0,0,0],nl=0,nh=0;const adj=Array.from({length:n},()=>new Set());for(let i=0;i<m.faces.length;i+=3){const a=m.faces[i],b=m.faces[i+1],c=m.faces[i+2];adj[a].add(b).add(c);adj[b].add(a).add(c);adj[c].add(a).add(b);}for(let i=0;i<n;i++){const w=p[i*4+3];if(w<.25){nl++;for(let k=0;k<3;k++)lo[k]+=p[i*4+k];}if(w>.75){nh++;for(let k=0;k<3;k++)hi[k]+=p[i*4+k];}}m.lo=lo.map((x,k)=>nl?x/nl:p[k]);m.hi=hi.map((x,k)=>nh?x/nh:p[k]);m.adj=adj.map(a=>Uint32Array.from(a));m.tmp=new Float32Array(n*3);}
 // Bone-local fitted ellipsoid proxies, segmented along the longest bounding axis.
 let collisionVisualDirty=true;
-function sdfCandidates(pos){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],pos[i+k]);hi[k]=Math.max(hi[k],pos[i+k]);}return shoulderFields.filter(f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=lo[k]-12&&a<=hi[k]+12));}
+const mp23SdfIndex=typeof createSdfBroadPhase==='function'?createSdfBroadPhase():null;const mp23Enabled=c20Enabled&&!!mp23SdfIndex&&new URLSearchParams(location.search).get('sdfTree')!=='0';window.anatomySdfBroadPhase=()=>({enabled:mp23Enabled,...mp23SdfIndex?.stats()});function sdfCandidates(pos){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],pos[i+k]);hi[k]=Math.max(hi[k],pos[i+k]);}return mp23Enabled?mp23SdfIndex.query(lo,hi,12):shoulderFields.filter(f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=lo[k]-12&&a<=hi[k]+12));}
 const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyFieldData].map(([id,o,n,data])=>({id,o,n,d:new Int16Array(AnatomyRenderer.decodeBase64(data).buffer),frame:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))}));
 
 // Register lightweight pose frames before the first pose, without decoding regional grids.
@@ -724,7 +724,7 @@ window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regi
 function requestSelectedSdf(){if(regionError)preloadSdf();}
 // Camera-only frames must not rebuild world-space collision bounds.
 let c20SdfPose=-1,c20SdfFields=-1,c20SdfRebuilds=0,c20SdfCacheHits=0;const sdfFrameCache=new WeakMap();let sdfFrameUpdates=0,sdfFrameReuses=0;
-function prepareSdfContact(){if(c20Enabled&&c20SdfPose===c20PoseRevision&&c20SdfFields===c20FieldRevision){c20SdfCacheHits++;return;}for(const f of shoulderFields){if(refreshSdfFrame(f,sdfFrameCache,!c20Enabled))sdfFrameUpdates++;else sdfFrameReuses++;}c20SdfPose=c20PoseRevision;c20SdfFields=c20FieldRevision;c20SdfRebuilds++;}
+function prepareSdfContact(){if(c20Enabled&&c20SdfPose===c20PoseRevision&&c20SdfFields===c20FieldRevision){c20SdfCacheHits++;return;}for(const f of shoulderFields){if(refreshSdfFrame(f,sdfFrameCache,!c20Enabled))sdfFrameUpdates++;else sdfFrameReuses++;}if(mp23Enabled)mp23SdfIndex.refresh(shoulderFields);c20SdfPose=c20PoseRevision;c20SdfFields=c20FieldRevision;c20SdfRebuilds++;}
 function resolveCollision(m){const pos=m.pos,near=sdfCandidates(pos);for(let i=0;i<pos.length;i+=3){const w=m.points[i/3*4+3];if(Math.min(w,1-w)<=(m.del?.001:.02))continue;for(let pass=0;pass<(m.del?5:3);pass++){let best=0,bx=0,by=0,bz=0;for(const f of near){if(!sdfContainsWorld(f,pos[i],pos[i+1],pos[i+2]))continue;const v=sdfPush(f,pos[i],pos[i+1],pos[i+2]);if(v){const d=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];if(d>best){best=d;[bx,by,bz]=v;}}}if(!best)break;const pin=Math.max(0,Math.min(1,Math.min(w,1-w)*18));const free=Math.min(1,Math.max(0,(Math.min(w,1-w)-(m.del?.001:.02))/(m.del?.009:.025)));pos[i]+=bx*free;pos[i+1]+=by*free;pos[i+2]+=bz*free;}}}
 let showCollision=false, sdfVisualCount=0;
 const sdfVisualBuf=gl.createBuffer(), sdfSurfaceCache=new Map();
