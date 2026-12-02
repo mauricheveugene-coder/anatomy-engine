@@ -1194,6 +1194,51 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let i=0;i<data.length;i+=18){const a=data.slice(i,i+3),d=data.slice(i+6,i+9),z=data.slice(i+12,i+15),n=unit(cross(sub(d,a),sub(z,a)));for(const k of [3,9,15])for(let j=0;j<3;j++)data[i+k+j]=n[j];}
   return data;
  }
+ // C35: conservative default contact pass for any packed ring mesh,
+ // including high-resolution study, annular and nuchal surfaces.
+ // Move full cross sections, preserve all cap coordinates and reject regression.
+ function autoContactPacked(data,N,S,push){
+  if(typeof push?.penetration!=='function'||N<2||data.length!==2*(N+1)*S*18)return data;
+  const rings=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
+   const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(data.slice(k,k+6));
+  }));
+  const offsets=Array.from({length:N+1},()=>[0,0,0]);
+  const depths=(i,o)=>rings[i].map(p=>push.penetration(add(p.slice(0,3),o)));
+  const score=d=>d.every(Number.isFinite)?d.reduce((a,x)=>a+Math.max(0,x)**2,0):Infinity;
+  for(let i=1;i<N;i++){
+   const base=depths(i,offsets[i]);let best=score(base);if(!Number.isFinite(best)||best<1e-10)continue;
+   const limit=6*Math.min(1,i/2,(N-i)/2);
+   for(let pass=0;pass<4;pass++){
+    let force=null,mag=0;
+    for(const p of rings[i]){const v=push(add(p.slice(0,3),offsets[i]));if(v?.length===3&&v.every(Number.isFinite)&&length(v)>mag){force=v;mag=length(v);}}
+    if(!force||mag<1e-6)break;
+    let accepted=false;
+    for(const step of [1,.5,.25]){
+     let o=add(offsets[i],mul(force,Math.min(step,2*step/mag)));const d=length(o);if(d>limit)o=mul(o,limit/d);
+     const next=depths(i,o),value=score(next);
+     if(value<best-1e-9&&next.every((v,j)=>Math.max(0,v)<=Math.max(0,base[j])+1e-6)){offsets[i]=o;best=value;accepted=true;break;}
+    }if(!accepted||best<1e-10)break;
+   }
+  }
+  if(!offsets.some(o=>length(o)>1e-8))return data;
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseline=quality(auditTopology(data));
+  for(const amount of [1,.5,.25]){
+   const out=data.slice(),map=(i,j)=>add(rings[i][j].slice(0,3),mul(offsets[i],amount));
+   let ok=true;for(let i=1;i<N&&ok;i++){const base=depths(i,[0,0,0]),next=depths(i,mul(offsets[i],amount));ok=next.every((v,j)=>Number.isFinite(v)&&Math.max(0,v)<=Math.max(0,base[j])+1e-6);}
+   if(!ok)continue;
+   for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
+    if(length(offsets[i])+length(offsets[i+1])<1e-8)continue;
+    const k=(j+1)%S,pts=[map(i,j),map(i,k),map(i+1,j),map(i,k),map(i+1,k),map(i+1,j)],start=(i*S+j)*36;
+    for(let t=0;t<6;t+=3){
+     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),p0=Array.from(data.slice(start+t*6,start+t*6+3)),p1=Array.from(data.slice(start+(t+1)*6,start+(t+1)*6+3)),p2=Array.from(data.slice(start+(t+2)*6,start+(t+2)*6+3)),old=cross(sub(p1,p0),sub(p2,p0));
+     if(length(n)<1e-7||dot(unit(n),unit(old))<-.15){ok=false;break;}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    }
+   }
+   if(ok&&quality(auditTopology(out)).every((v,i)=>v<=baseline[i]))return out;
+  }return data;
+ }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
   const s=state(b),q=bandMechanics(b).crossSectionScale,bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
@@ -1530,7 +1575,10 @@ function createSpine(bones,vertices,anchor,chain){
    const a=landmark(aId,kind,side,true),b=landmark(bId,kind,side,false),restLength=length(sub(b.point,a.point));
    if(restLength<.5||restLength>100||a.distance>25||b.distance>25)throw Error('Spinal registration '+id+' '+restLength.toFixed(2)+' mm; residual '+a.distance.toFixed(1)+'/'+b.distance.toFixed(1));
    const continuous=kind==='ALL'||kind==='PLL'||kind==='SSL';
-   function jointAnchor(bone,point){if(!continuous)return anchor(bone,point);const key=kind+':'+bone;if(!shared.has(key))shared.set(key,anchor(bone,point));return shared.get(key);}
+   function jointAnchor(bone,point){if(!continuous)return anchor(bone,point);const key=kind+':'+bone;if(!shared.has(key)){
+    // ALL sits on the anterior body, not with its centre buried in the cortex.
+    let p=point;if(kind==='ALL'){const q=bounds.get(bone),half=Math.max(4,Math.min(11,(q.max[0]-q.min[0])*.16)),near=q.pts.filter(v=>Math.abs(v[0]-point[0])<=half+1&&Math.abs(v[2]-point[2])<=3);const y=near.reduce((m,v)=>Math.min(m,v[1]),point[1]);p=[point[0],Math.min(point[1],y)-1.5,point[2]];}
+    shared.set(key,anchor(bone,p));}return shared.get(key);}
    const A=jointAnchor(aId,a.point),B=jointAnchor(bId,b.point),axis=anchor(aId,add(a.point,[0,10,0]));
    const size=bone=>{const q=bounds.get(bone);return q.max[0]-q.min[0];},clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
    const widthAt=bone=>kind==='ALL'?clamp(size(bone)*.16,4,11):kind==='PLL'?clamp(size(bone)*.095,2.4,6):kind==='LF'?clamp(size(bone)*.085,2.7,6):kind==='SSL'?clamp(size(bone)*.035,1.3,2.7):width;
@@ -1538,7 +1586,7 @@ function createSpine(bones,vertices,anchor,chain){
    const depthAt=bone=>kind==='SSL'?1.05*(chain.indexOf(bone)<6?.65:chain.indexOf(bone)<18?.85:1):h;
    const surfaceProfile={kind,continuous,widthA:widthAt(aId),widthB:widthAt(bId),depthA:depthAt(aId),depthB:depthAt(bId)};
    const sharedSeams=continuous?[sharedSeam(kind,aId,A),sharedSeam(kind,bId,B)]:null;
-   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow:continuous?0:bow,restLength,registrationMm:[a.distance,b.distance],surfaceProfile,sharedSeams});
+   bands.push({id,name,side:side===0?'midline':side>0?'left':'right',region,A,B,axis,bones:[aId,bId],width,depth,bow:continuous?0:bow,restLength:length(sub(B.rest,A.rest)),registrationMm:[a.distance,b.distance],surfaceProfile,sharedSeams});
   }catch(error){errors.push({id,region,message:String(error.message||error)});}
  }
  for(let i=0;i<chain.length-1;i++){
@@ -1919,6 +1967,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
