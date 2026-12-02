@@ -57,3 +57,7 @@ Cache reports union of old and new projected bounds of all incident faces. Knee 
 ## 1.5 — dynamic projected face grid
 
 Index projected face AABBs in 32 px cells; update memberships only for touched incident faces, deduplicate candidates and retain exact padded AABB filtering and painter order. Oversized face/query ranges use conservative fallback, with at most 256 memberships per ordinary face. 681 isolated synthetic checks passed, including relocation, restoration, oversized faces, queries and stale membership removal. Same 4 mm fixture dirty rectangle: 128/800 face bounds candidates, 72 painted candidates unchanged. Added 15 query parity checks per emitted real-knee frame to CI. Index trades memory for reduced search; no device benchmark, browser pixel parity, runtime integration, permanent geometry edits or SDF regeneration. No external dependencies.
+
+## 1.6 — conservative knee attachment neighborhoods
+
+Expand audited exact legacy knee endpoints to the union of all incident faces and their vertices. Pass expanded hard pins to existing worker and transition guard; display protected faces in green. This is a geometric one-ring neighborhood, not an anatomically validated insertion footprint or articular surface. Ten synthetic checks passed, including invalid indices, isolated endpoints and budget failure. Six real knee fixtures now verify exact region membership and immobility of expanded pins, pending CI. No permanent mesh changes, full muscle/tendon coverage, SDF rebuild, main integration or external assets.
