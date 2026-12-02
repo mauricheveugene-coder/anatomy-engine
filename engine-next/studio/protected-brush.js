@@ -15,13 +15,14 @@ function createBrushIndex(vertices){
   ids.sort((a,b)=>a-b);return {ids,visited:h-l};
  }};
 }
-function createProtectedBrushPreview(bone,controller,onFrame){
+function createProtectedBrushPreview(bone,controller,onFrame,{sparseFrames=false}={}){
  if(!bone?.revision||!Array.isArray(bone.vertices)||!bone.vertices.length||!bone.vertices.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!controller||typeof onFrame!=='function')throw Error('Invalid brush session');
  const baseline=bone.vertices.map(p=>p.slice()),revision=bone.revision;
  const index=createBrushIndex(baseline);
  const displayed=baseline.map(p=>p.slice());let previous=[],sequence=0,closed=false;
- function restore(){for(const i of previous)displayed[i]=baseline[i].slice();previous=[];}
- function emit(){onFrame(displayed.map(p=>p.slice()));}
+ const dirty=new Set();
+ function restore(){for(const i of previous){displayed[i]=baseline[i].slice();if(sparseFrames)dirty.add(i);}previous=[];}
+ function emit(){if(!sparseFrames){onFrame(displayed.map(p=>p.slice()));return;}const ids=Uint32Array.from([...dirty].sort((a,b)=>a-b)),xyz=new Float64Array(3*ids.length);for(let k=0;k<ids.length;k++)xyz.set(displayed[ids[k]],3*k);dirty.clear();onFrame({indices:ids,xyz});}
  async function brush({center,radiusMm,displacement}={}){
   if(closed)return {ok:false,reason:'brush-closed'};
   const ticket=++sequence;
@@ -42,10 +43,23 @@ function createProtectedBrushPreview(bone,controller,onFrame){
   if(!r?.ok){emit();return r||{ok:false,reason:'worker-error'};}
   if(r.sourceRevision!==revision||!(r.indices instanceof Uint32Array)||!(r.xyz instanceof Float64Array)||r.indices.length!==ids.length||r.xyz.length!==3*ids.length||!r.indices.every((j,k)=>j===ids[k])||!r.xyz.every(Number.isFinite)){emit();return {ok:false,reason:'invalid-preview'};}
   previous=ids;
-  for(let k=0;k<ids.length;k++)displayed[ids[k]]=[r.xyz[k*3],r.xyz[k*3+1],r.xyz[k*3+2]];
+  for(let k=0;k<ids.length;k++){displayed[ids[k]]=[r.xyz[k*3],r.xyz[k*3+1],r.xyz[k*3+2]];if(sparseFrames)dirty.add(ids[k]);}
   emit();return r;
  }
  return {brush,reset(){if(closed)return;sequence++;restore();emit();},close(){if(closed)return;sequence++;closed=true;restore();emit();controller.close();}};
+}
+// Projection and incidence cache for a fixed-topology preview; never mutates source geometry.
+function createBrushRenderCache(bone,project){
+ const base=bone.vertices.map(p=>p.slice()),p=base.map(project),changed=new Uint8Array(base.length),adj=Array.from(base,()=>[]),faces=[];
+ for(let i=0;i<bone.tri.length;i+=3){const ids=bone.tri.slice(i,i+3),id=faces.length;faces.push({id,ids,depth:ids.reduce((s,j)=>s+p[j][2],0),changed:false});for(const j of ids)adj[j].push(id);}
+ function apply({indices,xyz}){
+  if(!(indices instanceof Uint32Array)||!(xyz instanceof Float64Array)||xyz.length!==indices.length*3||!xyz.every(Number.isFinite)||!indices.every((j,k)=>j<base.length&&(!k||j>indices[k-1])))throw Error('Invalid render delta');
+  const touched=new Set();
+  for(let k=0;k<indices.length;k++){const j=indices[k],v=Array.from(xyz.subarray(k*3,k*3+3));p[j]=project(v);changed[j]=Number(v.some((x,l)=>x!==base[j][l]));for(const f of adj[j])touched.add(f);}
+  for(const id of touched){const f=faces[id];f.depth=f.ids.reduce((s,j)=>s+p[j][2],0);f.changed=f.ids.some(j=>changed[j]);}
+  return {vertices:indices.length,faces:touched.size};
+ }
+ return {p,apply,orderedFaces:()=>faces.slice().sort((a,b)=>a.depth-b.depth||a.id-b.id)};
 }
 function protectedBrushFixture(){
  const vertices=[],tri=[],pins=[],size=21,step=2;
@@ -53,4 +67,4 @@ function protectedBrushFixture(){
  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const a=y*size+x;tri.push(a,a+1,a+size,a+1,a+size+1,a+size);}
  return {bone:{revision:'protected-brush-fixture-v1',vertices,tri},pins};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex};
+if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache};
