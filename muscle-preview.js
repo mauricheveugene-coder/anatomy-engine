@@ -166,7 +166,7 @@ function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneId
  for(let i=0,j=start;j<end;i+=3,j+=6){
   const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;for(let h=0;h<near.length;h++)targets[h]=cached?cached[h][i/3]:target(near[h],i);
   for(let pass=0;pass<4;pass++){let best=0,push=null;
-   for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targets[h]-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;push=p.map(v=>v*scale);}
+   for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targets[h]-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z,d);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;push=p.map(v=>v*scale);}
    if(!push)break;x+=push[0];y+=push[1];z+=push[2];const len=Math.hypot(x-ox,y-oy,z-oz);if(len>10){const q=10/len;x=ox+(x-ox)*q;y=oy+(y-oy)*q;z=oz+(z-oz)*q;break;}
   }
   let after=0;for(let h=0;h<near.length;h++){const f=near[h];if(sdfContainsWorld(f,x,y,z))after=Math.max(after,targets[h]-contactDistance(f,x,y,z));}
