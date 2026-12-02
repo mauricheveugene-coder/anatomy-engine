@@ -26,4 +26,5 @@ jobs:
           node tests/unified-upload.cjs
           node tests/unified-layout.cjs
           node tests/sculpt-gpu-lifecycle.cjs
+          node tests/engine-lifecycle.cjs
           node tests/ligament-study.test.cjs
