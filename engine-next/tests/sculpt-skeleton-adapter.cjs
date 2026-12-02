@@ -18,6 +18,7 @@ function tests(adapterFactory,plan,assets){
  const free=m.vertices.findIndex((p,i)=>!a.pinsByBone[74].includes(i));same.vertices[free][0]+=.001;const review=adapter.reviewPatch(74,same,a);eq(review.ok&&review.requiresSdfRebuild&&review.requiresDependentReview,'unpinned change requires review');
  eq(adapter.reviewPatch(74,same,{...a,sourceRevision:'wrong'}).ok===false,'stale audit');
  same.tri[0]=same.tri[0]===0?1:0;eq(adapter.reviewPatch(74,same,a).reason==='topology-changed','topology veto');
+ const tamper=a.pinsByBone[74].slice();a.pinsByBone[74]=[free];same.tri=m.tri.slice();same.vertices=m.vertices.map(p=>p.slice());same.vertices[pin][0]+=.001;eq(adapter.reviewPatch(74,same,a).reason==='knee-anchor-moved','audit pin tampering cannot bypass');a.pinsByBone[74]=tamper;
  const p=plan(Object.keys(a.pinsByBone).map(Number),{manifest,embeddedIds,sourceRevision:'fixture',targetRevision:'next'});
  eq(p.rows.length===6&&p.rows.every(r=>r.embedded)&&p.missing.length===0,'real embedded SDF mapping');eq(!p.readyForCommit&&!p.cacheClearOnlySufficient,'no false freshness');
  const q=plan([999],{manifest,embeddedIds,sourceRevision:'fixture',targetRevision:'next'});eq(q.missing[0]===999&&!q.readyForCommit,'missing field veto');
