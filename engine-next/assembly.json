@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.10-modular-v22",
+  "version": "0.2.11-modular-v23",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -214,7 +214,13 @@
     "tests/sdf-cache-memory.cjs",
     "tests/skeleton-transfer.cjs",
     "tests/frame-power.cjs",
-    "tests/graphics-calibration.cjs"
+    "tests/graphics-calibration.cjs",
+    "renderer.js",
+    "abdominal-v50.js",
+    "thoracic-v60.js",
+    "thoracic-v70.js",
+    "tests/camera-cull.cjs",
+    "tests/camera-ligament-clusters.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -618,6 +624,21 @@
       "syntax": "renderer and engine parsed",
       "browser": "not run",
       "iphone": "not measured"
+    },
+    "v23": {
+      "camera": {
+        "checked": 1000,
+        "rejected": 890,
+        "retained": 110,
+        "reentry": true,
+        "indexedBounds": true,
+        "materialRanges": true,
+        "rigidBounds": true
+      },
+      "clusters": "material split, dirty refit, reentry and nonfinite fail-open passed",
+      "syntax": "nine runtime JS files parsed",
+      "browser": "not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -634,7 +655,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 baseline execution; GPU dental, MP14 extended culling and idle refinement remaining; root CI and device checks"
+    "C50 baseline execution; GPU dental, remaining MP14 atlas/face/airway/digestive paths and idle refinement; root CI and device checks"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

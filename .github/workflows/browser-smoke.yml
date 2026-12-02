@@ -43,3 +43,5 @@ jobs:
           node engine-next/tests/skeleton-transfer.cjs
           node engine-next/tests/frame-power.cjs
           node engine-next/tests/graphics-calibration.cjs
+          node engine-next/tests/camera-cull.cjs
+          node engine-next/tests/camera-ligament-clusters.cjs
