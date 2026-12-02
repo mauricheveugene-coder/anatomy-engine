@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {create}=require('../anatomy-mobile-scheduler.js');
+let t=0;const s=create({clock:()=>t}),events=[];let release;
+s.submit('ligament',done=>{release=done;events.push('ligament')});
+s.submit('tendon',done=>{events.push('old');done()});
+s.submit('tendon',done=>{events.push('new');done()});
+s.submit('muscle',done=>{events.push('muscle');done()});
+assert.deepEqual(events,['ligament']);t=20;assert.equal(s.stats().oldestActiveMs,20);
+assert.equal(release(),true);assert.equal(release(),false);
+assert.deepEqual(events,['ligament','new','muscle']);assert.equal(s.stats().peakActive,1);assert.equal(s.stats().replaced,1);
+s.suspend(true);s.submit('cancel',done=>{events.push('cancel');done()});s.cancel('cancel');s.suspend(false);assert(!events.includes('cancel'));
+let error=false;s.submit('bad',()=>{throw Error('test')},()=>{error=true});assert(error);assert.equal(s.stats().active.length,0);assert.equal(s.stats().failed,1);
+console.log('PASS mobile scheduler: bounded concurrency, coalescing, cancellation, failure release');
