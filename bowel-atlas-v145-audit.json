@@ -1,0 +1,88 @@
+{
+  "version": "V145 atlas bowel study",
+  "testedBaseCommit": "8e977544f5211954e52cf4a7633937110e285eac",
+  "license": "CC BY-SA 2.1 Japan (mirror terms retained); BodyParts3D, Copyright 2008 Life Science Integrated Database Center",
+  "source": [
+    {
+      "fma": 7207,
+      "sourceSha": "1b438582942997aa2d2c9dcfb770e9c18c17ed2b",
+      "vertices": 15780,
+      "triangles": 31468
+    },
+    {
+      "fma": 7208,
+      "sourceSha": "2110d3366166981640049ff6932e8c9aad6ad409",
+      "vertices": 15689,
+      "triangles": 31250
+    }
+  ],
+  "registration": {
+    "method": "T12 bounding center translation, no scaling or sculpting; rigid lumbar frame for display",
+    "shiftMm": [
+      -0.0451,
+      0.34215,
+      -13.94003
+    ]
+  },
+  "quality": {
+    "vertices": 31469,
+    "triangles": 62718,
+    "nonfinite": 0,
+    "invalid": 0,
+    "degenerate": 0,
+    "duplicates": 0,
+    "boundary": 0,
+    "nonmanifold": 0,
+    "winding": 0
+  },
+  "boneAudit": {
+    "structures": 1,
+    "bones": 206,
+    "boneTriangles": 312029,
+    "candidates": 10,
+    "checked": 10,
+    "separated": 10,
+    "contacts": [],
+    "unresolvedPairs": [],
+    "work": 338
+  },
+  "organSurfacePairs": [
+    {
+      "id": "abdominal/liver",
+      "status": "no-surface-contact"
+    },
+    {
+      "id": "abdominal/pancreas",
+      "status": "no-surface-contact"
+    },
+    {
+      "id": "abdominal/bladder",
+      "status": "no-surface-contact"
+    },
+    {
+      "id": "digestive/duodenum",
+      "status": "surface-contact"
+    },
+    {
+      "id": "digestive/colon",
+      "status": "surface-contact"
+    }
+  ],
+  "jejunoilealSurfaceContact": [
+    {
+      "a": "atlas/7208",
+      "b": "atlas/7207",
+      "status": "surface-contact"
+    }
+  ],
+  "mockGL": {
+    "passed": true,
+    "draws": 3,
+    "created": 6,
+    "deleted": 4,
+    "oldTriangles": 7712,
+    "atlasTriangles": 62718,
+    "revertedTriangles": 7712
+  },
+  "limitations": "Opt-in neutral study only. No containment, self triangle, full pose, browser or iPhone validation. Anatomical endpoints and colon/duodenum intersections not classified or corrected; no centerline length measured from source. Existing procedural bowel remains default. No heart, lungs, diaphragm or bone geometry changes."
+}
