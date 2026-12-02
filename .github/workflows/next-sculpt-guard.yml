@@ -12,6 +12,10 @@ on:
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
       - 'engine-next/tests/sculpt-native-adapters.cjs'
+      - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
+      - 'engine-next/tests/sculpt-knee-brush.cjs'
+      - 'engine-next/skeleton-data.js'
+      - 'engine-next/ligament-engine.js'
       - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
   push:
@@ -27,6 +31,10 @@ on:
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
       - 'engine-next/tests/sculpt-native-adapters.cjs'
+      - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
+      - 'engine-next/tests/sculpt-knee-brush.cjs'
+      - 'engine-next/skeleton-data.js'
+      - 'engine-next/ligament-engine.js'
       - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
 permissions:
@@ -48,3 +56,5 @@ jobs:
       - run: node engine-next/tests/sculpt-engine-bridge.cjs
       - run: node engine-next/tests/sculpt-engine-review.cjs
       - run: node engine-next/tests/sculpt-native-adapters.cjs
+      - run: node engine-next/tests/sculpt-skeleton-adapter.cjs
+      - run: node engine-next/tests/sculpt-knee-brush.cjs
