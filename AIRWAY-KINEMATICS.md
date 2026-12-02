@@ -1,0 +1,2 @@
+# Airway motion revision
+Existing V13 geometry retained. Independent illustrative thyroid tilt, cricoid displacement and arytenoid motion; tracheal cartilage components use interpolated orthonormal transforms and soft walls blend toward the T4 frame. Compound rings remain grouped, not individually segmented. No calibrated physiological range, airway seal, seam or collision validation. Tests exercise 15 synthetic frame/phase combinations, not actual clinical motion. No external assets copied.

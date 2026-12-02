@@ -44,7 +44,8 @@ const AnatomySoftTissue=(()=>{
   return {id:side+'-vocal-fold',role:'vocal-fold',v,tri};
  }
  function cartilagePose(id,p,n,state){if(id==='epiglottis'){const a=-65*state.epiglottis*Math.PI/180,c=Math.cos(a),s=Math.sin(a),y=p[1]+15,z=p[2]-28;return {p:[p[0],-15+y*c-z*s,28+y*s+z*c],n:[n[0],n[1]*c-n[2]*s,n[1]*s+n[2]*c]};}
-  if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
+  if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]-2*(state.lift||0)],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
+  if(/cuneiform/.test(id)){const f=state.closure||0;return {p:[p[0]*(1-.06*f),p[1]+.6*f,p[2]-1.2*(state.lift||0)],n};}
   return {p,n};
  }
 
