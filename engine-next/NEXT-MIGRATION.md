@@ -63,3 +63,7 @@ Extended selected ligament audit to at most four muscle pairs by default with sh
 
 ## 0.2.4 — Modular V16
 Synchronize C48 bounded exact sample cache. Reconcile main and modular history without touching the root deployment: identical overlapping Studio blobs preserved; assembly groups merged. Static release gate checks local script paths, offline cache inventory and runtime module registry. Browser/iPhone remain pending.
+
+
+## 0.2.5 — Modular V17
+C49 normal repair, 552 repository geometry checks across controlled transforms. Startup diagnostic; retry service worker registration after failure. Next Chromium/WebKit smoke and release gates wired to existing browser workflow; no local browser execution due unavailable repository network. No production deployment.

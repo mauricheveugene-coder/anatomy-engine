@@ -588,6 +588,14 @@ const AnatomyLigaments=Object.freeze((()=>{
  function packBandRings(rings,s,segments,sides){
   const out=[];for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
   for(let j=0;j<sides;j++){const k=(j+1)%sides;const pa=rings[0][j].slice(0,3),pd=rings[0][k].slice(0,3),pb=rings[segments][j].slice(0,3),pc=rings[segments][k].slice(0,3),na=unit(cross(sub(pd,s.a),sub(pa,s.a))),nz=unit(cross(sub(pb,s.z),sub(pc,s.z))),a=[...s.a,...na],z=[...s.z,...nz],A=[...pa,...na],D=[...pd,...na],B=[...pb,...nz],C=[...pc,...nz];out.push(...a,...D,...A,...z,...B,...C);}
+  // C49: preserve vertex positions and shared seams; repair only shading
+  // normals facing behind their actual triangle on strongly twisted sections.
+  for(let i=0;i<out.length;i+=18){
+   const ax=out[i+6]-out[i],ay=out[i+7]-out[i+1],az=out[i+8]-out[i+2],bx=out[i+12]-out[i],by=out[i+13]-out[i+1],bz=out[i+14]-out[i+2];
+   const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,m=Math.hypot(nx,ny,nz);
+   if(m<1e-8||!Number.isFinite(m))continue;
+   for(let j=i+3;j<i+18;j+=6)if((out[j]*nx+out[j+1]*ny+out[j+2]*nz)/m< -1e-5){out[j]=nx/m;out[j+1]=ny/m;out[j+2]=nz/m;}
+  }
   return out;
  }
  // Select only a correction that preserves baseline topology quality.
