@@ -119,12 +119,11 @@ function m37Pose(){
  for(const p of q.ribs)moveBones([p.id],p.pivot,p.axis,p.t);
  if(q.sternum>=0&&q.sternumShift.some(Boolean))moveBones([q.sternum],[0,0,0],[1,0,0],0,q.sternumShift);
 }
-function m37Schedule(value){
- if(!Number.isFinite(value))return;
- m37Target=m37Enabled?Math.round(Math.max(0,Math.min(1,value))*10)/10:0;
- if(m37Frame||m37Target===m37Phase)return;
- m37Frame=requestAnimationFrame(()=>{m37Frame=0;if(m37Target===m37Phase)return;m37Phase=m37Target;m37Updates++;applyPose();});
-}
+const mp26cPoseQueueStats={requests:0,coalesced:0,flushes:0,breathUpdates:0,twistUpdates:0,empty:0};let mp26cTwistPending=false,mp26cCapturePending=false;
+function mp26cQueuePose(){mp26cPoseQueueStats.requests++;if(m37Frame){mp26cPoseQueueStats.coalesced++;return;}m37Frame=requestAnimationFrame(()=>{m37Frame=0;const breath=m37Target!==m37Phase,twist=mp26cTwistPending,capture=mp26cCapturePending;mp26cTwistPending=false;mp26cCapturePending=false;if(!breath&&!twist){mp26cPoseQueueStats.empty++;return;}if(breath){m37Phase=m37Target;m37Updates++;mp26cPoseQueueStats.breathUpdates++;}if(twist)mp26cPoseQueueStats.twistUpdates++;applyPose();if(capture)captureFeet();mp26cPoseQueueStats.flushes++;});}
+function schedulePose(capture=false){mp26cTwistPending=true;mp26cCapturePending||=capture;mp26cQueuePose();}
+function m37Schedule(value){if(!Number.isFinite(value))return;m37Target=m37Enabled?Math.round(Math.max(0,Math.min(1,value))*10)/10:0;if(m37Target===m37Phase)return;mp26cQueuePose();}
+window.anatomyPhysicsQueue=()=>({...mp26cPoseQueueStats,pending:!!m37Frame,twistPending:mp26cTwistPending,breathPending:m37Target!==m37Phase});
 window.anatomyM37=()=>({enabled:m37Enabled,phase:m37Phase,target:m37Target,updates:m37Updates,registered:m37Plan.parts.length,moving:m37Plan.parts.filter(p=>p.angle>0).length,sternum:m37Plan.sternum,...m37Commands(m37Plan,m37Phase),method:'approximate posterior mesh pivots; 6 mm local chord cap; no validated collision/contact solver'});
 window.anatomyM37Enable=value=>{m37Enabled=!!value;m37Schedule(window.anatomyM37LatestBreath??0);return m37Enabled;};
 window.anatomyM37Breath=value=>{window.anatomyM37LatestBreath=value;m37Schedule(value);};
@@ -1002,7 +1001,7 @@ function ikView(){const w=c.clientWidth,h=c.clientHeight,f=statureFactor(),s=fit
 function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}=v;const x=p[0]*ca+(p[1]+100)*sa,z=-p[0]*sa+(p[1]+100)*ca,y=(p[2]-782.895)*cp-z*sp;const qx=x*cr-y*sr,qy=x*sr+y*cr;return [w/2+qx*f*s*mag+panX,h/2-(-.88+(qy+853.375)*f*2*s/h)*mag*h/2+panY]}
 function drawIK(){const view=ikView();for(const h of ikHandles){const [x,y]=projectIK(h.a.now,view);ctx.beginPath();ctx.arc(x,y,h.r,0,Math.PI*2);ctx.lineWidth=7;ctx.strokeStyle=`rgba(75,190,255,${ringOpacity/100})`;ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;ctx.stroke();if(h.twist){ctx.beginPath();ctx.arc(x,y,h.r+5,-1.1,-.3);ctx.stroke();}ctx.beginPath();ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();}}
 function startIK(e){const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,view=ikView();let best=null,dist=Infinity;for(const h of ikHandles){const p=projectIK(h.a.now,view),d=Math.hypot(x-p[0],y-p[1]);if(d<=h.r+9&&d<dist){best=h;dist=d}}if(!best)return false;stopPoseLoop(true);stopCamera();const p=projectIK(best.a.now,view);ikDrag={id:e.pointerId,h:best,dx:p[0]-x,dy:p[1]-y,twist:!!best.twist&&dist>=best.r-7,cx:p[0],cy:p[1],angle:Math.atan2(y-p[1],x-p[0])};c.setPointerCapture(e.pointerId);return true}
-function queueIK(e){const r=c.getBoundingClientRect(),d=ikDrag,x=e.clientX-r.left,y=e.clientY-r.top;if(d.twist){const angle=Math.atan2(y-d.cy,x-d.cx),delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));d.angle=angle;const m=d.h.twist,old=m.value;m.value=Math.max(m.lo,Math.min(m.hi,m.value+delta*180/Math.PI));syncJoint(false);if(d.h===pelvisHandle){constrainPelvisRotation(m,old);syncJoint(false);applyPose()}else{schedulePose();if(footLocks.some(f=>f.h===d.h))requestAnimationFrame(captureFeet)}return;}ikTarget={h:d.h,x:x+d.dx,y:y+d.dy};if(ikQueued)return;ikQueued=true;requestAnimationFrame(()=>{ikQueued=false;const t=ikTarget;ikTarget=null;if(t&&zoomMode)solveIK(t)})}
+function queueIK(e){const r=c.getBoundingClientRect(),d=ikDrag,x=e.clientX-r.left,y=e.clientY-r.top;if(d.twist){const angle=Math.atan2(y-d.cy,x-d.cx),delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));d.angle=angle;const m=d.h.twist,old=m.value;m.value=Math.max(m.lo,Math.min(m.hi,m.value+delta*180/Math.PI));syncJoint(false);if(d.h===pelvisHandle){constrainPelvisRotation(m,old);syncJoint(false);applyPose()}else{schedulePose(footLocks.some(f=>f.h===d.h))}return;}ikTarget={h:d.h,x:x+d.dx,y:y+d.dy};if(ikQueued)return;ikQueued=true;requestAnimationFrame(()=>{ikQueued=false;const t=ikTarget;ikTarget=null;if(t&&zoomMode)solveIK(t)})}
 function solveIK(t){if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView();ikProbe=true;try{for(let n=0;n<4;n++){applyPose();const p=projectIK(t.h.a.now,view),ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=ms.map(m=>{const old=m.value,snapshot=ms.map(q=>q.value),step=old+1<=m.hi?1:-1;m.value=Math.max(m.lo,Math.min(m.hi,old+step));const actual=m.value-old;if(!actual)return [0,0];applyPose();const q=projectIK(t.h.a.now,view);ms.forEach((v,i)=>{if(v!==m)v.value=snapshot[i]});m.value=old;ms.forEach((v,i)=>v.value=snapshot[i]);return [(q[0]-p[0])/actual,(q[1]-p[1])/actual]});const [u,v]=ikSolve2(J,ex,ey);ms.forEach((m,i)=>m.value=Math.max(m.lo,Math.min(m.hi,m.value+Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v)))));}}finally{ikProbe=false;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
 ;(()=>{
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a),z=[0,0,0];
@@ -1048,7 +1047,7 @@ bend.addEventListener('pointerdown',()=>stopPoseLoop(true),true);
 bend.addEventListener('input',()=>stopPoseLoop(true),true);
 document.getElementById('v6move')?.addEventListener('click',()=>stopPoseLoop(true),true);
 window.anatomyPosePlayback=()=>({selected:poseSelect.value,playing:poseLoop,phase:posePhase});
-window.anatomyUpdateBusy=()=>poseLoop||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
+window.anatomyUpdateBusy=()=>poseLoop||mp26cTwistPending||!!bendFrame||!!bendTarget||!!ikDrag||!!ikTarget||!!cameraFrame||pointers.size>0||!!growthDrag;
 poseUI();
 
 const structureSelections={bone:selectedBones,muscle:muscleSelections,cartilage:cartilageSelections,ligament:ligamentSelections,organ:organSelections,nerve:nerveSelections,vascular:new Set(),lymph:new Set()};
