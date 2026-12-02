@@ -1,3 +1,4 @@
+(()=>{
 // Anatomy modular platform V1. Original coordination layer; no external dependencies.
 'use strict';
 const catalog=[
@@ -200,3 +201,5 @@ function createRuntime(catalog,clock=()=>performance.now()){
 const api=Object.freeze({create:clock=>createRuntime(catalog,clock),createRuntime});
 if(typeof window!=='undefined')window.AnatomyModuleHost=api;
 if(typeof module!=='undefined')module.exports=api;
+
+})();
