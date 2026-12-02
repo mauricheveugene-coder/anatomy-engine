@@ -377,7 +377,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 9,
+    "unitSuites": 10,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -394,7 +394,8 @@
     "workerAudit": "simulated worker lifecycle passed; real browser not run",
     "cartilageEquivalenceSteps": 700,
     "airwayV30": "source and regression test ported; full test not run",
-    "studioV0351": "ported; new test not run"
+    "studioV0351": "eight-step kidney synthetic fit and open-surface volume guard passed",
+    "c40": "existing ligament suites rerun; clear synthetic geometry smoke passed"
   },
   "scheduler": {
     "limit": 1,
