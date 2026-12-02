@@ -19,5 +19,26 @@ function auditPair(a,b,api,{maxTriangles=12000,maxWork=30000}={}){
  const r=api.audit([expand(a),expand(b)],{maxWork,maxPairs:1,includeWithinSystem:true});
  return {...result,status:r.results[0]?.status||'unresolved',work:r.work,quality:r.quality,scope:'surface intersection only; intended interfaces and containment not classified'};
 }
-const api=Object.freeze({descriptor,overlaps,auditPair});if(typeof window!=='undefined')window.AnatomyTissueAudit=api;if(typeof module!=='undefined')module.exports=api;
+// Shared total budgets, not one full budget for every pair.
+function auditMany(a,others,api,{maxPairs=4,maxTriangles=12000,maxWork=30000}={}){
+ if(!Number.isInteger(maxPairs)||maxPairs<1||maxPairs>8||!Number.isInteger(maxTriangles)||maxTriangles<1||maxTriangles>24000||!Number.isInteger(maxWork)||maxWork<0||maxWork>120000)throw Error('Invalid batch limits');
+ let work=0,triangles=0,checked=0;const results=[];
+ for(const b of others){if(!a.valid||!b.valid){results.push({a:a.id,b:b.id,status:'invalid-geometry'});continue;}if(!overlaps(a,b)){results.push({a:a.id,b:b.id,status:'separate-bounds'});continue;}
+ if(checked>=maxPairs||work>=maxWork||triangles+a.triangles+b.triangles>maxTriangles){results.push({a:a.id,b:b.id,status:'budget-exceeded'});continue;}
+ const r=auditPair(a,b,api,{maxTriangles:maxTriangles-triangles,maxWork:maxWork-work});checked++;triangles+=r.triangles;work+=r.work||0;results.push(r);}
+ const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
+ return {status:'batch',checkedPairs:checked,work,triangles,counts,results,complete:results.every(r=>['surface-contact','no-surface-contact','separate-bounds'].includes(r.status)),scope:'sampled endpoint surface audit; no containment classification'};
+}
+// A conservative final gate for the existing experimental clearance preview.
+function guardBand(before,after,N,S,bonePenalty,volume,{maxVolumeChange=.05,maxShift=2}={}){
+ if(before.length!==after.length||before.length!==2*(N+1)*S*18)return {ok:false,reason:'layout'};
+ const cap=N*S*36,baseVolume=volume(before),nextVolume=volume(after);
+ if(!Number.isFinite(baseVolume)||!Number.isFinite(nextVolume)||baseVolume<=0||Math.abs(nextVolume/baseVolume-1)>maxVolumeChange)return {ok:false,reason:'volume',baseVolume,nextVolume};
+ for(let i=cap;i<before.length;i++)if(before[i]!==after[i])return {ok:false,reason:'attachment-caps'};
+ let samples=0;
+ for(let i=0;i<cap;i+=18){for(let j=0;j<18;j+=6){if(Math.hypot(after[i+j]-before[i+j],after[i+j+1]-before[i+j+1],after[i+j+2]-before[i+j+2])>maxShift+1e-5)return {ok:false,reason:'displacement'};}
+ for(const w of [[1,0,0],[0,1,0],[0,0,1],[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]]){const p=d=>[0,1,2].map(k=>w[0]*d[i+k]+w[1]*d[i+6+k]+w[2]*d[i+12+k]);const x=bonePenalty(p(before)),y=bonePenalty(p(after));samples++;if(!Number.isFinite(x)||!Number.isFinite(y))return {ok:false,reason:'unknown-bone-coverage',samples};if(y>x+1e-6)return {ok:false,reason:'bone-contact',samples};}}
+ return {ok:true,baseVolume,nextVolume,samples};
+}
+const api=Object.freeze({descriptor,overlaps,auditPair,auditMany,guardBand});if(typeof window!=='undefined')window.AnatomyTissueAudit=api;if(typeof module!=='undefined')module.exports=api;
 })();
