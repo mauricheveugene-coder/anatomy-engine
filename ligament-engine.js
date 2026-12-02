@@ -785,7 +785,7 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Bone-owned attachment orientation. The existing anatomical seeds remain
  // unchanged; a nearby surface normal guides the rest footprint only when
  // compatible with the original band direction. Soft endpoints are excluded.
- function registerAttachments(groups,bones,vertices,anchor){
+ function registerAttachments(groups,bones,vertices,anchor,indices=null){
   const frames=new Map();
   function frame(id){if(!frames.has(id))frames.set(id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)));return frames.get(id);}
   function surface(id,p){let best=Infinity,n=null;for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){const dx=vertices[i]-p[0],dy=vertices[i+1]-p[1],dz=vertices[i+2]-p[2],d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;n=[vertices[i+3],vertices[i+4],vertices[i+5]];}}return {distance:Math.sqrt(best),normal:n&&length(n)>.5?unit(n):null};}
@@ -794,9 +794,69 @@ const AnatomyLigaments=Object.freeze((()=>{
    b.attachmentFrames=[b.A,b.B].map((a,i)=>{
     if(i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)))return null;
     const id=b.bones[i],q=surface(id,a.rest);if(q.distance>.5)return null;
-    return {frame:frame(id),normal:q.normal,distanceMm:q.distance};
+    const result={frame:frame(id),normal:q.normal,distanceMm:q.distance};
+    // Pilot: original indexed bone surface around knee ligament insertions.
+    if(indices&&['ACL','PCL','MCL','LCL'].includes(b.id)&&q.normal){
+     const triangles=[],bone=bones[id],origin=a.rest;
+     for(let k=bone[4];k<bone[4]+bone[5];k+=3){
+      const tri=[0,1,2].map(j=>Array.from(vertices.slice((bone[6]+indices[k+j])*6,(bone[6]+indices[k+j])*6+3)));
+      if(tri.some(p=>length(sub(p,origin))<=24))triangles.push(tri);
+     }
+     result.surfaceTriangles=triangles;result.footprintCache=new Map();
+    }
+    return result;
    });
   }
+ }
+ // Bone-conforming enthesis: project the full rim onto the original indexed
+ // bone surface, cache in rest coordinates and feather the elastic transition.
+ // Shape is a procedural approximation, not a measured anatomical footprint.
+ function conformStudyFootprints(b,points,N,S){
+  const smooth=x=>x*x*(3-2*x);
+  for(const end of [0,1]){
+   const f=b.attachmentFrames?.[end],anchor=end?b.B:b.A;
+   if(!f?.surfaceTriangles?.length)continue;
+   const F=f.frame.map(a=>a.now),axes=F.slice(1).map(p=>sub(p,F[0]));
+   const toRest=p=>axes.map(x=>dot(sub(p,F[0]),x));
+   const toNow=p=>add(F[0],axes.reduce((a,x,i)=>add(a,mul(x,p[i])),[0,0,0]));
+   const cap=Array.from({length:S},(_,j)=>toRest(points[(end?N:0)*S+j]));
+   const key=cap.map(p=>p.map(x=>Math.round(x*1000)).join(',')).join(';');
+   let fitted=f.footprintCache.get(key);
+   if(fitted===undefined){
+    const o=anchor.rest,normal=unit(f.normal),capNormal=unit(cross(sub(cap[0],o),sub(cap[Math.floor(S/4)],o)));
+    const n=dot(capNormal,normal)<0?mul(normal,-1):normal,axis=cross(capNormal,n),sin=length(axis),cos=dot(capNormal,n);
+    const rotate=p=>sin<1e-8?p:add(add(mul(p,cos),mul(cross(mul(axis,1/sin),p),sin)),mul(axis,dot(axis,p)*(1-cos)/(sin*sin)));
+    function project(p){
+     let best=Infinity,hit=null;
+     for(const [a,d,c] of f.surfaceTriangles){
+      const ab=sub(d,a),ac=sub(c,a),h=cross(n,ac),det=dot(ab,h);
+      if(Math.abs(det)<1e-8)continue;
+      const v=sub(p,a),u=dot(v,h)/det;if(u< -1e-6||u>1+1e-6)continue;
+      const q=cross(v,ab),w=dot(n,q)/det;if(w< -1e-6||u+w>1+1e-6)continue;
+      const t=dot(ac,q)/det;
+      if(Math.abs(t)<best&&Math.abs(t)<=5){best=Math.abs(t);hit=add(p,mul(n,t));}
+     }
+     return hit;
+    }
+    fitted=null;
+    for(const fan of [1.12,1,.85,.7]){
+     const candidate=cap.map(p=>project(add(o,mul(rotate(sub(p,o)),fan))));
+     if(candidate.some(p=>!p))continue;
+     if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
+     if(candidate.some((p,j)=>dot(cross(sub(p,o),sub(candidate[(j+1)%S],o)),n)<1e-7))continue;
+     fitted=candidate;break;
+    }
+    if(f.footprintCache.size>=8)f.footprintCache.clear();
+    f.footprintCache.set(key,fitted);
+   }
+   if(!fitted)continue;
+   const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
+   const span=Math.max(2,Math.round(N*.25));
+   for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
+    for(let j=0;j<S;j++)points[row*S+j]=add(points[row*S+j],mul(delta[j],k));
+   }
+  }
+  return points;
  }
  function attachmentBasis(b,end,twist=0){
   const f=b.attachmentFrames?.[end];if(!f||!b.A.rest||!b.B.rest||!b.axis.rest)return null;
@@ -1592,6 +1652,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
