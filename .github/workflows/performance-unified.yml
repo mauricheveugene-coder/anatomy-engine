@@ -34,3 +34,4 @@ jobs:
           node tests/sculpt-local-normals.cjs
           node tests/sculpt-remesh-worker.cjs
           node tests/ligament-study.test.cjs
+          node tests/merge-preservation-performance.cjs
