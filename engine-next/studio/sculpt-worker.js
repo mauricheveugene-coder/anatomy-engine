@@ -4,7 +4,7 @@ if(typeof require==='function'&&typeof module!=='undefined'){
  F=require('./surface-fit.js');G=require('./geometry-guard.js');P=require('./sculpt-worker-protocol.js');R=require('./smart-remesh.js');A=require('./sculpt-native-adapters.js');
  send=m=>parentPort.postMessage(m);subscribe=fn=>parentPort.on('message',fn);
 }else{
- importScripts('./surface-fit.js','./geometry-guard.js','./sculpt-worker-protocol.js','./smart-remesh.js');
+ importScripts('./surface-fit.js','./geometry-guard.js','./sculpt-worker-protocol.js','./smart-remesh.js','./sculpt-native-adapters.js');
  F=globalThis.AnatomySurfaceFit;G=globalThis.AnatomyGeometryGuard;P=globalThis.AnatomySculptProtocol;R=globalThis.AnatomySmartRemesh;A=globalThis.AnatomySculptNative;
  send=m=>self.postMessage(m);subscribe=fn=>self.addEventListener('message',e=>fn(e.data));
 }
