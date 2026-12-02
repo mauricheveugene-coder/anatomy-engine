@@ -382,7 +382,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 11,
+    "unitSuites": 12,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -403,7 +403,8 @@
     "c40": "existing ligament suites rerun; clear synthetic geometry smoke passed",
     "dentalEquivalenceSteps": 121,
     "airwayV31": "ported; full regression not run",
-    "studioV0352": "ported; new test pending"
+    "studioV0352": "numerical self-contact regression passed",
+    "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed"
   },
   "scheduler": {
     "limit": 1,
