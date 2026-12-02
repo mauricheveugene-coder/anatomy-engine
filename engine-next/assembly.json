@@ -164,12 +164,13 @@
     "studio/surface-fit.js",
     "studio/version.json",
     "tests/airway-v13.cjs",
-    "tests/studio-surface-fit.cjs"
+    "tests/studio-surface-fit.cjs",
+    "tests/ligament-c37-integration.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
   ],
-  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained.",
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained. C37 contact telemetry, airway V28 and Studio 0.35.0 synchronized; no full airway runtime test.",
   "runtimeModules": [
     {
       "id": "skeleton",
@@ -368,12 +369,19 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 5,
+    "unitSuites": 7,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
     "mainPublished": false,
-    "muscleTendonEquivalenceCases": 360
+    "muscleTendonEquivalenceCases": 360,
+    "studioSurfaceFit": {
+      "beforeRms": 1.2279901617565059,
+      "afterRms": 0.5342837668868052,
+      "iterations": 5,
+      "syntheticDistortion": true
+    },
+    "airwayV28": "source and regression test ported; full test not run"
   },
   "scheduler": {
     "limit": 1,
