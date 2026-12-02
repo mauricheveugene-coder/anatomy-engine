@@ -133,7 +133,10 @@
         "tests/smart-relax.cjs",
         "studio/smart-collision.js",
         "tests/smart-collision.cjs",
-        "studio/SMART-COLLISION.md"
+        "studio/SMART-COLLISION.md",
+        "studio/sculpt-engine-bridge.js",
+        "tests/sculpt-engine-bridge.cjs",
+        "studio/SCULPT-ENGINE-BRIDGE.md"
       ]
     },
     {
@@ -191,6 +194,13 @@
       "runtimeIntegration": false,
       "containmentVerified": false,
       "sweptVerified": false
+    },
+    "bridge": {
+      "version": "0.1.0",
+      "status": "experimental",
+      "scope": "world-space mesh snapshots, both attachment ends pinned, strict contact veto, staged patch with stale snapshot rejection",
+      "runtimeIntegration": false,
+      "engineAdaptersImplemented": false
     }
   }
 }
