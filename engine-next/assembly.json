@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.14-modular-v26",
+  "version": "0.2.15-modular-v27",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -226,7 +226,8 @@
     "digestive-v70.js",
     "tests/camera-packed-layers.cjs",
     "tests/idle-refinement.cjs",
-    "tests/pose-work.cjs"
+    "tests/pose-work.cjs",
+    "tests/mp27-next.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -694,6 +695,37 @@
       "v25Browser": "Chromium/WebKit Next smoke steps passed; overall run cancelled; root browser failure",
       "browser": "V26 not run",
       "iphone": "not measured"
+    },
+    "v27": {
+      "mp27": {
+        "cadence": [
+          {
+            "hz": 60,
+            "fps60": 300,
+            "fps30": 150
+          },
+          {
+            "hz": 90,
+            "fps60": 300,
+            "fps30": 150
+          },
+          {
+            "hz": 120,
+            "fps60": 300,
+            "fps30": 150
+          },
+          {
+            "hz": 144,
+            "fps60": 300,
+            "fps30": 150
+          }
+        ],
+        "partialBoundsReentry": true
+      },
+      "v26IndependentCI": "17/17 passed, run 46910129347",
+      "v26Browser": "Chromium/WebKit Next smoke passed; root failed 494 vs 493",
+      "browser": "V27 not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -710,7 +742,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "GPU dental; root CI; V26 browser and device FPS validation"
+    "GPU dental; shared upload scratch MP25 and hidden buffers MP26; deferred tube optimization not present; root CI; V27 browser and device FPS validation"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

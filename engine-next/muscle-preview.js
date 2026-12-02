@@ -938,6 +938,7 @@ function update(){const external=getBreath?.();if(Number.isFinite(external)&&ext
     const audit=m35EdgeAudit(m,g.vertices),index=m35Quality.findIndex(x=>x.id===m.id);if(index>=0)m35Quality[index]=audit;else m35Quality.push(audit);
     breathUploads++;breathVertices+=m.v.length/3;
    }else continue;
+   if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.packedBounds==='function'){m.cameraBounds=AnatomyRenderer.packedBounds(g.vertices,6,m.offset,m.v.length/3);}
    if(!bound){gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);bound=true;}
    const start=m.offset*6;gl.bufferSubData(gl.ARRAY_BUFFER,start*4,g.vertices.subarray(start,start+m.v.length*2));
   }}

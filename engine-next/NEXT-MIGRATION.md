@@ -95,3 +95,6 @@ One-shot 450 ms idle refinement, guarded by visibility/context/interaction and p
 
 ## 0.2.14 — Modular V26
 Adapt MP22–MP24: synchronous IK probes bypass global pose invalidation; committed poses retain dirty flags, while nasal and dental geometry invalidate only when exact attached frames change. Cache static thoracic topology, preserving original bone order. `poseWork=0` restores original invalidation behavior (topology cache remains). Synthetic checks: POSE_WORK {"topologyCases":12,"unchangedRegionChecks":200,"probes":100,"commits":1,"nasal":{"changed":1,"reused":101},"dental":{"changed":3,"reused":100}}. V25 independent CI 16/16 passed (46899857781); Chromium and WebKit Next smoke passed, overall browser run cancelled and root browser step failed. V26 browser/device unverified, no deployment.
+
+## 0.2.15 — Modular V27
+Port MP27 phase-aware frame scheduler and refit preview muscle bounds after partial orbit/breath updates. Deferred tube path not present in Next and not ported. Synthetic checks: MP27_NEXT {"cadence":[{"hz":60,"fps60":300,"fps30":150},{"hz":90,"fps60":300,"fps30":150},{"hz":120,"fps60":300,"fps30":150},{"hz":144,"fps60":300,"fps30":150}],"partialBoundsReentry":true}. V26 independent CI 17/17 passed; Chromium and WebKit Next smoke passed, root browser failed expected 493 vs 494. V27 browser/device unverified, no deployment.

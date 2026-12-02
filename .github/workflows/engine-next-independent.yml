@@ -66,3 +66,6 @@ jobs:
       - name: pose-work.cjs
         if: always()
         run: node engine-next/tests/pose-work.cjs
+      - name: mp27-next.cjs
+        if: always()
+        run: node engine-next/tests/mp27-next.cjs
