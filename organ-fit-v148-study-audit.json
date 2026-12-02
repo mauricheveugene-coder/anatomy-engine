@@ -1,0 +1,84 @@
+{
+  "version": "V148-study",
+  "baseCommit": "0cb8c949ef55363701b122cf19a4100835f566d3",
+  "method": "V147 actual abdominal+thoracic+digestive runtime meshes with neutral skeletal anchors; triangle BVH checks at respiratory samples 0, 0.5, 1. Spleen candidate compared as a separately translated atlas surface (not attached to breathing frame), against posed neighboring meshes. 27 translations x=[0,4,8], y=[-4,0,4], z=[0,4,8] mm. Eight best candidates passed neutral full-resolution bone surface tests. No continuous motion or containment test.",
+  "rightKidney": {
+    "before": [
+      [
+        "right-adrenal",
+        "liver",
+        "right-ureter"
+      ],
+      [
+        "liver",
+        "right-ureter"
+      ],
+      [
+        "liver",
+        "right-ureter"
+      ]
+    ],
+    "after": [
+      [
+        "right-adrenal",
+        "liver",
+        "right-ureter"
+      ],
+      [
+        "right-adrenal",
+        "liver",
+        "right-ureter"
+      ],
+      [
+        "right-adrenal",
+        "liver",
+        "right-ureter"
+      ]
+    ],
+    "interpretation": "Additional detected right adrenal surface contact at breath 0.5 and 1; whether physiologically intended or undesirable penetration is not classified. No new diaphragm or digestive surface contact detected. V147 runtime integrated, further correction required."
+  },
+  "spleen": {
+    "source": "BodyParts3D FMA7196, atlas part in studio/organs-v145-atlas.json, CC BY-SA 2.1 JP",
+    "vertices": 4510,
+    "triangles": 9016,
+    "quality": {
+      "nonfinite": 0,
+      "invalid": 0,
+      "degenerate": 0,
+      "duplicates": 0,
+      "boundary": 0,
+      "nonmanifold": 0,
+      "winding": 0
+    },
+    "baselineAtAllPhases": [
+      "left-kidney",
+      "stomach",
+      "diaphragm"
+    ],
+    "unshiftedCandidateAtAllPhases": [
+      "left-adrenal",
+      "stomach",
+      "diaphragm"
+    ],
+    "testedTranslations": 27,
+    "selected": false,
+    "reason": "No tested translation avoids additional left adrenal surface contact; retain current runtime spleen until gland geometry and interfaces are corrected."
+  },
+  "adrenalSources": {
+    "license": "BodyParts3D, Copyright 2008 Life Science Integrated Database Center, CC BY-SA 2.1 Japan, https://creativecommons.org/licenses/by-sa/2.1/jp/",
+    "mirrorLicense": "https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/blob/main/LICENSE_content",
+    "right": {
+      "fma": "FMA15629",
+      "blob": "02c16afdd734eafc16cee6203ea0ff5d21c04c9d",
+      "bytes": 493784
+    },
+    "left": {
+      "fma": "FMA15630",
+      "blob": "378d4c91ba04d25c80623a07f377d873eed85f8a",
+      "bytes": 989484
+    },
+    "anatomicalReference": "https://www.ncbi.nlm.nih.gov/books/NBK482264/",
+    "blocker": "GitHub connector cannot decode binary STL; meshes not imported. Existing procedural glands remain unchanged."
+  },
+  "limitations": "No device/browser rendering, no posed skeleton audit, no containment or continuous collision check. Spleen test is an external fit candidate, not full runtime replacement."
+}
