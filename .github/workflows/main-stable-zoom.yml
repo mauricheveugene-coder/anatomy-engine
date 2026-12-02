@@ -2,9 +2,9 @@ name: Main stable zoom verification
 on:
   push:
     branches: [main]
-    paths: ['renderer.js','engine.js','tests/main-stable-zoom.cjs','.github/workflows/main-stable-zoom.yml']
+    paths: ['renderer.js','engine.js','sdf-regions.js','tests/sdf-cache-memory.cjs','tests/main-stable-zoom.cjs','.github/workflows/main-stable-zoom.yml']
   pull_request:
-    paths: ['renderer.js','engine.js','tests/main-stable-zoom.cjs','.github/workflows/main-stable-zoom.yml']
+    paths: ['renderer.js','engine.js','sdf-regions.js','tests/sdf-cache-memory.cjs','tests/main-stable-zoom.cjs','.github/workflows/main-stable-zoom.yml']
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,4 @@ jobs:
           node --check engine.js
           node --check renderer.js
           node tests/main-stable-zoom.cjs
+          node tests/sdf-cache-memory.cjs
