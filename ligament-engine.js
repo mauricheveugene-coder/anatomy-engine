@@ -1214,22 +1214,44 @@ const AnatomyLigaments=Object.freeze((()=>{
   const score=d=>d.every(Number.isFinite)?d.reduce((n,x)=>n+Math.max(0,x)**2,0):Infinity;
   const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
   const refR=rings.map((r,i)=>i===0||i===N?[]:ringDepths(r)),refS=Array.from({length:N},(_,i)=>spanDepths(rings[i],rings[i+1]));
-  const chosen=rings.slice(),scales=Array(N+1).fill(1);
+  const chosen=rings.slice(),scales=Array(N+1).fill(1),directional=Array(N+1).fill(false);
   // Only free cross-sections with residual contact may change. The 25%
   // compression limit is a visual approximation, not a tissue material law.
   for(let pass=0;pass<2;pass++)for(let i=1;i<N;i++){
    const before=[ringDepths(chosen[i]),spanDepths(chosen[i-1],chosen[i]),spanDepths(chosen[i],chosen[i+1])];
    let best=before.reduce((n,d)=>n+score(d),0);if(!Number.isFinite(best)||best<1e-10)continue;
-   let selected=null,factor=scales[i];
+   let selected=null,factor=scales[i],selectedArea=0,isDirectional=false;
    const floor=1-.25*Math.min(1,i/2,(N-i)/2);
-   for(const f of [.95,.9,.85,.8,.75].map(x=>Math.max(floor,x))){
-    if(f>=scales[i]-1e-8)continue;
-    const candidate=rings[i].map(p=>add(centers[i],mul(sub(p,centers[i]),f)));
-    const values=[ringDepths(candidate),spanDepths(chosen[i-1],candidate),spanDepths(candidate,chosen[i+1])],refs=[refR[i],refS[i-1],refS[i]];
-    const cost=values.reduce((n,d)=>n+score(d),0);
-    if(cost<best-1e-9&&values.every((d,j)=>safe(refs[j],d))){best=cost;selected=candidate;factor=f;}
+   // C40: derive a compression axis in the section plane from the strongest
+   // residual contact force. Opposed forces share the same unsigned axis.
+   const normal=unit(rings[i].reduce((sum,p,j)=>add(sum,cross(sub(p,centers[i]),sub(rings[i][(j+1)%S],centers[i]))),[0,0,0]));
+   let axis=null,forceMag=0;
+   if(length(normal)>.5)for(let j=0;j<S;j++)if(before[0][j]>1e-8){
+    const force=push(chosen[i][j]);if(force?.length!==3||!force.every(Number.isFinite))continue;
+    const projected=sub(force,mul(normal,dot(force,normal))),m=length(projected);
+    if(m>forceMag){axis=unit(projected);forceMag=m;}
    }
-   if(selected){chosen[i]=selected;scales[i]=factor;}
+   const across=axis?unit(cross(normal,axis)):null;
+   const refs=[refR[i],refS[i-1],refS[i]];
+   function consider(candidate,f,area,dir){
+    const values=[ringDepths(candidate),spanDepths(chosen[i-1],candidate),spanDepths(candidate,chosen[i+1])],cost=values.reduce((n,d)=>n+score(d),0);
+    if((cost<best-1e-9||(selected&&Math.abs(cost-best)<=1e-9&&area>selectedArea+1e-8))&&values.every((d,j)=>safe(refs[j],d))){
+     best=cost;selected=candidate;factor=f;selectedArea=area;isDirectional=dir;
+    }
+   }
+   for(const f of [...new Set([.95,.9,.85,.8,.75].map(x=>Math.max(floor,x)))]){
+    if(f>=scales[i]-1e-8)continue;
+    if(axis&&across&&length(across)>.5){
+     // Try bounded lateral bulging, then no bulging. Neither modifies the cap.
+     const bulge=Math.min(1.18,1/f,1+.18*Math.min(1,i/2,(N-i)/2));
+     for(const g of [bulge,1]){
+      const candidate=rings[i].map(p=>{const d=sub(p,centers[i]);return add(p,add(mul(axis,(f-1)*dot(d,axis)),mul(across,(g-1)*dot(d,across))));});
+      consider(candidate,f,f*g,true);
+     }
+    }
+    consider(rings[i].map(p=>add(centers[i],mul(sub(p,centers[i]),f))),f,f*f,false);
+   }
+   if(selected){chosen[i]=selected;scales[i]=factor;directional[i]=isDirectional;}
   }
   info.queries=(info.queries||0)+queries;info.localCompressionAccepted=false;
   if(scales.every(f=>f===1))return base;
@@ -1253,7 +1275,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const all=[...rs,...ss].flat(),sum=score(all),prior=score([...refR,...refS].flat());
   if(!(sum<prior-1e-9))return base;
   info.after={maxDepthMm:Math.max(0,...all),penetratingSamples:all.filter(d=>d>1e-8).length,unknownSamples:0};
-  info.status='corrected';info.localCompressionAccepted=true;info.minimumSectionScale=Math.min(...scales);
+  info.status='corrected';info.localCompressionAccepted=true;info.minimumSectionScale=Math.min(...scales);info.directionalSections=directional.filter(Boolean).length;
   // C39: compensate lost geometric volume in adjacent free sections, never
   // re-inflate a compressed section or increase any audited contact sample.
   const targetVolume=bandVolume(base),compressedVolume=bandVolume(out);
