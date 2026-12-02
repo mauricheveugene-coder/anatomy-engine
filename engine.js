@@ -212,7 +212,8 @@ const ligamentGroups=[
  ['knee','Колено',{bands:kneeLigaments,errors:[]}],['elbow','Локоть',elbowLigaments],['jaw','Челюсть',jawLigaments],['hip','Тазобедренный сустав',hipLigaments],['ankle','Голеностоп',ankleLigaments],['hand','Кисть',handLigaments],['shoulder-girdle','Плечевой пояс',shoulderLigaments],['spine','Позвоночник',spineLigaments],['axial','Таз и шея',axialEndLigaments],['thorax','Грудная клетка',thoraxLigaments]
 ];
 AnatomyLigaments.registerAttachments(ligamentGroups,bones,v,anchor,indices);
-window.anatomyEnthesisCoverage=()=>({version:'C23',groups:AnatomyLigaments.enthesisCoverage(ligamentGroups),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+window.anatomyEnthesisCoverage=()=>({version:'C24',groups:AnatomyLigaments.enthesisCoverage(ligamentGroups),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+window.anatomyEnthesisDetails=(group=null)=>{if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');return AnatomyLigaments.enthesisDetails(ligamentGroups.filter(([key])=>group===null||key===group));};
 window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>AnatomyLigamentScaleAudit.inspect({bones,vertices:v,groups:ligamentGroups,ligaments:AnatomyLigaments,study:AnatomyLigamentStudyV1,heightCm,topology});
 const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
