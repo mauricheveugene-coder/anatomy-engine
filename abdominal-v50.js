@@ -2,7 +2,22 @@
 const AnatomyAbdominalV50=(function abdominalV50(base){
  const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1)),mix=(a,b,t)=>add(mul(a,1-t),mul(b,t));
  const names=[['right-kidney','Правая почка'],['left-kidney','Левая почка'],['right-adrenal','Правый надпочечник'],['left-adrenal','Левый надпочечник'],['liver','Печень'],['stomach','Желудок'],['spleen','Селезёнка'],['pancreas','Поджелудочная железа'],['bladder','Мочевой пузырь'],['right-ureter','Правый мочеточник'],['left-ureter','Левый мочеточник']];
- function mesh(v,indices){const tri=new Uint16Array(indices),normal=v.map(()=>[0,0,0]);let vol=0;const o=v[0];for(let i=0;i<tri.length;i+=3){const a=tri[i],b=tri[i+1],c=tri[i+2],n=cross(sub(v[b],v[a]),sub(v[c],v[a]));vol+=dot(sub(v[a],o),cross(sub(v[b],o),sub(v[c],o)))/6;for(const k of [a,b,c])normal[k]=add(normal[k],n);}if(vol<0){for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];}return {vertices:v,normals:normal.map(n=>unit(mul(n,vol<0?-1:1))),tri,volume:Math.abs(vol)};}
+ function mesh(v,indices){
+  const tri=new Uint16Array(indices),normal=v.map(()=>[0,0,0]);let vol=0;const o=v[0];
+  for(let i=0;i<tri.length;i+=3){
+   const a=tri[i],b=tri[i+1],c=tri[i+2],A=v[a],B=v[b],C=v[c];
+   const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],vx=C[0]-A[0],vy=C[1]-A[1],vz=C[2]-A[2];
+   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+   const ax=A[0]-o[0],ay=A[1]-o[1],az=A[2]-o[2],bx=B[0]-o[0],by=B[1]-o[1],bz=B[2]-o[2],cx=C[0]-o[0],cy=C[1]-o[1],cz=C[2]-o[2];
+   vol+=(0+ax*(by*cz-bz*cy)+ay*(bz*cx-bx*cz)+az*(bx*cy-by*cx))/6;
+   const na=normal[a],nb=normal[b],nc=normal[c];
+   na[0]+=nx;na[1]+=ny;na[2]+=nz;nb[0]+=nx;nb[1]+=ny;nb[2]+=nz;nc[0]+=nx;nc[1]+=ny;nc[2]+=nz;
+  }
+  if(vol<0){for(let i=0;i<tri.length;i+=3){const t=tri[i+1];tri[i+1]=tri[i+2];tri[i+2]=t;}}
+  const sign=vol<0?-1:1;
+  for(const n of normal){const x=n[0]*sign,y=n[1]*sign,z=n[2]*sign,k=1/(Math.hypot(x,y,z)||1);n[0]=x*k;n[1]=y*k;n[2]=z*k;}
+  return {vertices:v,normals:normal,tri,volume:Math.abs(vol)};
+ }
 
  // Liver V58 — approved candidate; adapted FMA7197 cross-section data.
  // BodyParts3D, Copyright 2008 Life Science Integrated Database Center.

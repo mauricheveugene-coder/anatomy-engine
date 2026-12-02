@@ -14,6 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node tests/organ-mesh-performance.cjs
       - run: node --check hybrid.mjs
       - run: node tests/modular-smoke.cjs
       - run: node tests/organs.test.js
