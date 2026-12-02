@@ -364,18 +364,23 @@ window.anatomyLigamentAttachmentAudit=({group=null,corrected=false}={})=>{
 };
 // V13.5: group mesh audit failures without changing geometry or weakening checks.
 function ligamentGeometrySummary(reports){const groups={},flagged=[];const keys=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];for(const r of reports){const g=groups[r.group]||(groups[r.group]={models:0,flagged:0,reasons:Object.fromEntries(keys.map(k=>[k,0]))});g.models++;const reasons=keys.filter(k=>r[k]>0);if(!r.closed||reasons.length){g.flagged++;flagged.push({key:r.key,group:r.group,reasons:Object.fromEntries(reasons.map(k=>[k,r[k]]))});for(const k of reasons)g.reasons[k]++;}}return {groups,flagged};}
-window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false,renderNormals=false}={})=>{
+window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false,renderNormals=false,renderResolution=false}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  if(corrected)prepareSdfContact();
  const reports=[];
  for(const [key,,g] of ligamentGroups){
   if(group!==null&&key!==group)continue;
   for(const [list,ring] of [[g.bands,false],[g.rings||[],true]])for(const b of list){
-   const data=ring?AnatomyLigaments.ringMesh(b):AnatomyLigaments.mesh(b,12,10,corrected?ligamentPushFor(b):null,mechanics);
-   const raw=AnatomyLigaments.auditTopology(data);const preview=renderNormals?AnatomyLigaments.repairRenderNormals(data):null;reports.push({key:ligamentKey(key,b),group:key,side:b.side,...raw,registrationMm:b.registrationMm,...(preview?{renderNormalPreview:{repaired:preview.repaired,triangles:preview.triangles,skipped:preview.skipped,topology:AnatomyLigaments.auditTopology(preview.data)}}:{})});
+   const study=renderResolution&&!ring&&!corrected&&!mechanics&&key==='knee'&&typeof AnatomyLigamentStudyV1!=='undefined'&&!!AnatomyLigamentStudyV1.profiles[b.id];
+   const N=study?40:renderResolution&&b.nuchalNodes?28:12,S=study?40:renderResolution&&b.nuchalNodes?20:10;
+   let data=ring?AnatomyLigaments.ringMesh(b):study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,corrected?ligamentPushFor(b):null,mechanics);
+   if(renderResolution)data=new Float32Array(data);
+   const raw=AnatomyLigaments.auditTopology(data),original=renderNormals?data.slice():null,preview=renderNormals?AnatomyLigaments.repairRenderNormals(data):null;
+   const result=preview?{repaired:preview.repaired,triangles:preview.triangles,skipped:preview.skipped,positionsUnchanged:original.every((v,i)=>i%6>=3||Object.is(v,data[i])),topology:AnatomyLigaments.auditTopology(data),idempotent:AnatomyLigaments.repairRenderNormals(data).repaired===0}:null;
+   reports.push({key:ligamentKey(key,b),group:key,side:b.side,...raw,registrationMm:b.registrationMm,...(result?{renderNormalPreview:result}:{})});
   }
  }
- return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,summary:ligamentGeometrySummary(reports),renderNormals,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
+ return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,summary:ligamentGeometrySummary(reports),renderNormals,renderResolution,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
 };
 // Read-only measurement of actual corrected geometry; no implied clinical force.
 window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,individualKeys=[]}={})=>{
