@@ -9,3 +9,5 @@ assert.throws(()=>createGeometryGuard(v,f.slice(3)));
 const fit={step:current=>({ok:true,vertices:current.map(p=>[p[0]+.4,p[1],p[2]]),before:{symmetricRms:2},after:{symmetricRms:1}})};
 const s=createSculptSession(fit,v,f);assert(!s.step().ok);assert.deepEqual(s.vertices,v);
 console.log('PASS 7 geometry guard cases');
+
+const {runSculptBatch}=require('../studio/geometry-guard.js');const {createSurfaceFit}=require('../studio/surface-fit.js');const ref=v.map(p=>[p[0]+.1,p[1],p[2]]),realFit=createSurfaceFit(ref,f);const jobs=[{id:'valid',vertices:v,tri:f,fit:realFit,options:{maxVolumeChangeFraction:.25}},{id:'invalid',vertices:v,tri:f.slice(3),fit:realFit}];const reports=runSculptBatch(jobs,{maxSteps:3});assert(reports[0].steps.length>0);assert(reports[0].steps.every(x=>x.fitAfter<x.fitBefore));assert.equal(reports[1].stop,'invalid-job');assert.throws(()=>runSculptBatch([jobs[0],jobs[0]]));assert.throws(()=>runSculptBatch(jobs,{maxSteps:101}));assert.deepEqual(v,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]]);console.log('PASS isolated batch, real fit and immutable input');

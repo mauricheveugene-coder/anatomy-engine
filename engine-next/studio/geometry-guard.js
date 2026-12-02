@@ -31,6 +31,11 @@ function createGeometryGuard(vertices,tri,options={}){
 function createSculptSession(fit,vertices,tri,options={}){
   const guard=createGeometryGuard(vertices,tri,options),faces=Array.from(tri),locked=new Set(options.pins||[]),pins=vertices.map((_,i)=>locked.has(i));
   let current=vertices.map(p=>Array.from(p));
-  return {get vertices(){return current.map(p=>p.slice());},step(maxMove=.1){const result=fit.step(current.map(p=>p.slice()),faces.slice(),{maxMove,pins:pins.slice()});if(!result.ok)return {ok:false,reason:'surface-fit-rejected'};const report=guard.check(result.vertices);if(!report.ok)return report;current=result.vertices.map(p=>Array.from(p));return {...report,fitBefore:result.before.symmetricRms,fitAfter:result.after.symmetricRms};}};
+  return {get vertices(){return current.map(p=>p.slice());},step(maxMove=.1){const result=fit.step(current.map(p=>p.slice()),faces.slice(),{maxMove,pins:pins.slice(),acceptCandidate:v=>guard.check(v).ok});if(!result.ok)return {ok:false,reason:'surface-fit-rejected'};const report=guard.check(result.vertices);if(!report.ok)return report;current=result.vertices.map(p=>Array.from(p));return {...report,fitBefore:result.before.symmetricRms,fitAfter:result.after.symmetricRms,after:result.after};}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createGeometryGuard,createSculptSession};else globalThis.AnatomyGeometryGuard={createGeometryGuard,createSculptSession};
+function runSculptBatch(jobs,{maxSteps=5,maxMove=.1,minImprovement=1e-6}={}){
+ if(!Array.isArray(jobs)||!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>100||!Number.isFinite(maxMove)||maxMove<=0||maxMove>2||!Number.isFinite(minImprovement)||minImprovement<0)throw Error('Invalid batch settings');
+ const seen=new Set();for(const job of jobs){if(!job||typeof job.id!=='string'||!job.id||seen.has(job.id))throw Error('Invalid or duplicate job ID');seen.add(job.id);}
+ return jobs.map(job=>{try{const session=createSculptSession(job.fit,job.vertices,job.tri,job.options);const steps=[];let stop='step-limit';for(let i=0;i<maxSteps;i++){const r=session.step(maxMove);if(!r.ok){stop=r.reason;break;}const {after,...summary}=r;steps.push(summary);if(r.fitBefore-r.fitAfter<=minImprovement){stop='converged';break;}}return {id:job.id,vertices:session.vertices,steps,stop,selfIntersectionsVerified:false};}catch(error){return {id:job.id,steps:[],stop:'invalid-job',error:String(error.message||error),selfIntersectionsVerified:false};}});
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={createGeometryGuard,createSculptSession,runSculptBatch};else globalThis.AnatomyGeometryGuard={createGeometryGuard,createSculptSession,runSculptBatch};
