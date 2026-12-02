@@ -1,0 +1,10 @@
+{
+  "name": "Anatomy Engine",
+  "release": "14.0.0-beta.1",
+  "channel": "beta",
+  "sourceCommit": "a419f57c471d3b65a21d62166a5029f516281f13",
+  "mainAtPreparation": "5e8cf544377c32321830556e43017d538defa48b",
+  "productionDeployment": false,
+  "integratedLatestMain": false,
+  "clinicalValidated": false
+}

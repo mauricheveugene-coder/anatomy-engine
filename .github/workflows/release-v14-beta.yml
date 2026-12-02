@@ -1,0 +1,56 @@
+name: V14 Beta source release
+on:
+  push:
+    branches: ['release/v14.0-beta.1']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate beta source and package
+        run: |
+          set -e
+          node --check engine.js
+          node --check ligament-engine.js
+          node --check soft-tissue-engine.js
+          node --check sw.js
+          node tests/ligament-safe-surface-performance.cjs
+          node tests/ligament-sdf-cache-performance.cjs
+          node tests/ligament-precision-surface-performance.cjs
+          git archive --format=zip --prefix=Anatomy-Engine-V14.0-Beta/ HEAD -o /tmp/anatomy-v14.0-beta.1.zip
+          cd /tmp
+          sha256sum anatomy-v14.0-beta.1.zip > anatomy-v14.0-beta.1.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anatomy-v14.0-beta.1
+          path: |
+            /tmp/anatomy-v14.0-beta.1.zip
+            /tmp/anatomy-v14.0-beta.1.zip.sha256
+          retention-days: 30
+  prerelease:
+    needs: package
+    if: github.ref == 'refs/heads/release/v14.0-beta.1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anatomy-v14.0-beta.1
+          path: /tmp/beta
+      - name: Publish immutable beta without replacing production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          if gh release view v14.0.0-beta.1 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          gh release create v14.0.0-beta.1 /tmp/beta/anatomy-v14.0-beta.1.zip /tmp/beta/anatomy-v14.0-beta.1.zip.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title "Anatomy Engine V14.0 Beta 1" --notes-file RELEASE-v14-beta.md
