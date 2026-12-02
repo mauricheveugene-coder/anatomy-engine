@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.0",
+  "version": "0.1.1-modular-v3",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine 2.4.6 · C36 / V158 test",
   "studioVersion": "0.34.3",
@@ -139,10 +139,223 @@
     "studio/studio.js",
     "studio/sculpt.html",
     "studio/sculpt-ear.html",
-    "studio/sculpt-bronch.html"
+    "studio/sculpt-bronch.html",
+    "engine.js",
+    "ligament-engine.js",
+    "anatomy-module-host.js",
+    "anatomy-shared-engines.js",
+    "ligament-dynamics.js",
+    "modules.html",
+    "assembly.json",
+    "tests/anatomy-module-host.test.cjs",
+    "tests/anatomy-shared-engines.test.cjs",
+    "tests/ligament-dynamics.test.cjs",
+    "NEXT-MIGRATION.md"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
   ],
-  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes."
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained.",
+  "runtimeModules": [
+    {
+      "id": "skeleton",
+      "name": "Skeleton Engine",
+      "status": "embedded",
+      "dependencies": [],
+      "files": [
+        "engine.js",
+        "anatomy-shared-engines.js",
+        "joint-math.js",
+        "ik.js",
+        "skeleton-compare-v18.js"
+      ]
+    },
+    {
+      "id": "collision",
+      "name": "Collision Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton"
+      ],
+      "files": [
+        "anatomy-shared-engines.js",
+        "colliders.js",
+        "sdf-regions.js"
+      ]
+    },
+    {
+      "id": "muscle",
+      "name": "Muscle Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "collision"
+      ],
+      "files": [
+        "muscle-math.js",
+        "muscle-preview.js",
+        "muscle-groups.js",
+        "jaw-muscles.js",
+        "face-muscles.js",
+        "xpbd-tissue.js"
+      ]
+    },
+    {
+      "id": "ligament",
+      "name": "Ligament Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "collision"
+      ],
+      "files": [
+        "ligament-engine.js",
+        "ligament-study-v1.js",
+        "ligament-scale-audit.js",
+        "ligament-dynamics.js"
+      ]
+    },
+    {
+      "id": "tendon",
+      "name": "Tendon Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "muscle",
+        "collision"
+      ],
+      "files": [
+        "tendon-worker.js"
+      ]
+    },
+    {
+      "id": "cartilage",
+      "name": "Cartilage Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "collision"
+      ],
+      "files": [
+        "cartilage-engine.js",
+        "articular-engine.js",
+        "articular-contact.js",
+        "disc-engine.js",
+        "c16-disc-engine.js",
+        "meniscus-engine.js",
+        "labrum-engine.js",
+        "pubic-disc-engine.js",
+        "nasal-engine.js"
+      ]
+    },
+    {
+      "id": "organ",
+      "name": "Organ Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "collision"
+      ],
+      "files": [
+        "organ-engine.js",
+        "soft-tissue-engine.js",
+        "abdominal-v45.js",
+        "abdominal-v50.js",
+        "thoracic-v60.js",
+        "thoracic-v70.js",
+        "digestive-v70.js",
+        "bowel-atlas-v145.js"
+      ]
+    },
+    {
+      "id": "nerve",
+      "name": "Nerve Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton"
+      ],
+      "files": [
+        "nervous-v100.js"
+      ]
+    },
+    {
+      "id": "vascular",
+      "name": "Vascular Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton"
+      ],
+      "files": [
+        "vascular-v80.js",
+        "vascular-v90.js"
+      ]
+    },
+    {
+      "id": "skin",
+      "name": "Skin Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton",
+        "muscle"
+      ],
+      "files": [
+        "face-muscles.js"
+      ]
+    },
+    {
+      "id": "fat",
+      "name": "Fat Engine",
+      "status": "planned",
+      "dependencies": [
+        "skeleton",
+        "muscle",
+        "skin",
+        "collision"
+      ],
+      "files": []
+    },
+    {
+      "id": "dental",
+      "name": "Dental Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton"
+      ],
+      "files": [
+        "dental-engine.js",
+        "jaw-kinematics.js"
+      ]
+    },
+    {
+      "id": "lymphatic",
+      "name": "Lymphatic Engine",
+      "status": "partial",
+      "dependencies": [
+        "skeleton"
+      ],
+      "files": [
+        "lymphatic-v110.js"
+      ]
+    },
+    {
+      "id": "render",
+      "name": "Render Engine",
+      "status": "partial",
+      "dependencies": [],
+      "files": [
+        "renderer.js"
+      ]
+    }
+  ],
+  "integratedFrom": [
+    "PR #80 at 7b8ab6664340813fb7b02f6f71eba695c678072b",
+    "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
+  ],
+  "validation": {
+    "unitSuites": 3,
+    "syntax": "passed",
+    "browser": "not run",
+    "iphone": "not measured",
+    "mainPublished": false
+  }
 }
