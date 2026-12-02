@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.6-modular-v18",
+  "version": "0.2.7-modular-v19",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -206,7 +206,9 @@
     "tests/update-retry-v17.test.cjs",
     "tests/ligament-anatomy-c49.test.cjs",
     "tests/fibre-caps-v17.test.cjs",
-    "tests/fibre-tendon-cache.cjs"
+    "tests/fibre-tendon-cache.cjs",
+    "tests/muscle-packing.cjs",
+    "tests/ligament-anatomy-c50-baseline.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -532,6 +534,22 @@
       },
       "graphics": "synthetic iPhone viewport pixel budget and hysteresis passed",
       "browser": "new version not run"
+    },
+    "v19": {
+      "mp10": {
+        "frames": 80,
+        "checks": 6696000,
+        "packed": 97,
+        "reused": 1143,
+        "reusePercent": 92.1774193548387,
+        "totalBytes": 26784000,
+        "uploadedBytes": 2095200,
+        "savedPercent": 92.1774193548387
+      },
+      "syntax": "renderer and engine parsed",
+      "c50": "upstream test ported, not executed",
+      "browser": "not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -548,7 +566,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 anatomical baseline and main MP1–MP8 SDF/GPU/transfer optimizations not ported"
+    "C50 baseline execution; MP1–MP8 SDF/GPU/transfer, MP11+ remaining; reconcile root CI and branch conflicts"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

@@ -71,3 +71,6 @@ C49 normal repair, 552 repository geometry checks across controlled transforms. 
 
 ## 0.2.6 — V18
 Port MP9 exact fibre/tendon caches and selected MP graphics profiles, pixel budget and zoom hysteresis; no GPU dental or full upstream sync. Next browser passed on prior commit; latest not run. Root tests remain separate failures.
+
+## 0.2.7 — Modular V19 (partial)
+Port MP10 exact post-contact muscle packing and partial GPU transfer from upstream, preserving Next muscle audit. Synthetic CPU/mock GPU regression: {"frames":80,"checks":6696000,"packed":97,"reused":1143,"reusePercent":92.1774193548387,"totalBytes":26784000,"uploadedBytes":2095200,"savedPercent":92.1774193548387}. C50 adds a five-pose attachment geometry regression; copied but not run. No new collision algorithm in C50. SDF memory and skeleton transfer remain pending. No new assets, no root deployment, no device FPS measurement.
