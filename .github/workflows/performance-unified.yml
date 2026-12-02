@@ -36,3 +36,4 @@ jobs:
           node tests/ligament-study.test.cjs
           node tests/merge-preservation-performance.cjs
           node tests/ligament-normal-performance.cjs
+          node tests/ligament-surface-performance.cjs
