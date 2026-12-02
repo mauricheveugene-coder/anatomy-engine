@@ -737,7 +737,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   return Math.abs(volume);
  }
  function referenceVolume(b,segments=12,sides=10){
-  const rest={...b,A:{now:[0,0,0]},B:{now:[0,0,b.restLength]},axis:{now:[1,0,0]}};
+  const rest={...b,attachmentFrames:null,A:{now:[0,0,0]},B:{now:[0,0,b.restLength]},axis:{now:[1,0,0]}};
   return bandVolume(mesh(rest,segments,sides,null,false));
  }
  function volumeMechanics(b,data,segments=12,sides=10){
@@ -789,18 +789,20 @@ const AnatomyLigaments=Object.freeze((()=>{
   const frames=new Map();
   function frame(id){if(!frames.has(id))frames.set(id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)));return frames.get(id);}
   function surface(id,p){let best=Infinity,n=null;for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){const dx=vertices[i]-p[0],dy=vertices[i+1]-p[1],dz=vertices[i+2]-p[2],d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;n=[vertices[i+3],vertices[i+4],vertices[i+5]];}}return {distance:Math.sqrt(best),normal:n&&length(n)>.5?unit(n):null};}
-  for(const [, ,g] of groups)for(const b of g.bands){
-   if(b.nuchalNodes||!b.A.rest||!b.B.rest||!b.axis.rest)continue;
-   b.attachmentFrames=[b.A,b.B].map((a,i)=>{
+  for(const [, ,g] of groups)for(const b of [...g.bands,...(g.rings||[])]){
+   const ends=b.path?[b.path[0],b.path[b.path.length-1]]:[b.A,b.B];
+   if(!ends[0]?.rest||!ends[1]?.rest||!b.axis?.rest)continue;
+   b.attachmentFrames=ends.map((a,i)=>{
     if(i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)))return null;
     const id=b.bones[i],q=surface(id,a.rest);if(q.distance>.5)return null;
     const result={frame:frame(id),normal:q.normal,distanceMm:q.distance};
-    // Pilot: original indexed bone surface around knee ligament insertions.
-    if(indices&&['ACL','PCL','MCL','LCL'].includes(b.id)&&q.normal){
+    // C23: all registered bone endpoints; shared continuous spinal seams retain their original section.
+    if(indices&&q.normal&&!b.surfaceProfile?.continuous){
      const triangles=[],bone=bones[id],origin=a.rest;
+     const radius=['ACL','PCL','MCL','LCL'].includes(b.id)?24:Math.max(6,Math.min(24,Math.max(b.width,b.depth,b.surfaceProfile?.widthA||0,b.surfaceProfile?.widthB||0)*2+5));
      for(let k=bone[4];k<bone[4]+bone[5];k+=3){
       const tri=[0,1,2].map(j=>Array.from(vertices.slice((bone[6]+indices[k+j])*6,(bone[6]+indices[k+j])*6+3)));
-      if(tri.some(p=>length(sub(p,origin))<=24))triangles.push(tri);
+      if(tri.every(p=>p.every(Number.isFinite))&&[0,1,2].every(j=>Math.min(...tri.map(p=>p[j]))<=origin[j]+radius&&Math.max(...tri.map(p=>p[j]))>=origin[j]-radius))triangles.push(tri);
      }
      result.surfaceTriangles=triangles;result.footprintCache=new Map();
     }
@@ -815,6 +817,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const smooth=x=>x*x*(3-2*x);
   for(const end of [0,1]){
    const f=b.attachmentFrames?.[end],anchor=end?b.B:b.A;
+   if(!anchor?.rest)continue;
    if(!f?.surfaceTriangles?.length)continue;
    const F=f.frame.map(a=>a.now),axes=F.slice(1).map(p=>sub(p,F[0]));
    const toRest=p=>axes.map(x=>dot(sub(p,F[0]),x));
@@ -834,12 +837,12 @@ const AnatomyLigaments=Object.freeze((()=>{
       const v=sub(p,a),u=dot(v,h)/det;if(u< -1e-6||u>1+1e-6)continue;
       const q=cross(v,ab),w=dot(n,q)/det;if(w< -1e-6||u+w>1+1e-6)continue;
       const t=dot(ac,q)/det;
-      if(Math.abs(t)<best&&Math.abs(t)<=5){best=Math.abs(t);hit=add(p,mul(n,t));}
+      if(Math.abs(t)<best&&Math.abs(t)<=Math.min(5,Math.max(.45,Math.min(b.restLength*.24,Math.max(b.width,b.depth)*.8)))){best=Math.abs(t);hit=add(p,mul(n,t));}
      }
      return hit;
     }
     fitted=null;
-    const target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:1.16;
+    const knee=['ACL','PCL','MCL','LCL'].includes(b.id),ratio=b.width/Math.max(.001,b.depth),target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:knee?1.16:Math.min(1.22,1.05+.035*ratio);
     for(const fan of [target,1.12,1,.85,.7]){
      const candidate=cap.map(p=>project(add(o,mul(rotate(sub(p,o)),fan))));
      if(candidate.some(p=>!p))continue;
@@ -850,14 +853,39 @@ const AnatomyLigaments=Object.freeze((()=>{
     if(f.footprintCache.size>=8)f.footprintCache.clear();
     f.footprintCache.set(key,fitted);
    }
+   f.lastFootprint=fitted?'fitted':'fallback';
    if(!fitted)continue;
    const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
-   const span=Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:.30)));
+   const span=Math.min(Math.max(1,Math.floor(N/2)),Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:.30))));
    for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
     for(let j=0;j<S;j++)points[row*S+j]=add(points[row*S+j],mul(delta[j],k));
    }
   }
   return points;
+ }
+ // Fit existing ring geometry without changing triangle count or mechanical seed positions.
+ // Reject collapsed or severely inverted side triangles; recalculate smooth normals.
+ function conformPackedRings(b,rings){
+  if(!b.attachmentFrames?.some(f=>f?.surfaceTriangles?.length)||!b.A?.rest||!b.B?.rest)return rings;
+  const N=rings.length-1,S=rings[0].length,original=rings.flat().map(p=>p.slice(0,3)),points=original.map(p=>p.slice());
+  conformStudyFootprints(b,points,N,S);
+  if(!points.some((p,i)=>length(sub(p,original[i]))>1e-7))return rings;
+  const face=(a,d,c)=>cross(sub(d,a),sub(c,a));
+  for(let i=0;i<N;i++)for(let j=0;j<S;j++){
+   const k=(j+1)%S,a=i*S+j,d=i*S+k,c=(i+1)*S+j,e=(i+1)*S+k;
+   for(const ids of [[a,d,c],[d,e,c]]){
+    const base=face(...ids.map(h=>original[h])),next=face(...ids.map(h=>points[h]));
+    if(!next.every(Number.isFinite)||length(next)<1e-7||(length(base)>1e-7&&dot(unit(base),unit(next))<-.35)){
+     for(const f of b.attachmentFrames)if(f?.lastFootprint==='fitted')f.lastFootprint='geometry-fallback';
+     return rings;
+    }
+   }
+  }
+  return rings.map((row,i)=>row.map((p,j)=>{
+   const a=points[Math.min(N,i+1)*S+j],d=points[Math.max(0,i-1)*S+j],v=points[i*S+(j+1)%S],w=points[i*S+(j+S-1)%S],n=cross(sub(a,d),sub(v,w)),ref=p.slice(3);
+   const normal=length(n)>1e-8?unit(n):ref;
+   return [...points[i*S+j],...(dot(normal,ref)<0?mul(normal,-1):normal)];
+  }));
  }
  function attachmentBasis(b,end,twist=0){
   const f=b.attachmentFrames?.[end];if(!f||!b.A.rest||!b.B.rest||!b.axis.rest)return null;
@@ -956,7 +984,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     return [...p,...unit(add(mul(v,x),mul(w,y)))];
    }));
   }
-  const data=packBandRings(rings,s,segments,sides);
+  const data=packBandRings(conformPackedRings(b,rings),s,segments,sides);
   // Surface normals follow actual triangles, including the thin septal margin.
   for(let i=0;i<data.length;i+=18){const a=data.slice(i,i+3),d=data.slice(i+6,i+9),z=data.slice(i+12,i+15),n=unit(cross(sub(d,a),sub(z,a)));for(const k of [3,9,15])for(let j=0;j<3;j++)data[i+k+j]=n[j];}
   return data;
@@ -975,7 +1003,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    const corrected=chooseSafeCorrection(original,rings,routed,push,s,segments,sides,(/^(SP\d+-|R\d+-)/.test(b.id)&&s.L<=25),b);
    return mechanics?preserveRoutedVolume(b,corrected,push,s,segments,sides):corrected;
   }
-  return packBandRings(rings,s,segments,sides);
+  return packBandRings(!push&&!mechanics?conformPackedRings(b,rings):rings,s,segments,sides);
  }
  function vertices(list,pushFor=null,mechanics=false){const data=new Float32Array(list.length*260*18);let offset=0;for(const b of list){const part=mesh(b,12,10,pushFor?pushFor(b):null,mechanics);data.set(part,offset);offset+=part.length;}return data;}
  function diagnostics(list){return list.map(b=>{const s=state(b);return {id:b.id,name:b.name,side:b.side,bones:b.bones,from:b.A.now.slice(),to:b.B.now.slice(),restLengthMm:b.restLength,lengthMm:s.L,strain:s.strain,registrationMm:b.registrationMm};});}
@@ -1032,6 +1060,8 @@ function ringMesh(b){
   const t=unit(sub(p[Math.min(p.length-1,i+1)],p[Math.max(0,i-1)])),v=unit(sub(ax,mul(t,dot(ax,t)))),w=unit(cross(t,v));
   rings.push(Array.from({length:N},(_,j)=>{const a=2*Math.PI*j/N,x=Math.cos(a),y=Math.sin(a),q=add(p[i],add(mul(v,b.width*x),mul(w,b.depth*y))),n=unit(add(mul(v,x/b.width),mul(w,y/b.depth)));return [...q,...n];}));
  }
+ const fitted=conformPackedRings({...b,A:b.path[0],B:b.path[b.path.length-1]},rings);
+ for(let i=0;i<rings.length;i++)rings[i]=fitted[i];
  const out=[];
  for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const k=(j+1)%N,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
  for(const i of [0,p.length-1]){const n=unit(i===0?sub(p[0],p[1]):sub(p[i],p[i-1]));for(let j=0;j<N;j++){const a=[...rings[i][j].slice(0,3),...n],z=[...rings[i][(j+1)%N].slice(0,3),...n];out.push(...p[i],...n,...(i===0?z:a),...(i===0?a:z));}}
