@@ -26,4 +26,18 @@ function createActiveTrial(createXPBD, fixed=false, segments=8){
  function advance(activation){return measure(solver.step(1/60,{iterations:40,damping:.3,activation}))}
  return {mesh,solver,advance,measure};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial,createActiveTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial,createActiveTrial};
+function createTendonTrial(createXPBD,fixed=true){
+ const segments=12,mesh=makeMuscle(segments);
+ const weights=mesh.invMass.map((_,i)=>{const u=Math.floor(i/4)/segments,z=Math.min(u,1-u);return Math.max(0,Math.min(1,(z-1/6)/(1/6)))});
+ for(let i=0;i<weights.length;i++){const j=Math.floor(i/4);if(j<=2||j>=10)weights[i]=0;else if(j>=4&&j<=8)weights[i]=1;}
+ mesh.activeWeights=weights;
+ if(!fixed)for(let i=mesh.invMass.length-4;i<mesh.invMass.length;i++)mesh.invMass[i]=1;
+ const solver=createXPBD(mesh.rest,mesh.tets,mesh.invMass,{edgeCompliance:.002,passiveCompliance:.0002,activeWeights:weights,fiberAxis:[1,0,0],maxShortening:.25});
+ const mean=(p,i)=>(p[12*i]+p[12*i+3]+p[12*i+6]+p[12*i+9])/4,span=(p,i,j)=>mean(p,j)-mean(p,i),ratio=(i,j)=>span(solver.positions,i,j)/span(mesh.rest,i,j);
+ function measure(r=solver.diagnostics()){
+ return {...r,lengthRatio:ratio(0,12),tendonLeftRatio:ratio(0,2),tendonRightRatio:ratio(10,12),bellyRatio:ratio(4,8),areaRatio:ringArea(solver.positions,6)/ringArea(mesh.rest,6),volumeRatio:r.currentVolume/r.restVolume};
+ }
+ function advance(activation){return measure(solver.step(1/60,{iterations:60,damping:.3,activation}))}
+ return {mesh,solver,advance,measure};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial};

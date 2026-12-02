@@ -9,3 +9,6 @@ A tapered 36-vertex, 48-tetrahedron block is compressed by moving end anchors ov
 
 ## v0.3: active fiber target metric
 The target metric contracts along a normalized global rest-space fiber axis by lambda=1-0.25*activation and expands orthogonally by 1/sqrt(lambda). Its determinant is 1. Edge targets are derived from this metric; local volume constraints remain active. Zero activation preserves legacy distances. This is a geometric active-strain approximation, not Hill force production; no force/stress calibration or collision constraints. One-end-fixed and both-end-fixed trials are provided; fixed-end length is isometric, not a validated isometric force measurement. Run `node tests/xpbd-active-muscle.cjs`.
+
+## v0.4: passive tendon zones
+Optional `activeWeights` (one 0–1 weight per vertex) blend the active target metric and numerical edge compliance with `passiveCompliance`. Zero-weight edges retain rest targets; endpoints remain kinematic. A 52-vertex, 72-tetrahedron trial uses passive ends and graded transitions, with 10x lower numerical edge compliance at the passive ends. These are not material moduli or measured tendon strains. No tendon rupture, force calibration or SDF. Run `node tests/xpbd-tendon.cjs`.
