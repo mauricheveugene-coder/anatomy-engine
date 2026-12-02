@@ -23,3 +23,7 @@ Extracted the existing musclePhysics numerical solver and adaptive/independent t
 Port root C37, airway V28 and Studio 0.35.0 from 3dbe5a48c4c945aad046dcf06e5af472a718d3a3. Preserve Next draft DB namespaces and navigation. C37 reports are integrated into geometry core; optional volume-adjusted surfaces explicitly marked not fully audited. No full-browser, iPhone, or clinical validation. No new external assets; no root changes. Worker migration of muscle/tendon remains pending.
 
 Validation: five previous unit suites rerun; C37 clear/unknown/missing field cases passed; Studio kidney synthetic reference fit passed (RMS 1.228 to 0.534 mm). Full airway runtime regression not run. C37 report on demand in settings. Published build unchanged.
+
+
+## 0.1.5 — Modular V7
+Exact-key equilibrium LRU (128 entries), separate history-sensitive velocity calculation, 720 serialized comparisons against V5 passed. On-demand muscle/tendon worker audit uses actual most recent legacy rendered solver inputs, shared bounded dispatcher, timeout and revision check. Live deformation stays synchronous; M39 atlas path not audited. C38/V29 upstream pending. No new dependencies/assets.

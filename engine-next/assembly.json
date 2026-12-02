@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.4-modular-v6",
+  "version": "0.1.5-modular-v7",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine 2.4.7 · C37 / airway V28 / V158 test",
   "studioVersion": "0.35.0",
@@ -165,7 +165,9 @@
     "studio/version.json",
     "tests/airway-v13.cjs",
     "tests/studio-surface-fit.cjs",
-    "tests/ligament-c37-integration.test.cjs"
+    "tests/ligament-c37-integration.test.cjs",
+    "muscle-tendon-audit.js",
+    "tests/muscle-tendon-audit.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -213,7 +215,8 @@
         "muscle-groups.js",
         "jaw-muscles.js",
         "face-muscles.js",
-        "xpbd-tissue.js"
+        "xpbd-tissue.js",
+        "muscle-tendon-audit.js"
       ]
     },
     {
@@ -386,16 +389,19 @@
   "scheduler": {
     "limit": 1,
     "connected": [
-      "ligament"
+      "ligament",
+      "muscle-tendon-audit"
     ],
     "planned": [
-      "muscle",
-      "tendon"
+      "muscle live deformation",
+      "tendon live deformation"
     ],
     "mode": "optional jobs; not a shared worker pool",
     "workerTimeoutMs": 3000
   },
-  "pendingUpstream": [],
+  "pendingUpstream": [
+    "C38 and airway V29 at cd14d38242706832958b130b657b3f111ecdcacd not yet ported"
+  ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
     "geometry": "unchanged",
@@ -404,7 +410,11 @@
     "temporaryFascicleArraysPerSolve": {
       "before": 11,
       "after": 1
-    }
+    },
+    "cacheLimit": 128,
+    "workerAudit": true,
+    "liveWorker": false,
+    "equivalenceCasesV7": 720
   },
   "upstreamSync": {
     "commit": "3dbe5a48c4c945aad046dcf06e5af472a718d3a3",

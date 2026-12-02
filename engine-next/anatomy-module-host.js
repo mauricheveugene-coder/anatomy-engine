@@ -38,6 +38,7 @@ const catalog=[
   ],
   [
    "muscle-core.js",
+   "muscle-tendon-audit.js",
    "muscle-math.js",
    "muscle-preview.js",
    "muscle-groups.js",
