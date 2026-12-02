@@ -1656,12 +1656,15 @@ function surfaceEndVertex(i,segments,sides){
  const strip=Math.floor(vertex/(sides*6)),slot=vertex%6;
  return (strip===0&&(slot===0||slot===1||slot===3))||(strip===segments-1&&(slot===2||slot===4||slot===5));
 }
-function pinSurfaceBlend(before,candidate,segments,sides,amount){
+function pinSurfaceBlend(before,candidate,segments,sides,amount,window=null){
  const out=before.slice();
  for(let i=0;i<out.length;i+=6){
   if(surfaceEndVertex(i,segments,sides))continue;
-  for(let k=0;k<3;k++)out[i+k]=before[i+k]+(candidate[i+k]-before[i+k])*amount;
-  const n=[0,1,2].map(k=>before[i+3+k]+(candidate[i+3+k]-before[i+3+k])*amount),len=Math.hypot(...n);
+  const strip=Math.floor(i/(36*sides)),slot=(i/6)%6,ring=strip+([2,4,5].includes(slot)?1:0);
+  const x=window?Math.max(0,1-Math.abs(ring/segments-window.center)/window.radius):1;
+  const weight=amount*(window?x*x*(3-2*x):1);if(weight===0)continue;
+  for(let k=0;k<3;k++)out[i+k]=before[i+k]+(candidate[i+k]-before[i+k])*weight;
+  const n=[0,1,2].map(k=>before[i+3+k]+(candidate[i+3+k]-before[i+3+k])*weight),len=Math.hypot(...n);
   if(Number.isFinite(len)&&len>1e-8)for(let k=0;k<3;k++)out[i+3+k]=n[k]/len;
  }
  return out;
@@ -1679,18 +1682,21 @@ function createSurfaceSampleCache(sample,capacity=12000){
  return value;};
  return {sample:memo,stats:()=>({calls,hits,misses,bypassed,entries:cache.size,capacity})};
 }
-function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5){
+function selectSafeSurface(before,candidate,segments,sides,sample,toleranceMm=.5,localFallback=false){
  const baseline=auditTopology(before),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
  let best=null,attempts=0;const rejected={topology:0,contact:0,noImprovement:0};
- for(const amount of [1,.75,.5,.25,.125]){
-  const data=pinSurfaceBlend(before,candidate,segments,sides,amount);attempts++;
+ const consider=(amount,window=null)=>{
+  const data=pinSurfaceBlend(before,candidate,segments,sides,amount,window);attempts++;
   const topology=auditTopology(data);
-  if(!quality.every(k=>topology[k]<=baseline[k])){rejected.topology++;continue;}
+  if(!quality.every(k=>topology[k]<=baseline[k])){rejected.topology++;return;}
   const review=auditSurfacePair(before,data,segments,sides,sample,toleranceMm,true);
-  if(!review.nonRegression){rejected.contact++;continue;}
-  if(!review.improved){rejected.noImprovement++;continue;}
-  if(!best||review.after.penetrating<best.review.after.penetrating||(review.after.penetrating===best.review.after.penetrating&&review.after.maxDepthMm<best.review.after.maxDepthMm))best={data,amount,review};
- }
+  if(!review.nonRegression){rejected.contact++;return;}
+  if(!review.improved){rejected.noImprovement++;return;}
+  if(!best||review.after.penetrating<best.review.after.penetrating||(review.after.penetrating===best.review.after.penetrating&&review.after.maxDepthMm<best.review.after.maxDepthMm))best={data,amount,review,...(window?{localWindow:window}:{})};
+ };
+ for(const amount of [1,.75,.5,.25,.125])consider(amount);
+ // Only a failed global correction triggers bounded, coherent ring-local proposals.
+ if(!best&&localFallback)for(const center of [.25,.5,.75])for(const amount of [1,.5,.25])consider(amount,{center,radius:.25});
  return best?{...best,accepted:true,attempts,rejected}:{data:before,amount:0,review:null,accepted:false,attempts,rejected};
 }
 function auditSurfacePair(before,after,segments,sides,sample,toleranceMm=.5,includeAttachmentStrips=false){
