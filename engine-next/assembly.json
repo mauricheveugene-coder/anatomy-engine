@@ -421,7 +421,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 26,
+    "unitSuites": 28,
     "syntax": "passed",
     "browser": "Next Chromium/WebKit smoke test wired to existing CI; not yet executed/confirmed",
     "iphone": "not measured",
@@ -507,7 +507,13 @@
       "scope": "controlled spine, hip, knee transforms; CPU only",
       "passed": true
     },
-    "updateRetry": "test added; execution pending"
+    "updateRetry": "simulated service-worker registration failure then manual retry with auto enabled/disabled passed; existing four guard cases passed",
+    "v17Regression": {
+      "numericalAndMockSuites": 7,
+      "repositoryGeometryChecks": 552,
+      "staticReferencedFiles": 108,
+      "browser": "CI test added, result not confirmed"
+    }
   },
   "scheduler": {
     "limit": 1,
