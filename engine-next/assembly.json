@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.2-modular-v4",
+  "version": "0.1.3-modular-v5",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine 2.4.6 · C36 / V158 test",
   "studioVersion": "0.34.3",
@@ -152,7 +152,10 @@
     "tests/ligament-dynamics.test.cjs",
     "NEXT-MIGRATION.md",
     "anatomy-mobile-scheduler.js",
-    "tests/anatomy-mobile-scheduler.test.cjs"
+    "tests/anatomy-mobile-scheduler.test.cjs",
+    "muscle-core.js",
+    "tendon-core.js",
+    "tests/muscle-tendon-core.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -194,6 +197,7 @@
         "collision"
       ],
       "files": [
+        "muscle-core.js",
         "muscle-math.js",
         "muscle-preview.js",
         "muscle-groups.js",
@@ -227,6 +231,7 @@
         "collision"
       ],
       "files": [
+        "tendon-core.js",
         "tendon-worker.js"
       ]
     },
@@ -354,11 +359,12 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 4,
+    "unitSuites": 5,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
-    "mainPublished": false
+    "mainPublished": false,
+    "muscleTendonEquivalenceCases": 360
   },
   "scheduler": {
     "limit": 1,
@@ -373,6 +379,17 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "Studio 0.35.0 — root commit a098d85362c2b141a6e4cf5cddc5c0042064ebec; not yet ported to Next"
-  ]
+    "Studio 0.35.0 — root commit a098d85362c2b141a6e4cf5cddc5c0042064ebec; not yet ported to Next",
+    "Root C37 ligament contact telemetry and airway V28 exterior geometry at 3dbe5a48c4c945aad046dcf06e5af472a718d3a3; not ported yet."
+  ],
+  "muscleTendon": {
+    "status": "existing visual numerical solver extracted; synchronous",
+    "geometry": "unchanged",
+    "schedulerConnected": false,
+    "equivalenceCases": 360,
+    "temporaryFascicleArraysPerSolve": {
+      "before": 11,
+      "after": 1
+    }
+  }
 }
