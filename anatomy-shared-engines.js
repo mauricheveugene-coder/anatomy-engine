@@ -19,10 +19,13 @@ function createCollision({fields,prepare,contains,sample,push,poseRevision,field
   refresh();out.distanceMm=null;out.status='missing-field';const f=index.get(id);if(!f)return out;
   out.status='outside-grid';if(!contains(f,x,y,z))return out;
   const o=f.contactOrigin,a=f.contactAxes,dx=x-o[0],dy=y-o[1],dz=z-o[2];
-  const d=sample(f,dx*a[0][0]+dy*a[0][1]+dz*a[0][2],dx*a[1][0]+dy*a[1][1]+dz*a[1][2],dx*a[2][0]+dy*a[2][1]+dz*a[2][2]);
+  const lx=dx*a[0][0]+dy*a[0][1]+dz*a[0][2],ly=dx*a[1][0]+dy*a[1][1]+dz*a[1][2],lz=dx*a[2][0]+dy*a[2][1]+dz*a[2][2],step=f.step||2;
+  // World AABB is conservative for rotated fields; check the actual local grid.
+  if(lx<f.o[0]||ly<f.o[1]||lz<f.o[2]||lx>=f.o[0]+step*(f.n[0]-1)||ly>=f.o[1]+step*(f.n[1]-1)||lz>=f.o[2]+step*(f.n[2]-1))return out;
+  const d=sample(f,lx,ly,lz);
   out.status=Number.isFinite(d)?'sampled':'invalid-sample';if(Number.isFinite(d))out.distanceMm=d;return out;
  }
- return Object.freeze({query,push(id,x,y,z){refresh();const f=index.get(id);return f&&contains(f,x,y,z)?push(f,x,y,z):null;},coverage(){refresh();return {poseRevision:poseRevision(),fieldRevision:fieldRevision(),loadedIds:[...index.keys()]};}});
+ return Object.freeze({query,push(id,x,y,z){refresh();const f=index.get(id);return f&&query(id,x,y,z).status==='sampled'?push(f,x,y,z):null;},coverage(){refresh();return {poseRevision:poseRevision(),fieldRevision:fieldRevision(),loadedIds:[...index.keys()]};}});
 }
 const api=Object.freeze({createSkeleton,createCollision});if(typeof window!=='undefined')window.AnatomySharedEngines=api;if(typeof module!=='undefined')module.exports=api;
 })();
