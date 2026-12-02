@@ -31,4 +31,5 @@ jobs:
           node tests/sdf-cache-memory.cjs
           node tests/local-sdf-performance.cjs
           node tests/sculpt-local-normals.cjs
+          node tests/sculpt-remesh-worker.cjs
           node tests/ligament-study.test.cjs
