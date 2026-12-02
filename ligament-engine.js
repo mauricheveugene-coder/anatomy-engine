@@ -2405,7 +2405,7 @@ function createPackedCache(){
   builds+=rebuilt;hits+=reused;
   return {data,full,ranges,rebuilt,reused};
  }
- return {update,stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
+ return {update,clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length})};
 }
 
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
