@@ -1,0 +1,9 @@
+const assert=require('node:assert/strict'),{chromium,webkit}=require('playwright'),{clickControl}=require('./panel-controls.cjs');
+const name=process.argv[2];assert(['chromium','webkit'].includes(name));
+(async()=>{const browser=await ({chromium,webkit})[name].launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
+ const page=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,serviceWorkers:'block'});await page.goto('http://127.0.0.1:8000/index.html',{timeout:120000});
+ await page.waitForFunction(()=>typeof window.anatomyLigamentSurfaceReview==='function',null,{timeout:120000});
+ await clickControl(page,'collisionLayer');await page.waitForFunction(()=>window.anatomyRegionalSdf?.().ready,null,{timeout:120000});
+ for(const group of ['knee','elbow','jaw']){const q=await page.evaluate(group=>window.anatomyLigamentSurfaceReview({group}),group);assert(q.completeFieldCoverage);assert.equal(q.loadedBoneFields,206);assert.equal(q.models,8);for(const r of q.reports){assert.equal(r.unknownPairs,0);assert.equal(r.before.sampled,1400);assert.equal(r.after.sampled,1400);if(r.accepted){assert(r.anchorsUnchanged&&r.topologyNonRegression&&r.nonRegression&&r.improved>0);assert.equal(r.newlyPenetrating,0);}}
+ console.log('LIGAMENT_SURFACE_REAL '+JSON.stringify({name,group,accepted:q.accepted,models:q.models,baseline:q.reports.reduce((s,r)=>s+r.before.penetrating,0),candidate:q.reports.reduce((s,r)=>s+r.after.penetrating,0),interiorHits:q.reports.reduce((s,r)=>s+r.before.interiorHits,0),rejected:q.reports.filter(r=>!r.accepted).map(r=>({key:r.key,worsened:r.worsened,newlyPenetrating:r.newlyPenetrating,anchorsUnchanged:r.anchorsUnchanged}))}));}
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
