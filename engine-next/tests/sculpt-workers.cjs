@@ -75,3 +75,35 @@ attachmentTests().catch(e=>{console.error(e);process.exitCode=1;});
   console.log('PASS classic browser worker importScripts smoke (Node VM)');
  }
  classicWorkerSmoke();
+
+async function packedAttachmentTests(){
+ const bone={revision:'packed-r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0]],tri:[0,1,2,2,1,3]},pins=[0,1,2],options={widthMm:2},payload={bone,pins,options};
+ const z=.123456789012345,patch={sourceRevision:bone.revision,tri:bone.tri.slice(),vertices:bone.vertices.map(p=>[p[0],p[1],z])};
+ const c=factory(),direct=createAttachmentSession(bone,pins,options);
+ try{
+  assert.equal((await c.request('attachment-init',payload)).ok,true);
+  const xyz=new Float64Array(patch.vertices.flat()),buf=xyz.buffer;
+  const pending=c.request('attachment-preview-packed',{sourceRevision:bone.revision,xyz},[buf]);
+  assert.equal(buf.byteLength,0,'request buffer transferred rather than cloned');
+  const r=await pending,expected=direct.preview(patch);
+  assert(r.ok);assert(r.xyz instanceof Float64Array);assert.deepEqual(Array.from(r.xyz),expected.vertices.flat());
+  assert.equal('tri' in r,false);
+  for(const bad of [{sourceRevision:'stale',xyz:new Float64Array(12)},{sourceRevision:bone.revision,xyz:new Float32Array(12)},{sourceRevision:bone.revision,xyz:new Float64Array(9)},{sourceRevision:bone.revision,xyz:new Float64Array(12).fill(NaN)}]){
+   assert.equal((await c.request('attachment-preview-packed',bad)).ok,false);
+  }
+  assert.equal((await c.request('attachment-dispose',{})).ok,true);
+  assert.equal((await c.request('attachment-preview-packed',{sourceRevision:bone.revision,xyz:new Float64Array(12)})).reason,'not-initialized');
+ }finally{c.close();direct.dispose();}
+ const ctl=createAttachmentWorkerController(factory);
+ try{
+  assert((await ctl.init(payload)).ok);
+  assert.equal((await ctl.preview({...patch,tri:patch.tri.slice().reverse()})).reason,'invalid-patch');
+  assert.equal((await ctl.preview({...patch,sourceRevision:'stale'})).reason,'invalid-patch');
+  assert.equal((await ctl.preview({...patch,vertices:patch.vertices.slice(1)})).reason,'invalid-patch');
+  const r=await ctl.preview(patch);assert(r.ok);assert.equal(r.vertices[3][2],z*.5);
+  r.tri[0]=99;assert.deepEqual((await ctl.preview(patch)).tri,bone.tri);
+  assert.equal(patch.vertices[3][2],z);
+ }finally{ctl.close();}
+ console.log('PASS packed Float64 transfer, exact serial equivalence, malformed input, immutable caller geometry and topology cache');
+}
+packedAttachmentTests().catch(e=>{console.error(e);process.exitCode=1;});
