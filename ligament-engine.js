@@ -822,12 +822,21 @@ const AnatomyLigaments=Object.freeze((()=>{
   cache.set(key,value);return value;
  }
  function footprintPerformance(groups){
-  const totals={frames:0,entries:0,hits:0,misses:0,evictions:0};
+  const totals={frames:0,entries:0,hits:0,misses:0,evictions:0,triangleCandidates:0,triangleEvaluations:0};
   for(const [, ,g] of groups)for(const b of [...g.bands,...(g.rings||[])])for(const f of b.attachmentFrames||[]){
    if(!f?.footprintCache)continue;totals.frames++;totals.entries+=f.footprintCache.size;
-   for(const k of ['hits','misses','evictions'])totals[k]+=f.footprintStats?.[k]||0;
+   for(const k of ['hits','misses','evictions','triangleCandidates','triangleEvaluations'])totals[k]+=f.footprintStats?.[k]||0;
   }
-  return {...totals,hitRate:totals.hits+totals.misses?totals.hits/(totals.hits+totals.misses):null};
+  return {...totals,triangleRejectionRate:totals.triangleCandidates?1-totals.triangleEvaluations/totals.triangleCandidates:null,hitRate:totals.hits+totals.misses?totals.hits/(totals.hits+totals.misses):null};
+ }
+ // C32: prepare triangle bounds and invariant edges once per attachment.
+ function footprintTriangleData(f){
+  if(f.triangleData)return f.triangleData;
+  return f.triangleData=f.surfaceTriangles.map(tri=>{
+   const [a,d,c]=tri,ab=sub(d,a),ac=sub(c,a),aa=dot(ab,ab),bb=dot(ab,ac),cc=dot(ac,ac);
+   const min=[0,1,2].map(k=>Math.min(a[k],d[k],c[k])),max=[0,1,2].map(k=>Math.max(a[k],d[k],c[k]));
+   return {tri,a,d,c,ab,ac,aa,bb,cc,det:aa*cc-bb*bb,min,max,pad:max.map((x,k)=>1e-6*(Math.abs(ab[k])+Math.abs(ac[k]))+1e-8)};
+  });
  }
  function conformStudyFootprints(b,points,N,S){
   const smooth=x=>x*x*(3-2*x);
@@ -844,15 +853,22 @@ const AnatomyLigaments=Object.freeze((()=>{
     const o=anchor.rest,normal=unit(f.normal),rimNormal=cap.reduce((sum,p,j)=>add(sum,cross(sub(p,o),sub(cap[(j+1)%S],o))),[0,0,0]),capNormal=length(rimNormal)>1e-8?unit(rimNormal):unit(cross(sub(cap[0],o),sub(cap[Math.floor(S/4)],o)));
     const n=dot(capNormal,normal)<0?mul(normal,-1):normal,axis=cross(capNormal,n),sin=length(axis),cos=dot(capNormal,n);
     const rotate=p=>sin<1e-8?p:add(add(mul(p,cos),mul(cross(mul(axis,1/sin),p),sin)),mul(axis,dot(axis,p)*(1-cos)/(sin*sin)));
+    const stats=f.footprintStats,triangles=footprintTriangleData(f),reachRay=Math.min(5,Math.max(.45,Math.min(b.restLength*.24,Math.max(b.width,b.depth)*.8)));
+    // Precompute the ray-dependent terms once per rim, not once per sample.
+    const rayTriangles=triangles.map(q=>{const h=cross(n,q.ac);return {...q,h,rayDet:dot(q.ab,h)};});
     function project(p){
      let best=Infinity,hit=null;
-     for(const [a,d,c] of f.surfaceTriangles){
-      const ab=sub(d,a),ac=sub(c,a),h=cross(n,ac),det=dot(ab,h);
+     const reach=n.map(x=>Math.abs(x)*reachRay);
+     for(const q0 of rayTriangles){
+      stats.triangleCandidates=(stats.triangleCandidates||0)+1;
+      if([0,1,2].some(k=>p[k]+reach[k]<q0.min[k]-q0.pad[k]||p[k]-reach[k]>q0.max[k]+q0.pad[k]))continue;
+      stats.triangleEvaluations=(stats.triangleEvaluations||0)+1;
+      const {a,ab,ac,h,rayDet:det}=q0;
       if(Math.abs(det)<1e-8)continue;
       const v=sub(p,a),u=dot(v,h)/det;if(u< -1e-6||u>1+1e-6)continue;
       const q=cross(v,ab),w=dot(n,q)/det;if(w< -1e-6||u+w>1+1e-6)continue;
       const t=dot(ac,q)/det;
-      if(Math.abs(t)<best&&Math.abs(t)<=Math.min(5,Math.max(.45,Math.min(b.restLength*.24,Math.max(b.width,b.depth)*.8)))){best=Math.abs(t);hit=add(p,mul(n,t));}
+      if(Math.abs(t)<best&&Math.abs(t)<=reachRay){best=Math.abs(t);hit=add(p,mul(n,t));}
      }
      return hit;
     }
@@ -862,9 +878,11 @@ const AnatomyLigaments=Object.freeze((()=>{
      const reach=Math.min(4,Math.max(.7,Math.max(b.width,b.depth)*.8));
      let best=reach*reach,hit=null;
      const consider=q=>{const d=sub(q,p),d2=dot(d,d);if(d2<best){best=d2;hit=q;}};
-     for(const [a,d,c] of f.surfaceTriangles){
-      if([0,1,2].some(k=>p[k]<Math.min(a[k],d[k],c[k])-reach||p[k]>Math.max(a[k],d[k],c[k])+reach))continue;
-      const ab=sub(d,a),ac=sub(c,a),ap=sub(p,a),aa=dot(ab,ab),bb=dot(ab,ac),cc=dot(ac,ac),det=aa*cc-bb*bb;
+     for(const q0 of triangles){
+      stats.triangleCandidates=(stats.triangleCandidates||0)+1;
+      if([0,1,2].some(k=>p[k]<q0.min[k]-reach||p[k]>q0.max[k]+reach))continue;
+      stats.triangleEvaluations=(stats.triangleEvaluations||0)+1;
+      const {a,d,c,ab,ac,aa,bb,cc,det}=q0,ap=sub(p,a);
       if(det>1e-12){const u=(cc*dot(ap,ab)-bb*dot(ap,ac))/det,w=(aa*dot(ap,ac)-bb*dot(ap,ab))/det;if(u>=0&&w>=0&&u+w<=1)consider(add(a,add(mul(ab,u),mul(ac,w))));}
       for(const [x,y] of [[a,d],[d,c],[c,a]]){const e=sub(y,x),l=dot(e,e);if(l>1e-12)consider(add(x,mul(e,Math.max(0,Math.min(1,dot(sub(p,x),e)/l)))));}
      }
