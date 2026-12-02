@@ -13,3 +13,6 @@ const fs=require('node:fs');const R=new Function(fs.readFileSync('renderer.js','
 }
 
 {const assert=require('node:assert/strict'),z=R.adaptiveZoomState();let prior;for(let i=0;i<240;i++){const base=R.adaptiveZoomScale(z,1.6+(i%2?.02:-.02));const q=R.mobilePixelQuality(393,852,2,base,base);if(i)assert.equal(q,prior);prior=q;}console.log('IPHONE_ZOOM_HYSTERESIS 240 stable samples');}
+
+// V13.2: opt-in profiler, fixed memory, pause and percentile correctness.
+{const assert=require('node:assert/strict');let now=0;const p=R.diagnostics(()=>now,120);assert.equal(p.begin(),false);assert.equal(p.snapshot().frames,0);p.enable(true);for(let i=0;i<1000;i++){now=i*16;p.begin();now+=2;p.mark('bones');now+=3;p.mark('muscles');p.end();p.pose(4);}let q=p.snapshot();assert.equal(q.frames,120);assert.equal(q.poseCpu.samples,120);assert.equal(q.cpuSubmission.p95,5);assert.equal(q.stages.bones.mean,2);assert.equal(q.stages.muscles.mean,3);assert.equal(q.activeFps,62.5);p.pause();now+=10000;p.begin();now+=5;p.end();assert.equal(p.snapshot().frameInterval.samples,119);p.begin(true);now+=4;p.end();assert.equal(p.snapshot().idleFrames,1);p.enable(false);assert.equal(p.snapshot().frames,0);assert.equal(p.begin(),false);console.log('PERF_V13_2 '+JSON.stringify({inputFrames:1000,capacity:120,cpuP95:5,idleExcluded:true,disabled:true}));}
