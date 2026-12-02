@@ -1220,6 +1220,40 @@ const AnatomyLigaments=Object.freeze((()=>{
     }if(!accepted||best<1e-10)break;
    }
   }
+  // C36: sample the spaces between rings as well as ring vertices. A thin
+  // bone can intersect a triangle even when every vertex is outside it.
+  const spanPoints=(i,offset)=>{
+   const a=rings[i],b=rings[i+1],oa=offset[i],ob=offset[i+1],out=[];
+   const mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
+   for(let j=0;j<S;j++){
+    const k=(j+1)%S,A=add(a[j].slice(0,3),oa),D=add(a[k].slice(0,3),oa),B=add(b[j].slice(0,3),ob),C=add(b[k].slice(0,3),ob);
+    out.push(mid(A,B),mid(D,B),cent(A,D,B),cent(D,C,B));
+   }return out;
+  };
+  const zero=Array.from({length:N+1},()=>[0,0,0]),spanBase=Array.from({length:N},(_,i)=>spanPoints(i,zero).map(push.penetration));
+  const nonRegression=(before,after)=>after.every((v,j)=>Number.isFinite(v)&&Number.isFinite(before[j])&&Math.max(0,v)<=Math.max(0,before[j])+1e-6);
+  // Try coherent translations of the two neighboring sections. End sections
+  // remain pinned. Audit adjacent spans because they share the moved vertices.
+  for(let pass=0;pass<2;pass++){
+   let changed=false;
+   for(let i=0;i<N;i++){
+    const pts=spanPoints(i,offsets),d=pts.map(push.penetration);
+    if(!d.every(Number.isFinite)||score(d)<1e-10)continue;
+    let force=null,mag=0;
+    for(let j=0;j<pts.length;j++)if(d[j]>1e-8){const v=push(pts[j]);if(v?.length===3&&v.every(Number.isFinite)&&length(v)>mag){force=v;mag=length(v);}}
+    if(!force||mag<1e-6)continue;
+    const ids=[i,i+1].filter(k=>k>0&&k<N),affected=[...new Set(ids.flatMap(k=>[k-1,k]))];
+    const before=affected.reduce((n,k)=>n+score(spanPoints(k,offsets).map(push.penetration)),0)+ids.reduce((n,k)=>n+score(depths(k,offsets[k])),0);
+    for(const step of [1,.5,.25]){
+     const candidate=offsets.slice();
+     for(const k of ids){const limit=6*Math.min(1,k/2,(N-k)/2),o=add(offsets[k],mul(force,Math.min(step,2*step/mag))),m=length(o);candidate[k]=m>limit?mul(o,limit/m):o;}
+     const ds=affected.map(k=>spanPoints(k,candidate).map(push.penetration)),rs=ids.map(k=>depths(k,candidate[k]));
+     if(!ds.every((v,j)=>nonRegression(spanBase[affected[j]],v))||!rs.every((v,j)=>nonRegression(depths(ids[j],zero[ids[j]]),v)))continue;
+     const after=ds.reduce((n,v)=>n+score(v),0)+rs.reduce((n,v)=>n+score(v),0);
+     if(after<before-1e-9){for(const k of ids)offsets[k]=candidate[k];changed=true;break;}
+    }
+   }if(!changed)break;
+  }
   if(!offsets.some(o=>length(o)>1e-8))return data;
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
   const baseline=quality(auditTopology(data));
@@ -1227,6 +1261,8 @@ const AnatomyLigaments=Object.freeze((()=>{
    const out=data.slice(),map=(i,j)=>add(rings[i][j].slice(0,3),mul(offsets[i],amount));
    let ok=true;for(let i=1;i<N&&ok;i++){const base=depths(i,[0,0,0]),next=depths(i,mul(offsets[i],amount));ok=next.every((v,j)=>Number.isFinite(v)&&Math.max(0,v)<=Math.max(0,base[j])+1e-6);}
    if(!ok)continue;
+   const scaled=offsets.map(o=>mul(o,amount));
+   if(!spanBase.every((d,i)=>nonRegression(d,spanPoints(i,scaled).map(push.penetration))))continue;
    for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
     if(length(offsets[i])+length(offsets[i+1])<1e-8)continue;
     const k=(j+1)%S,pts=[map(i,j),map(i,k),map(i+1,j),map(i,k),map(i+1,k),map(i+1,j)],start=(i*S+j)*36;
