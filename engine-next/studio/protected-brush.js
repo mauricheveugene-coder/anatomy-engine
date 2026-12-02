@@ -1,7 +1,24 @@
 // Protected brush preview 1.0; baseline-relative; no anatomy commit.
+// Immutable baseline axis index; exact radius filtering and original vertex order.
+function createBrushIndex(vertices){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(const p of vertices)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);}
+ const widths=hi.map((x,k)=>x-lo[k]),axis=widths.indexOf(Math.max(...widths));
+ const order=Uint32Array.from(vertices,(_,i)=>i);
+ order.sort((a,b)=>vertices[a][axis]-vertices[b][axis]||a-b);
+ function bound(x,upper){let l=0,h=order.length;while(l<h){const m=l+Math.floor((h-l)/2),v=vertices[order[m]][axis];if(v<x||(upper&&v===x))l=m+1;else h=m;}return l;}
+ return {query(center,radius){
+  // Conservative floating-point padding ensures the interval cannot exclude a valid vertex.
+  const pad=4*Number.EPSILON*Math.max(1,Math.abs(center[axis]),radius);
+  const l=bound(center[axis]-radius-pad,false),h=bound(center[axis]+radius+pad,true),ids=[];
+  for(let k=l;k<h;k++){const i=order[k],p=vertices[i];if(Math.hypot(...p.map((x,j)=>x-center[j]))<radius)ids.push(i);}
+  ids.sort((a,b)=>a-b);return {ids,visited:h-l};
+ }};
+}
 function createProtectedBrushPreview(bone,controller,onFrame){
  if(!bone?.revision||!Array.isArray(bone.vertices)||!bone.vertices.length||!bone.vertices.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!controller||typeof onFrame!=='function')throw Error('Invalid brush session');
  const baseline=bone.vertices.map(p=>p.slice()),revision=bone.revision;
+ const index=createBrushIndex(baseline);
  const displayed=baseline.map(p=>p.slice());let previous=[],sequence=0,closed=false;
  function restore(){for(const i of previous)displayed[i]=baseline[i].slice();previous=[];}
  function emit(){onFrame(displayed.map(p=>p.slice()));}
@@ -10,7 +27,7 @@ function createProtectedBrushPreview(bone,controller,onFrame){
   const ticket=++sequence;
   if(!Array.isArray(center)||center.length!==3||!center.every(Number.isFinite)||!Array.isArray(displacement)||displacement.length!==3||!displacement.every(Number.isFinite)||!Number.isFinite(radiusMm)||radiusMm<=0||radiusMm>100){restore();emit();return {ok:false,reason:'invalid-brush'};}
   const ids=[],xyz=[];
-  for(let i=0;i<baseline.length;i++){
+  for(const i of index.query(center,radiusMm).ids){
    const p=baseline[i],d=Math.hypot(...p.map((x,k)=>x-center[k]));
    if(d>=radiusMm)continue;
    const t=1-d/radiusMm,w=t*t*(3-2*t);
@@ -36,4 +53,4 @@ function protectedBrushFixture(){
  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const a=y*size+x;tri.push(a,a+1,a+size,a+1,a+size+1,a+size);}
  return {bone:{revision:'protected-brush-fixture-v1',vertices,tri},pins};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture};
+if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex};
