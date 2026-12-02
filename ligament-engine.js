@@ -839,7 +839,8 @@ const AnatomyLigaments=Object.freeze((()=>{
      return hit;
     }
     fitted=null;
-    for(const fan of [1.12,1,.85,.7]){
+    const target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:1.16;
+    for(const fan of [target,1.12,1,.85,.7]){
      const candidate=cap.map(p=>project(add(o,mul(rotate(sub(p,o)),fan))));
      if(candidate.some(p=>!p))continue;
      if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
@@ -851,7 +852,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    }
    if(!fitted)continue;
    const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
-   const span=Math.max(2,Math.round(N*.25));
+   const span=Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:.30)));
    for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
     for(let j=0;j<S;j++)points[row*S+j]=add(points[row*S+j],mul(delta[j],k));
    }
