@@ -89,3 +89,6 @@ MP14 partial: conservative projected bounds for seven vascular, nervous, lymphat
 
 ## 0.2.12 — Modular V24
 MP14 extension: atlas and preview muscles, jaw and face, skin, soft tissue (eyes/cartilage), ear, airway indexed subparts and digestive route geometry. Existing CPU deformation, contact and organ routing retained; most new paths suppress draw calls only, digestive gate precedes upload. Existing CPU dental cache and dynamic culling retained; GPU dental not ported. 40 synthetic packed/indexed bounds, reentry and fail-open cases passed; seven runtime files parsed. Browser/device validation and publication pending; PR reported nonmergeable at start.
+
+## 0.2.13 — Modular V25
+One-shot 450 ms idle refinement, guarded by visibility/context/interaction and pending frame checks; does not sample FPS/adaptive cadence during idle refinement. Preserve geometry and LOD quality. 72 synthetic pixel budget combinations and stale timer cancellation passed. Separate Next regression workflow with individual always-run test steps prevents one failure from hiding later outcomes. Root V24 modular smoke failed at ligaments.test.cjs:762; sample reproduces 118 nonzero cap components in root vs zero in Next (root not modified). No verified browser/device performance or publication. GPU dental pending.

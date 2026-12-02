@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.12-modular-v24",
+  "version": "0.2.13-modular-v25",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -224,7 +224,8 @@
     "muscle-preview.js",
     "soft-tissue-engine.js",
     "digestive-v70.js",
-    "tests/camera-packed-layers.cjs"
+    "tests/camera-packed-layers.cjs",
+    "tests/idle-refinement.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -659,6 +660,19 @@
       "syntax": "seven runtime JS files parsed",
       "browser": "not run",
       "iphone": "not measured"
+    },
+    "v25": {
+      "idle": {
+        "cases": 72,
+        "draws": 1,
+        "staleCanceled": true,
+        "budget": true
+      },
+      "syntax": "engine and renderer parsed",
+      "rootCaps": "118 nonzero components in 180 cap components for sample; Next 0",
+      "rootCI": "V24 modular smoke failed in root ligaments.test.cjs:762",
+      "browser": "not confirmed",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -675,7 +689,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 baseline execution; GPU dental and idle refinement; browser equivalence and root CI; branch merge conflicts; device checks"
+    "GPU dental; C50 execution; root CI and browser equivalence; device checks"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
