@@ -826,7 +826,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    const key=cap.map(p=>p.map(x=>Math.round(x*1000)).join(',')).join(';');
    let fitted=f.footprintCache.get(key);
    if(fitted===undefined){
-    const o=anchor.rest,normal=unit(f.normal),capNormal=unit(cross(sub(cap[0],o),sub(cap[Math.floor(S/4)],o)));
+    const o=anchor.rest,normal=unit(f.normal),rimNormal=cap.reduce((sum,p,j)=>add(sum,cross(sub(p,o),sub(cap[(j+1)%S],o))),[0,0,0]),capNormal=length(rimNormal)>1e-8?unit(rimNormal):unit(cross(sub(cap[0],o),sub(cap[Math.floor(S/4)],o)));
     const n=dot(capNormal,normal)<0?mul(normal,-1):normal,axis=cross(capNormal,n),sin=length(axis),cos=dot(capNormal,n);
     const rotate=p=>sin<1e-8?p:add(add(mul(p,cos),mul(cross(mul(axis,1/sin),p),sin)),mul(axis,dot(axis,p)*(1-cos)/(sin*sin)));
     function project(p){
@@ -860,9 +860,15 @@ const AnatomyLigaments=Object.freeze((()=>{
     const short=b.restLength<12,fanTarget=short||b.path||b.nuchalNodes?Math.min(target,1.04):target;
     for(const mapper of knee?[project]:[project,nearestSurface]){
     for(const fan of [...new Set([fanTarget,Math.min(fanTarget,1.12),1,.85,.7,...(knee?[]:[.6])])]){
-     const candidate=cap.map(p=>mapper(add(o,mul(rotate(sub(p,o)),fan))));
+     // Broad bands fan mostly along the long axis; short cords remain compact.
+     const major=Math.max(...cap.map(p=>length(sub(p,o)))),minor=Math.min(...cap.map(p=>length(sub(p,o))));
+     const anisotropic=!knee&&major>minor*1.6&&!b.path&&!b.nuchalNodes;
+     const candidate=cap.map(p=>{const d=sub(p,o),weight=anisotropic?Math.min(1,length(d)/Math.max(major,1e-8))**2:1;return mapper(add(o,mul(rotate(d),1+(fan-1)*weight)));});
      if(candidate.some(p=>!p))continue;
      if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
+     // Reject distant islands of the mesh even when a projection hits them.
+     const travelLimit=Math.max(.8,Math.min(8,b.restLength*.35,Math.max(b.width,b.depth,major)*1.6));
+     if(candidate.some((p,j)=>length(sub(p,cap[j]))>travelLimit))continue;
      if(candidate.some((p,j)=>dot(cross(sub(p,o),sub(candidate[(j+1)%S],o)),n)<1e-7))continue;
      fitted=candidate;break;
     }
@@ -875,17 +881,23 @@ const AnatomyLigaments=Object.freeze((()=>{
    f.lastFootprintVertices=fitted?fitted.length:0;
    if(!fitted)continue;
    const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
-   const span=Math.min(Math.max(1,Math.floor(N/2)),Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:b.restLength<12?.20:.30))));
-   // Validate each enthesis independently; an unsafe end must not undo the other.
-   const before=new Map();
-   for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
-    for(let j=0;j<S;j++){const h=row*S+j;before.set(h,points[h]);points[h]=add(points[h],mul(delta[j],k));}
+   const maxSpan=Math.max(1,Math.floor(N/2)),preferred=Math.min(maxSpan,Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:b.restLength<12?.20:.30))));
+   // C27: retry the exact same bone-owned rim with different transition lengths.
+   // A longer feather distributes high rotations; a shorter one preserves clearance.
+   f.lastTransitionRings=0;f.lastDisplacementMm=Math.max(...delta.map(length));
+   const face=(a,d,c)=>cross(sub(d,a),sub(c,a));
+   for(const span of [...new Set([preferred,Math.min(maxSpan,preferred+2),Math.min(maxSpan,preferred+1),Math.max(1,preferred-1),1])]){
+    const before=new Map();
+    for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
+     for(let j=0;j<S;j++){const h=row*S+j;before.set(h,points[h]);points[h]=add(points[h],mul(delta[j],k));}
+    }
+    const old=h=>before.get(h)||points[h],valid=ids=>{const base=face(...ids.map(old)),next=face(...ids.map(h=>points[h]));
+     return next.every(Number.isFinite)&&length(next)>1e-7&&(length(base)<=1e-7||dot(unit(base),unit(next))>=-.15);};
+    let ok=true;for(let i=0;i<span&&ok;i++){const row=end?N-1-i:i;for(let j=0;j<S&&ok;j++){const k=(j+1)%S,a=row*S+j,d=row*S+k,c=(row+1)*S+j,e=(row+1)*S+k;ok=valid([a,d,c])&&valid([d,e,c]);}}
+    if(ok){f.lastTransitionRings=span;break;}
+    for(const [h,p] of before)points[h]=p;
    }
-   const old=h=>before.get(h)||points[h],face=(a,d,c)=>cross(sub(d,a),sub(c,a));
-   const valid=ids=>{const base=face(...ids.map(old)),next=face(...ids.map(h=>points[h]));
-    return next.every(Number.isFinite)&&length(next)>1e-7&&(length(base)<=1e-7||dot(unit(base),unit(next))>=-.15);};
-   let ok=true;for(let i=0;i<span&&ok;i++){const row=end?N-1-i:i;for(let j=0;j<S&&ok;j++){const k=(j+1)%S,a=row*S+j,d=row*S+k,c=(row+1)*S+j,e=(row+1)*S+k;ok=valid([a,d,c])&&valid([d,e,c]);}}
-   if(!ok){for(const [h,p] of before)points[h]=p;f.lastFootprint='geometry-fallback';}
+   if(!f.lastTransitionRings)f.lastFootprint='geometry-fallback';
   }
   return points;
  }
@@ -975,7 +987,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   return groups.flatMap(([group,,g])=>[...g.bands,...(g.rings||[])].map(b=>({group,id:b.id,side:b.side,bones:b.bones.slice(),ends:[0,1].map(i=>{
    const f=b.attachmentFrames?.[i];
    const status=i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight))?'soft':b.surfaceProfile?.continuous?'continuous':!f?'unregistered':!f.surfaceTriangles?.length?'no-surface':f.lastFootprint||'not-rendered';
-   return {status,registrationMm:f?.distanceMm??null,rimVertices:status==='fitted'?f.lastFootprintVertices||0:0};
+   return {status,registrationMm:f?.distanceMm??null,rimVertices:status==='fitted'?f.lastFootprintVertices||0:0,transitionRings:status==='fitted'?f.lastTransitionRings||0:0,maxDisplacementMm:status==='fitted'?f.lastDisplacementMm??null:null};
   })})));
  }
  function attachmentBasis(b,end,twist=0){
