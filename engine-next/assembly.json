@@ -1,9 +1,9 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.5-modular-v7",
+  "version": "0.1.6-modular-v8",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine 2.4.7 · C37 / airway V28 / V158 test",
-  "studioVersion": "0.35.0",
+  "sourceEngine": "Anatomy Engine C40 development / airway V30 / V158 test",
+  "studioVersion": "0.35.1",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
   "sourceBytes": 122421011,
@@ -167,12 +167,16 @@
     "tests/studio-surface-fit.cjs",
     "tests/ligament-c37-integration.test.cjs",
     "muscle-tendon-audit.js",
-    "tests/muscle-tendon-audit.test.cjs"
+    "tests/muscle-tendon-audit.test.cjs",
+    "cartilage-core.js",
+    "tests/cartilage-core.test.cjs",
+    "studio/auto-sculpt-v0351-report.json",
+    "tests/studio-surface-fit-v0351.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
   ],
-  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained. C37 contact telemetry, airway V28 and Studio 0.35.0 synchronized; no full airway runtime test.",
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained. C37 contact telemetry, airway V28 and Studio 0.35.0 synchronized; no full airway runtime test. V8 extracted cartilage viscoelastic core, synchronized C40/V30/Studio 0.35.1.",
   "runtimeModules": [
     {
       "id": "skeleton",
@@ -257,6 +261,7 @@
         "collision"
       ],
       "files": [
+        "cartilage-core.js",
         "cartilage-engine.js",
         "articular-engine.js",
         "articular-contact.js",
@@ -372,7 +377,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 8,
+    "unitSuites": 9,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -386,7 +391,10 @@
     },
     "airwayV28": "source and regression test ported; full test not run",
     "muscleTendonEquivalenceCasesV7": 720,
-    "workerAudit": "simulated worker lifecycle passed; real browser not run"
+    "workerAudit": "simulated worker lifecycle passed; real browser not run",
+    "cartilageEquivalenceSteps": 700,
+    "airwayV30": "source and regression test ported; full test not run",
+    "studioV0351": "ported; new test not run"
   },
   "scheduler": {
     "limit": 1,
@@ -401,9 +409,7 @@
     "mode": "optional jobs; not a shared worker pool",
     "workerTimeoutMs": 3000
   },
-  "pendingUpstream": [
-    "C38 and airway V29 at cd14d38242706832958b130b657b3f111ecdcacd not yet ported"
-  ],
+  "pendingUpstream": [],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
     "geometry": "unchanged",
@@ -419,8 +425,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "3dbe5a48c4c945aad046dcf06e5af472a718d3a3",
-    "scope": "C37/V28 and Studio 0.35.0 changed files",
+    "commit": "87ccd01795cfe19965c10d9d994cdcf2cf7a8948",
+    "scope": "C38–C40 ligament geometry, V29–V30 airway and Next Studio 0.35.1",
     "rootUnchanged": true
   }
 }

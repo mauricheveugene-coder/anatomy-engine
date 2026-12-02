@@ -1197,7 +1197,129 @@ const AnatomyLigaments=Object.freeze((()=>{
  // C35: conservative default contact pass for any packed ring mesh,
  // including high-resolution study, annular and nuchal surfaces.
  // Move full cross sections, preserve all cap coordinates and reject regression.
+ // C38: bounded local section compression when a rigid translation cannot
+ // clear opposing contacts. Fixed caps and original triangle order retained.
  function autoContactPacked(data,N,S,push,report=null){
+  const info=report||{},base=translateContactPacked(data,N,S,push,info);
+  if(!info.after?.penetratingSamples||info.after.unknownSamples||N<3)return base;
+  const rings=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
+   const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(base.slice(k,k+3));
+  }));
+  const centers=rings.map(r=>mul(r.reduce((a,p)=>add(a,p),[0,0,0]),1/S));
+  let queries=0;
+  const sample=p=>{queries++;return push.penetration(p);};
+  const ringDepths=r=>r.map(sample);
+  const spanDepths=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+  const score=d=>d.every(Number.isFinite)?d.reduce((n,x)=>n+Math.max(0,x)**2,0):Infinity;
+  const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
+  const refR=rings.map((r,i)=>i===0||i===N?[]:ringDepths(r)),refS=Array.from({length:N},(_,i)=>spanDepths(rings[i],rings[i+1]));
+  const chosen=rings.slice(),scales=Array(N+1).fill(1),directional=Array(N+1).fill(false);
+  // Only free cross-sections with residual contact may change. The 25%
+  // compression limit is a visual approximation, not a tissue material law.
+  for(let pass=0;pass<2;pass++)for(let i=1;i<N;i++){
+   const before=[ringDepths(chosen[i]),spanDepths(chosen[i-1],chosen[i]),spanDepths(chosen[i],chosen[i+1])];
+   let best=before.reduce((n,d)=>n+score(d),0);if(!Number.isFinite(best)||best<1e-10)continue;
+   let selected=null,factor=scales[i],selectedArea=0,isDirectional=false;
+   const floor=1-.25*Math.min(1,i/2,(N-i)/2);
+   // C40: derive a compression axis in the section plane from the strongest
+   // residual contact force. Opposed forces share the same unsigned axis.
+   const normal=unit(rings[i].reduce((sum,p,j)=>add(sum,cross(sub(p,centers[i]),sub(rings[i][(j+1)%S],centers[i]))),[0,0,0]));
+   let axis=null,forceMag=0;
+   if(length(normal)>.5)for(let j=0;j<S;j++)if(before[0][j]>1e-8){
+    const force=push(chosen[i][j]);if(force?.length!==3||!force.every(Number.isFinite))continue;
+    const projected=sub(force,mul(normal,dot(force,normal))),m=length(projected);
+    if(m>forceMag){axis=unit(projected);forceMag=m;}
+   }
+   const across=axis?unit(cross(normal,axis)):null;
+   const refs=[refR[i],refS[i-1],refS[i]];
+   function consider(candidate,f,area,dir){
+    const values=[ringDepths(candidate),spanDepths(chosen[i-1],candidate),spanDepths(candidate,chosen[i+1])],cost=values.reduce((n,d)=>n+score(d),0);
+    if((cost<best-1e-9||(selected&&Math.abs(cost-best)<=1e-9&&area>selectedArea+1e-8))&&values.every((d,j)=>safe(refs[j],d))){
+     best=cost;selected=candidate;factor=f;selectedArea=area;isDirectional=dir;
+    }
+   }
+   for(const f of [...new Set([.95,.9,.85,.8,.75].map(x=>Math.max(floor,x)))]){
+    if(f>=scales[i]-1e-8)continue;
+    if(axis&&across&&length(across)>.5){
+     // Try bounded lateral bulging, then no bulging. Neither modifies the cap.
+     const bulge=Math.min(1.18,1/f,1+.18*Math.min(1,i/2,(N-i)/2));
+     for(const g of [bulge,1]){
+      const candidate=rings[i].map(p=>{const d=sub(p,centers[i]);return add(p,add(mul(axis,(f-1)*dot(d,axis)),mul(across,(g-1)*dot(d,across))));});
+      consider(candidate,f,f*g,true);
+     }
+    }
+    consider(rings[i].map(p=>add(centers[i],mul(sub(p,centers[i]),f))),f,f*f,false);
+   }
+   if(selected){chosen[i]=selected;scales[i]=factor;directional[i]=isDirectional;}
+  }
+  info.queries=(info.queries||0)+queries;info.localCompressionAccepted=false;
+  if(scales.every(f=>f===1))return base;
+  const out=base.slice(),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
+  const baseQuality=quality(auditTopology(base));
+  for(let i=0;i<N;i++)for(let j=0;j<S;j++){
+   if(scales[i]===1&&scales[i+1]===1)continue;
+   const k=(j+1)%S,pts=[chosen[i][j],chosen[i][k],chosen[i+1][j],chosen[i][k],chosen[i+1][k],chosen[i+1][j]],start=(i*S+j)*36;
+   for(let t=0;t<6;t+=3){
+    const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
+    if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+   }
+  }
+  if(!quality(auditTopology(out)).every((v,i)=>v<=baseQuality[i]))return base;
+  // Re-read the exact packed coordinates (including Float32 rounding).
+  const finalR=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(out.slice(k,k+3));}));
+  const rs=finalR.map((r,i)=>i===0||i===N?[]:ringDepths(r)),ss=Array.from({length:N},(_,i)=>spanDepths(finalR[i],finalR[i+1]));
+  info.queries+= (N-1)*S+N*S*4;
+  if(!rs.every((d,i)=>safe(refR[i],d))||!ss.every((d,i)=>safe(refS[i],d)))return base;
+  const all=[...rs,...ss].flat(),sum=score(all),prior=score([...refR,...refS].flat());
+  if(!(sum<prior-1e-9))return base;
+  info.after={maxDepthMm:Math.max(0,...all),penetratingSamples:all.filter(d=>d>1e-8).length,unknownSamples:0};
+  info.status='corrected';info.localCompressionAccepted=true;info.minimumSectionScale=Math.min(...scales);info.directionalSections=directional.filter(Boolean).length;
+  // C39: compensate lost geometric volume in adjacent free sections, never
+  // re-inflate a compressed section or increase any audited contact sample.
+  const targetVolume=bandVolume(base),compressedVolume=bandVolume(out);
+  info.volumeRecovery={targetMm3:targetVolume,compressedMm3:compressedVolume,finalMm3:compressedVolume,accepted:false};
+  if(!Number.isFinite(targetVolume)||!Number.isFinite(compressedVolume)||compressedVolume<1e-8||targetVolume-compressedVolume<targetVolume*.002)return out;
+  const compressedIndices=scales.map((f,i)=>f<1-1e-8?i:-1).filter(i=>i>=0);
+  const c0=finalR.map(r=>mul(r.reduce((a,p)=>add(a,p),[0,0,0]),1/S));
+  const weights=scales.map((f,i)=>{if(i===0||i===N||f<1-1e-8||refR[i].some(d=>d>1e-8))return 0;
+   const distance=Math.min(...compressedIndices.map(k=>Math.abs(k-i)));
+   return Math.min(1,i/2,(N-i)/2)*Math.max(0,1-(distance-1)/Math.max(3,Math.ceil(N*.25)));
+  });
+  const active=weights.filter(x=>x>0).length;if(!active)return out;
+  let best=out,bestVolume=compressedVolume,error=targetVolume-compressedVolume;
+  const recoveryStart=queries,compressedQuality=quality(auditTopology(out));
+  const strength=Math.min(.18,(Math.sqrt(targetVolume/compressedVolume)-1)*(N-1)/Math.max(1,weights.reduce((a,x)=>a+x,0)));
+  for(const amount of [1,.75,.5,.25]){
+   const factors=weights.map(w=>1+strength*amount*w);
+   const candidate=finalR.map((ring,i)=>factors[i]===1?ring:ring.map(p=>add(c0[i],mul(sub(p,c0[i]),factors[i]))));
+   let ok=true;const packed=out.slice();
+   for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
+    if(factors[i]===1&&factors[i+1]===1)continue;
+    const k=(j+1)%S,pts=[candidate[i][j],candidate[i][k],candidate[i+1][j],candidate[i][k],candidate[i+1][k],candidate[i+1][j]],start=(i*S+j)*36;
+    for(let t=0;t<6;t+=3){
+     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(out.slice(start+t*6,start+t*6+3)),b=Array.from(out.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(out.slice(start+(t+2)*6,start+(t+2)*6+3));
+     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(out.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    }
+   }
+   if(!ok)continue;
+   const volume=bandVolume(packed),delta=Math.abs(targetVolume-volume);
+   if(!Number.isFinite(volume)||delta>=error-1e-8||volume>targetVolume+1e-8)continue;
+   const actual=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(packed.slice(k,k+3));}));
+   const rr=rs.slice(),st=ss.slice();
+   for(let i=1;i<N&&ok;i++)if(factors[i]!==1){rr[i]=ringDepths(actual[i]);ok=safe(rs[i],rr[i]);}
+   for(let i=0;i<N&&ok;i++)if(factors[i]!==1||factors[i+1]!==1){st[i]=spanDepths(actual[i],actual[i+1]);ok=safe(ss[i],st[i]);}
+   if(!ok||!quality(auditTopology(packed)).every((v,i)=>v<=compressedQuality[i]))continue;
+   best=packed;bestVolume=volume;error=delta;
+   const d=[...rr,...st].flat();info.after={maxDepthMm:d.reduce((m,x)=>Math.max(m,x),0),penetratingSamples:d.filter(x=>x>1e-8).length,unknownSamples:0};
+  }
+  info.queries+=queries-recoveryStart;
+  info.volumeRecovery.finalMm3=bestVolume;info.volumeRecovery.accepted=best!==out;
+  return best;
+ }
+ function translateContactPacked(data,N,S,push,report=null){
   if(typeof push?.penetration!=='function'||N<2||data.length!==2*(N+1)*S*18)return data;
   const rings=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
    const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(data.slice(k,k+6));

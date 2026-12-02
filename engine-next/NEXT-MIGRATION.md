@@ -27,3 +27,7 @@ Validation: five previous unit suites rerun; C37 clear/unknown/missing field cas
 
 ## 0.1.5 — Modular V7
 Exact-key equilibrium LRU (128 entries), separate history-sensitive velocity calculation, 720 serialized comparisons against V5 passed. On-demand muscle/tendon worker audit uses actual most recent legacy rendered solver inputs, shared bounded dispatcher, timeout and revision check. Live deformation stays synchronous; M39 atlas path not audited. C38/V29 upstream pending. No new dependencies/assets.
+
+
+## 0.1.6 — Modular V8
+Extracted actual articular shell step into cartilage-core.js. Two exponentials per update instead of one per vertex; 700 exact comparisons with previous implementation. Synced root C40 development and airway V30, plus Next Studio 0.35.1 from 87ccd01795cfe19965c10d9d994cdcf2cf7a8948. Retained guarded optional volume adapter. Browser and iPhone performance not tested; airway full regression and Studio 0.35.1 test pending. No new dependencies/assets.

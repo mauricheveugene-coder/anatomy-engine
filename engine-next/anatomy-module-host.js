@@ -85,6 +85,7 @@ const catalog=[
   ],
   [
    "cartilage-engine.js",
+   "cartilage-core.js",
    "articular-engine.js",
    "articular-contact.js",
    "disc-engine.js",
