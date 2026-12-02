@@ -26,6 +26,7 @@ const AnatomyLigamentStudyV1=(()=>{
     v.push(add(center,add(mul(axes[0],depth*sx*ribs*groove),mul(axes[1],width*sy*ribs))));
    }
   }
+  if(typeof AnatomyLigaments!=='undefined')AnatomyLigaments.conformStudyFootprints(b,v,N,S);
   for(let i=0;i<N;i++)for(let j=0;j<S;j++){const k=(j+1)%S,A=i*S+j,D=i*S+k,B=(i+1)*S+j,C=(i+1)*S+k;f.push([A,D,B],[D,C,B]);}
   const first=v.push(a.slice())-1,last=v.push(z.slice())-1;
   for(let j=0;j<S;j++){const k=(j+1)%S;f.push([first,k,j],[last,N*S+j,N*S+k]);}
@@ -37,7 +38,7 @@ const AnatomyLigamentStudyV1=(()=>{
   const g=create(b,N,S),normals=g.v.map(()=>[0,0,0]),faces=g.f.map(f=>cross(sub(g.v[f[1]],g.v[f[0]]),sub(g.v[f[2]],g.v[f[0]])));
   for(let i=0;i<2*N*S;i++)for(const j of g.f[i])normals[j]=add(normals[j],faces[i]);
   const out=new Float32Array(g.f.length*18);let o=0;
-  for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);out.set(unit(i<2*N*S?normals[j]:faces[i]),o+3);o+=6;}
+  for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);const face=unit(faces[i]),smooth=unit(i<2*N*S?normals[j]:faces[i]);out.set(dot(face,smooth)>0?smooth:face,o+3);o+=6;}
   return out;
  }
  return {profiles,create,unpack,packed};
