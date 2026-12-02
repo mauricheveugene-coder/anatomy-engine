@@ -88,3 +88,25 @@ for(const id of [200,201,202,203,204,205]){
  qualityReport.push({id,ok:r.ok,reason:r.reason||null,stepMm:r.stepMm||null,attempts:r.attempts.map(a=>({stepMm:a.stepMm,samples:a.samples,inside:a.inside,ambiguousProbes:a.audit.ambiguousProbes,signMismatches:a.audit.signMismatches,maxSurfaceErrorMm:a.audit.maxSurfaceErrorMm,maxSignedErrorMm:a.audit.maxSignedErrorMm})),diagnostic:r.diagnostic?{point:r.diagnostic.point,ambiguousProbes:r.diagnostic.ambiguousProbes,ambiguousExamples:r.diagnostic.ambiguousExamples?.slice(0,2)}:null});
 }
 console.log('QUALITY REAL BONE SDF '+JSON.stringify(qualityReport));
+
+ // Shell diagnostics: surface contacts and nested same-orientation shells are different defects.
+const {auditMeshShells,createCollisionGuard}=require('../studio/smart-collision.js');
+const shellPair=(transform,reverse=false)=>({revision:'shell-pair',vertices:[...cube.vertices,...cube.vertices.map(transform)],tri:[...cube.tri,...cube.tri.map((i,k)=>8+(reverse&&k%3===1?cube.tri[k+1]:reverse&&k%3===2?cube.tri[k-1]:i))]});
+const separate=shellPair(p=>p.map(x=>x+8)),nestedShell=shellPair(p=>p.map(x=>1+x/2)),crossing=shellPair(p=>p.map(x=>x+2));
+const separateAudit=auditMeshShells(separate,G);assert.equal(separateAudit.components.length,2);assert.equal(separateAudit.contacts.contactPairs,0);assert.equal(separateAudit.nested.length,0);assert(separateAudit.containmentComplete);
+const nestedAudit=auditMeshShells(nestedShell,G);assert.equal(nestedAudit.contacts.contactPairs,0);assert.equal(nestedAudit.nested.length,1);assert.equal(nestedAudit.nested[0].sameOrientation,true);assert.equal(nestedAudit.markedFaces.length,12);assert(nestedAudit.containmentComplete);
+const cavityAudit=auditMeshShells(shellPair(p=>p.map(x=>1+x/2),true),G);assert.equal(cavityAudit.nested[0].sameOrientation,false);
+const crossingAudit=auditMeshShells(crossing,G,{maxExamples:1});assert(crossingAudit.contacts.complete);assert(crossingAudit.contacts.contactPairs>1);assert.equal(crossingAudit.contacts.examples.length,1);assert(crossingAudit.markedFaces.length>1);assert(!crossingAudit.containmentComplete);
+const limitedAudit=auditMeshShells(crossing,G,{maxPairs:1});assert.equal(limitedAudit.contacts.complete,false);
+const guard=createCollisionGuard(crossing.tri);assert.equal(guard.check(crossing.vertices).ok,false);assert.equal(guard.audit(crossing.vertices).contactPairs,crossingAudit.contacts.contactPairs);
+const shellReport=[];
+for(const id of [200,201,202,203,204,205]){
+ const mesh=boneSnapshot(bones,positions,indices,id,'real-bone-shell-v24'),before=JSON.stringify(mesh);
+ const r=auditMeshShells(mesh,G,{maxExamples:8});
+ assert.equal(r.components.reduce((s,c)=>s+c.faceCount,0),mesh.tri.length/3);
+ assert.equal(r.components.reduce((s,c)=>s+c.vertexCount,0),mesh.vertices.length);
+ assert(r.contacts.complete);assert.equal(r.readyForCommit,false);assert.equal(r.selfIntersectionsVerified,false);
+ assert(r.markedFaces.every(i=>Number.isInteger(i)&&i>=0&&i<mesh.tri.length/3));assert.equal(JSON.stringify(mesh),before);
+ shellReport.push({id,components:r.components,contactPairs:r.contacts.contactPairs,markedFaces:r.markedFaces.length,examples:r.contacts.examples,nested:r.nested,ambiguous:r.ambiguous,containmentComplete:r.containmentComplete,testedPairs:r.contacts.testedPairs,visitedNodes:r.contacts.visitedNodes});
+}
+console.log('REAL BONE SHELL DIAGNOSTICS '+JSON.stringify(shellReport));
