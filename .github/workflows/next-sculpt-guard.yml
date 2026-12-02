@@ -6,6 +6,7 @@ on:
       - 'engine-next/tests/geometry-guard.cjs'
       - 'engine-next/tests/studio-surface-fit.cjs'
       - 'engine-next/tests/sculpt-workers.cjs'
+      - 'engine-next/tests/smart-remesh.cjs'
       - '.github/workflows/next-sculpt-guard.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'engine-next/tests/geometry-guard.cjs'
       - 'engine-next/tests/studio-surface-fit.cjs'
       - 'engine-next/tests/sculpt-workers.cjs'
+      - 'engine-next/tests/smart-remesh.cjs'
       - '.github/workflows/next-sculpt-guard.yml'
 permissions:
   contents: read
@@ -28,3 +30,4 @@ jobs:
       - run: node engine-next/tests/geometry-guard.cjs
       - run: node engine-next/tests/studio-surface-fit.cjs
       - run: node engine-next/tests/sculpt-workers.cjs
+      - run: node engine-next/tests/smart-remesh.cjs
