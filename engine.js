@@ -225,7 +225,7 @@ window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>
 const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
 // Opt-in preview only: limit the experiment to one anatomical group at a time.
-let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;const ligamentIndividualKeys=new Set();
+let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null;const ligamentIndividualKeys=new Set();let ligamentSafePreview=null;function currentSafePreview(){return ligamentSafePreview&&ligamentSafePreview.pose===c20PoseRevision&&ligamentSafePreview.fields===c20FieldRevision?ligamentSafePreview:null;}
 function ligamentOwnerDistance(field,p){
  if(!field||!sdfContainsWorld(field,...p))return null;
  const q=p.map((x,k)=>x-field.contactOrigin[k]),d=sdfSample(field,...field.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
@@ -608,9 +608,9 @@ function drawJoints(){
     if(!ligamentVisible(key,b))continue;
     const individual=ligamentIndividualKeys.has(ligamentKey(key,b)),correction=groupCorrection||individual;
     const profile=key==='knee'&&typeof AnatomyLigamentStudyV1!=='undefined'?AnatomyLigamentStudyV1.profiles[b.id]:null;
-    const study=!!profile&&!correction&&!mechanics,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
-    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.x.now,q.y.now]),mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
-    entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics)});
+    const safeData=!correction&&!mechanics?currentSafePreview()?.data.get(ligamentKey(key,b)):null;const study=!!profile&&!correction&&!mechanics&&!safeData,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.x.now,q.y.now]),mechanics,individual,study,!!safeData,correction||safeData?c20PoseRevision:null,correction||safeData?c20FieldRevision:null]);
+    entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>safeData?safeData.slice():study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics)});
     fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false,materialProfiles.get(b)]);
     levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push(profile?profile.color:nuchal?'#dfd2bd':key==='spine'&&/-LF-/.test(b.id)?'#d8c38b':'#eee7d9');if(study)ligamentStudyCount++;
    }
@@ -685,10 +685,11 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
 };
 // Explicit, read-only paired surface review. Never runs in the frame loop.
-window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5}={})=>{
+window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5,safe=false,applyPreview=false}={})=>{
+ if(applyPreview&&(!safe||!['knee','elbow','jaw'].includes(group)))throw Error('Safe preview supports knee, elbow and jaw only');
  const g=ligamentGroups.find(([key])=>key===group)?.[2];if(!g)throw Error('Unknown ligament group');
  prepareSdfContact();const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length),ids=new Set(fields.map(f=>f.id)),complete=ids.size===bones.length;
- const reports=[];
+ const reports=[],approved=new Map();
  for(const model of g.bands){
   const before=AnatomyLigaments.mesh(model,12,10),candidate=AnatomyLigaments.mesh(model,12,10,ligamentPushFor(model));
   // Cull fields only if their conservative world bounds cannot contain any sampled point.
@@ -697,10 +698,15 @@ window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5}={})=>{
   const sample=p=>{let best=Infinity,boneId=null;for(const f of near){if(!sdfContainsWorld(f,...p))continue;const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));if(Number.isFinite(d)&&d<best){best=d;boneId=f.id;}}return Number.isFinite(best)?{distanceMm:best,boneId}:complete?100:null;};
   const review=AnatomyLigaments.auditSurfacePair(before,candidate,12,10,sample,toleranceMm),raw=AnatomyLigaments.auditTopology(before),next=AnatomyLigaments.auditTopology(candidate),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
   const topologyNonRegression=quality.every(k=>next[k]<=raw[k]),accepted=complete&&review.nonRegression&&topologyNonRegression&&review.improved>0;
-  reports.push({key:ligamentKey(group,model),...review,topologyNonRegression,accepted,nearFields:near.length});
+  const key=ligamentKey(group,model),selection=safe&&complete?AnatomyLigaments.selectSafeSurface(before,candidate,12,10,sample,toleranceMm):null;
+  if(selection?.accepted)approved.set(key,selection.data);
+  reports.push({key,...review,topologyNonRegression,accepted,nearFields:near.length,...(safe?{safeSelection:selection?{accepted:selection.accepted,amount:selection.amount,attempts:selection.attempts,rejected:selection.rejected,review:selection.review}:{accepted:false,reason:'incomplete-fields'}}:{})});
  }
- return {group,models:reports.length,excludedRings:g.rings?.length||0,loadedBoneFields:ids.size,totalBones:bones.length,completeFieldCoverage:complete,accepted:reports.filter(r=>r.accepted).length,reports,previewOnly:true,clinicalValidated:false};
+ if(applyPreview){ligamentSafePreview=complete?{group,pose:c20PoseRevision,fields:c20FieldRevision,data:approved}:null;jointDirty=true;render();}
+ return {group,models:reports.length,excludedRings:g.rings?.length||0,loadedBoneFields:ids.size,totalBones:bones.length,completeFieldCoverage:complete,accepted:reports.filter(r=>r.accepted).length,safeAccepted:approved.size,previewApplied:applyPreview&&complete,reports,previewOnly:true,clinicalValidated:false};
 };
+window.anatomyLigamentSafePreview=()=>{const p=currentSafePreview();return {active:!!p,group:p?.group??null,keys:p?[...p.data.keys()]:[],stale:!!ligamentSafePreview&&!p,standardResolution:true};};
+window.anatomyLigamentClearSafePreview=()=>{ligamentSafePreview=null;jointDirty=true;render();};
 const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
 
 const anatomyMeshes=anatomyMeshData.filter(([name])=>/FJ(?:146[78]|151[23]|147[789]|1480)M?\.obj$/.test(name)).map(([name,a,b,v,f])=>{const decode=x=>AnatomyRenderer.decodeBase64(x).buffer;const points=new Float32Array(decode(v)),faces=new Uint32Array(decode(f));const frame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));const left=name.includes('M.obj'),h=left?77:172,k=left?0:6;return {name,points,faces,A:frame(a),B:frame(b),H:frame(h),k,del:/FJ146[78]|FJ1513/.test(name),bic:/FJ1512|FJ1478/.test(name),pos:new Float32Array(points.length/4*3)};});
@@ -714,7 +720,7 @@ const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyField
 shoulderFields.push(...dental.fields);
 const baseSdfCount=shoulderFields.length,regionIds={"cervical":[8,11,14,17,19,23,24],"thoracic":[1,2,3,5,7,10,13,16,18,20,21,22],"lumbar":[4,6,9,12,15],"ribsLeft":[48,49,50,51,52,53,54,55,56,57,58,59],"ribsRight":[142,143,144,145,146,147,148,149,150,151,152,153],"sternum":[198],"sacral":[195,199],"handLeft":[29,30,32,33,34,61,63,65,67,69,72,76,82,89,91,96,97,98,103,108,109,111,125,126,128,129,130],"handRight":[39,40,42,43,44,104,115,116,118,134,135,137,138,139,155,157,159,161,163,166,171,177,184,185,190,191,192],"footLeft":[25,26,27,28,31,62,64,66,68,70,71,73,79,81,84,93,105,106,107,110,119,123,124,127,140,141],"footRight":[35,36,37,38,41,112,113,114,117,120,122,131,132,133,136,156,158,160,162,164,165,168,174,176,179,187],"cranial":[45,46,78,80,83,85,86,87,94,100,121,173,175,178,180,181,182,188,194,196,197],"mandible":[102],"ossicles":[200,201,202,203,204,205],"hyoid":[47],"clavicles":[60,167]},regionalFrames=new Map(Object.values(regionIds).flat().map(id=>[id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))]));
 let regionError='',regionalTask=null,regionalFetches=0,c20FieldRevision=0;
-const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)jointDirty=true;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
+const regionalLoader=AnatomySdfRegions.create({maxBytes:24*1024*1024,onChange(){c20FieldRevision++;if(ligamentCorrectionGroup!==null||ligamentIndividualKeys.size||ligamentSafePreview)jointDirty=true;const prior=new Map(shoulderFields.slice(baseSdfCount).map(f=>[f.id,f]));shoulderFields.splice(baseSdfCount);for(const f of regionalLoader.fields()){const frame=regionalFrames.get(f.id),old=prior.get(f.id);if(frame){if(old&&old.d===f.d){shoulderFields.push(old);prior.delete(f.id);}else shoulderFields.push({...f,frame});}}for(const old of prior.values())sdfSurfaceCache.delete(old);c16Dirty=true;muscleDirty=true;labrumDirty=true;meniscusDirty=true;collisionVisualDirty=true;updateSdfStatus();render();}});
 function updateSdfStatus(){const count=new Set(shoulderFields.map(f=>f.id)).size,el=document.getElementById('collisionLegend');el.textContent=regionError?'SDF · ошибка загрузки': 'SDF · '+count+'/'+(bones.length+dental.teeth.length);el.style.color='#49e879';}
 function preloadSdf(){if(regionalTask)return regionalTask;if(!renderAllowed()){sdfPreloadPaused=true;return Promise.resolve();}sdfPreloadPaused=false;regionError='';const priority=['clavicles','sternum','cervical','thoracic','lumbar','sacral',...Object.keys(regionIds)];regionalTask=(async()=>{for(const key of new Set(priority)){if(!renderAllowed()){sdfPreloadPaused=true;break;}if(regionalLoader.loaded().includes(key))continue;try{regionalFetches++;await regionalLoader.load(key);await new Promise(r=>setTimeout(r,0));}catch(e){regionError=String(e.message||e);console.warn('SDF load:',regionError);break;}}})().finally(()=>{regionalTask=null;updateSdfStatus();render();if(sdfPreloadPaused&&renderAllowed())preloadSdf();});updateSdfStatus();return regionalTask;}
 window.anatomyRegionalSdf=()=>({loaded:regionalLoader.loaded(),decodedBytes:regionalLoader.bytes(),cache:regionalLoader.stats(),frameCache:{updates:sdfFrameUpdates,reuses:sdfFrameReuses},error:regionError,fieldIds:shoulderFields.slice(baseSdfCount).map(f=>f.id),ready:new Set(shoulderFields.map(f=>f.id)).size===bones.length+dental.teeth.length,fetches:regionalFetches});
