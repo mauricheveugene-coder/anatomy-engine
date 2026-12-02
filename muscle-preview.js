@@ -159,14 +159,18 @@ function correctContact(m,vertices,fields,stats,legBoneIds=new Set(),digitBoneId
  for(let j=start;j<end;j+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],vertices[j+k]);hi[k]=Math.max(hi[k],vertices[j+k]);}
  const near=fields.filter(f=>(m.fit.region==='neck'?neckBoneIds:m.fit.region==='hand'||m.fit.region==='foot'?digitBoneIds:m.fit.region==='leg'?legBoneIds:m.fit.region==='forearm'?forearmBoneIds:shoulderBoneIds).has(f.id)&&f.worldBounds.every(([a,b],k)=>a<=hi[k]+12&&b>=lo[k]-12));if(!near.length)return;
  stats.meshes++;let changed=false;
+ // A contact target depends on rest coordinates and weights, not the current correction pass.
+ // Evaluate only after the world-bounds gate, and reuse scratch arrays across all vertices.
+ const targets=new Float64Array(near.length),targetStamp=new Float64Array(near.length);
  function target(f,i){let weight=0;for(let q=0;q<3;q++)if(m.fit.ids[m.fit.slots[i+q]]===f.id)weight+=m.fit.weights[i+q];if(weight<.85)return .2;const d=restContact(f,m.v[i],m.v[i+1],m.v[i+2]);return Math.min(.2,Math.max(-2,d));}
+ function targetAt(h,i){const stamp=i+1;if(targetStamp[h]!==stamp){targets[h]=target(near[h],i);targetStamp[h]=stamp;}return targets[h];}
  for(let i=0,j=start;j<end;i+=3,j+=6){
-  const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;const targets=near.map(f=>target(f,i));
-  for(let pass=0;pass<4;pass++){let best=0,push=null;
-   for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targets[h]-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;push=p.map(v=>v*scale);}
-   if(!push)break;x+=push[0];y+=push[1];z+=push[2];const len=Math.hypot(x-ox,y-oy,z-oz);if(len>10){const q=10/len;x=ox+(x-ox)*q;y=oy+(y-oy)*q;z=oz+(z-oz)*q;break;}
+  const ox=vertices[j],oy=vertices[j+1],oz=vertices[j+2];let x=ox,y=oy,z=oz,before=0;
+  for(let pass=0;pass<4;pass++){let best=0,px=0,py=0,pz=0,hasPush=false;
+   for(let h=0;h<near.length;h++){const f=near[h];if(!sdfContainsWorld(f,x,y,z))continue;const d=contactDistance(f,x,y,z),deficit=targetAt(h,i)-d;if(pass===0)before=Math.max(before,deficit);if(deficit<=.05||deficit<=best)continue;const p=sdfPush(f,x,y,z);if(!p||!p.every(Number.isFinite))continue;const scale=Math.min(1,deficit/Math.max(.001,Math.min(.5,(f.step||2)/4)-d));best=deficit;px=p[0]*scale;py=p[1]*scale;pz=p[2]*scale;hasPush=true;}
+   if(!hasPush)break;x+=px;y+=py;z+=pz;const len=Math.hypot(x-ox,y-oy,z-oz);if(len>10){const q=10/len;x=ox+(x-ox)*q;y=oy+(y-oy)*q;z=oz+(z-oz)*q;break;}
   }
-  let after=0;for(let h=0;h<near.length;h++){const f=near[h];if(sdfContainsWorld(f,x,y,z))after=Math.max(after,targets[h]-contactDistance(f,x,y,z));}
+  let after=0;for(let h=0;h<near.length;h++){const f=near[h];if(sdfContainsWorld(f,x,y,z))after=Math.max(after,targetAt(h,i)-contactDistance(f,x,y,z));}
   // Reject a move if it worsens the largest contact error.
   if(after>before+.05){x=ox;y=oy;z=oz;after=before;}
   if(before>.05)stats.penetratingBefore++;if(after>.05)stats.penetratingAfter++;stats.maxBefore=Math.max(stats.maxBefore,before);stats.maxAfter=Math.max(stats.maxAfter,after);
