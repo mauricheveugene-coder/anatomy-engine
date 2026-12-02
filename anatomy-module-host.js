@@ -9,6 +9,7 @@ const catalog=[
   [],
   [
    "engine.js",
+   "anatomy-shared-engines.js",
    "joint-math.js",
    "ik.js",
    "skeleton-compare-v18.js"
@@ -22,6 +23,7 @@ const catalog=[
    "skeleton"
   ],
   [
+   "anatomy-shared-engines.js",
    "colliders.js",
    "sdf-regions.js"
   ]
