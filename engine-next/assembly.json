@@ -130,7 +130,10 @@
         "tests/smart-remesh.cjs",
         "studio/smart-relax.js",
         "studio/SMART-RELAX.md",
-        "tests/smart-relax.cjs"
+        "tests/smart-relax.cjs",
+        "studio/smart-collision.js",
+        "tests/smart-collision.cjs",
+        "studio/SMART-COLLISION.md"
       ]
     },
     {
@@ -175,11 +178,19 @@
       "workerCommand": "remesh"
     },
     "relax": {
-      "version": "0.1.0",
+      "version": "0.2.0",
       "status": "experimental",
       "scope": "fixed topology tangential relaxation, guarded displacement and volume, pin neighborhoods, optional external veto",
       "runtimeIntegration": false,
       "selfIntersectionsVerified": false
+    },
+    "collision": {
+      "version": "0.1.0",
+      "status": "experimental",
+      "scope": "BVH static nonadjacent triangle and external obstacle surface contact veto in Smart Relax",
+      "runtimeIntegration": false,
+      "containmentVerified": false,
+      "sweptVerified": false
     }
   }
 }
