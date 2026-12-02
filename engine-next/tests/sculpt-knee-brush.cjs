@@ -9,7 +9,11 @@ const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{k
  const {adapter,audit,models}=kneeBrushModels(bones,positions,indices,ligaments,createSkeletonAdapter,'next-knee-rest-fixture');
  assert.equal(models.length,6);assert.equal(audit.rows.length,16);
  const report=[];
- for(const {bone,pins} of models){
+ for(const {bone,pins,endpointPins,region} of models){
+  assert.equal(region.sourceRevision,bone.revision);assert.equal(region.anatomicallyValidated,false);
+  const expectedFaces=[];const expectedPins=new Set(endpointPins);
+  for(let i=0;i<bone.tri.length;i+=3){const ids=bone.tri.slice(i,i+3);if(ids.some(j=>endpointPins.includes(j))){expectedFaces.push(i/3);for(const j of ids)expectedPins.add(j);}}
+  assert.deepEqual(region.faces,expectedFaces);assert.deepEqual(pins,[...expectedPins].sort((a,b)=>a-b));assert(pins.length>=endpointPins.length);
   const index=createBrushIndex(bone.vertices);
   for(const center of [bone.vertices[0],bone.vertices[bone.vertices.length-1],bone.vertices[Math.floor(bone.vertices.length/2)]])for(const radius of [0.01,2,4,8,15,100]){
    const expected=bone.vertices.map((p,i)=>Math.hypot(...p.map((x,k)=>x-center[k]))<radius?i:-1).filter(i=>i>=0);
@@ -36,10 +40,10 @@ const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{k
    const r=await bridge.brush({center:bone.vertices[free],radiusMm:4,displacement:[0,0,.001]});
    assert(r.ok,'real brush preview '+bone.name+': '+r.reason);assert(r.checkedFaces>0);assert.notDeepEqual(frame[free],bone.vertices[free]);
    assert(adapter.reviewPatch(bone.boneId,{vertices:frame,tri:bone.tri},audit).ok);
-   const p=await bridge.brush({center:bone.vertices[pins[0]],radiusMm:4,displacement:[0,0,.001]});
+   const p=await bridge.brush({center:bone.vertices[endpointPins[0]],radiusMm:4,displacement:[0,0,.001]});
    assert(p.ok,'endpoint preview '+bone.name+': '+p.reason);for(const j of pins)assert.deepEqual(frame[j],bone.vertices[j]);
    assert.deepEqual(frame[free],bone.vertices[free]);bridge.reset();assert.deepEqual(frame,bone.vertices);assert.equal(JSON.stringify(bone),before);assert.equal(deltaCount,3);
-   report.push({id:bone.boneId,name:bone.name,vertices:bone.vertices.length,faces:bone.tri.length/3,pins:pins.length,checkedFaces:r.checkedFaces});
+   report.push({id:bone.boneId,name:bone.name,vertices:bone.vertices.length,faces:bone.tri.length/3,pins:pins.length,endpointPins:endpointPins.length,protectedFaces:region.faces.length,checkedFaces:r.checkedFaces});
   }finally{bridge?.close();ctl.close();}
  }
  console.log('REAL KNEE BRUSH '+JSON.stringify({models:report,endpointCount:audit.rows.length,readyForCommit:false}));
