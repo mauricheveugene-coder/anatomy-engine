@@ -52,7 +52,31 @@ const AnatomySoftTissue=(()=>{
   if(sign<0)for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];
   return {id:side+'-vocal-fold',role:'vocal-fold',v,tri};
  }
- function cartilagePose(id,p,n,state){if(id==='epiglottis'){const a=-65*state.epiglottis*Math.PI/180,c=Math.cos(a),s=Math.sin(a),y=p[1]+15,z=p[2]-28;return {p:[p[0],-15+y*c-z*s,28+y*s+z*c],n:[n[0],n[1]*c-n[2]*s,n[1]*s+n[2]*c]};}
+ // V22: two-stage epiglottic flexion. The petiole follows the same thyroid
+ // transform as the anterior vocal-fold attachment. The free tip flexes
+ // progressively instead of rotating the entire cartilage as a rigid plate.
+ // Educational motion, not calibrated swallowing biomechanics.
+ // Anatomy: https://pmc.ncbi.nlm.nih.gov/articles/PMC9873719/
+ function epiglotticPoint(p,state){
+  const u=Math.max(0,Math.min(1,state.epiglottis||0)),lift=state.lift||0,closure=state.closure||0;
+  const z=p[2],base=28,knee=47,rad=Math.PI/180,first=65*smooth(u/.65)*rad,second=30*smooth((u-.55)/.45)*rad;
+  // Bend a neutral-axis centerline by integrating its tangent. Preserve
+  // cross-sectional thickness in the local tangent frame.
+  const thetaAt=h=>-first*smooth((h-base)/9)-second*smooth((h-knee)/10);
+  const h=z-base,steps=Math.max(1,Math.ceil(Math.abs(h)/.5)),ds=h/steps;
+  let cy=-15,cz=base;
+  for(let i=0;i<steps;i++){const theta=thetaAt(base+(i+.5)*ds);cy-=Math.sin(theta)*ds;cz+=Math.cos(theta)*ds;}
+  const theta=thetaAt(z),dy=p[1]+15,qy=cy+dy*Math.cos(theta),qz=cz+dy*Math.sin(theta);
+  const a=(2*lift+3*closure)*rad,c=Math.cos(a),s=Math.sin(a);
+  return [p[0],5+(qy-5)*c-(qz-12)*s,12+(qy-5)*s+(qz-12)*c];
+ }
+ function cartilagePose(id,p,n,state){if(id==='epiglottis'){
+  const q=epiglotticPoint(p,state),e=.01;
+  // Transform normals with the cofactor of the local deformation Jacobian.
+  const J=[0,1,2].map(k=>{const a=p.slice(),b=p.slice();a[k]+=e;b[k]-=e;const A=epiglotticPoint(a,state),B=epiglotticPoint(b,state);return A.map((x,j)=>(x-B[j])/(2*e));});
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],cof=[cross(J[1],J[2]),cross(J[2],J[0]),cross(J[0],J[1])],N=[0,1,2].map(k=>cof[0][k]*n[0]+cof[1][k]*n[1]+cof[2][k]*n[2]),l=Math.hypot(...N)||1;
+  return {p:q,n:N.map(x=>x/l)};
+ }
   if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=-sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]-2*(state.lift||0)],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
   if(/cuneiform/.test(id)){const f=state.closure||0;return {p:[p[0]*(1-.06*f),p[1]+.6*f,p[2]-1.2*(state.lift||0)],n};}
   return {p,n};
@@ -138,7 +162,7 @@ const AnatomySoftTissue=(()=>{
   function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible).concat(showEyes&&lidVisible?lids.filter(isVisible):[]),true);}
   function larynxDemand(query,state=swallowState()){let demand=0;for(const m of cart.concat(folds)){const local=m.role==='vocal-fold'?foldMesh(m.id.startsWith('left')?'left':'right',state).v:m.local;const f=m.frame.map(a=>a.now),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));for(let i=0;i<local.length;i+=3){const q=cartilagePose(m.id,Array.from(local.slice(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state).p,p=o.map((x,k)=>x+axes[0][k]*(m.center[0]+q[0])+axes[1][k]*(m.center[1]+q[1])+axes[2][k]*(m.center[2]+q[2]));demand=Math.max(demand,query(...p));}}return demand;}
   function drawLarynx(){cartDraws=0;const state=swallowState();if(state.revision!==foldRevision){for(const m of folds){const mesh=foldMesh(m.id.startsWith('left')?'left':'right',state),checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}foldRevision=state.revision;}drawGroup(cart.concat(folds),false);}
-  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V21 illustrative cartilage-linked vocal folds; no clinical airway seal or flow calibration'};}
+  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V22 two-stage epiglottic flexion and cartilage-linked vocal folds; no clinical airway seal or flow calibration'};}
   return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,larynxDemand,diagnostics,setGaze,getGaze,setLids,getLids};
  }
  return {create,larynx,check,larynxState,swallowPhase,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
