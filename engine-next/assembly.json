@@ -403,7 +403,7 @@
     "c40": "existing ligament suites rerun; clear synthetic geometry smoke passed",
     "dentalEquivalenceSteps": 121,
     "airwayV31": "ported; full regression not run",
-    "studioV0352": "numerical self-contact regression passed",
+    "studioV0352": "synthetic kidney fit, triangle self-contact and budget guard passed",
     "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed"
   },
   "scheduler": {
