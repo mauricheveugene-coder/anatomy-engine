@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.9-modular-v11",
+  "version": "0.2.0-modular-v12",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C43 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C44 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -186,7 +186,9 @@
     "fat-core.js",
     "face-muscles.js",
     "tests/skin-fat-core.test.cjs",
-    "tests/ligament-contact-c43.test.cjs"
+    "tests/ligament-contact-c43.test.cjs",
+    "tests/shared-contact-v12.test.cjs",
+    "tests/ligament-contact-c44.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -391,7 +393,9 @@
       "status": "partial",
       "dependencies": [],
       "files": [
-        "renderer.js"
+        "renderer.js",
+        "anatomy-mobile-scheduler.js",
+        "anatomy-module-host.js"
       ]
     }
   ],
@@ -400,7 +404,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 15,
+    "unitSuites": 17,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -432,7 +436,16 @@
       "remaining": 12,
       "pruned": 66,
       "rejected": 1248
-    }
+    },
+    "c44": {
+      "cases": 24,
+      "remaining": 2,
+      "pruned": 66,
+      "rejected": 1248,
+      "accepted": 12,
+      "samples": 118
+    },
+    "sharedContact": "1000 exact legacy comparisons; 1000 repeated queries one prepare; strict audit budget and revision checks passed"
   },
   "scheduler": {
     "limit": 1,
@@ -463,8 +476,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "33d4340e8495ee32ff582d3eb004621f3485d5f6",
-    "scope": "C43 contact candidate pruning and 24 regression fixtures",
+    "commit": "1b7d9cd7c95fc190f67b85d1d1c127b3e86c8f9d",
+    "scope": "C44 oblique residual contact correction",
     "rootUnchanged": true
   },
   "routeCore": {
@@ -476,5 +489,18 @@
     "status": "experimental numerical lab only",
     "liveGeometry": false,
     "clinicalValidated": false
+  },
+  "contactInterface": {
+    "legacyGeometrySampler": "shared; preserves outside-grid sentinel",
+    "strictAudit": "bounded, distinguishes missing and outside grid, revision checked",
+    "connected": [
+      "ligament",
+      "articular",
+      "c16-disc",
+      "pubic-disc",
+      "labrum",
+      "meniscus"
+    ],
+    "liveCrossTissueSolver": false
   }
 }

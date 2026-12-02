@@ -1258,7 +1258,78 @@ const AnatomyLigaments=Object.freeze((()=>{
   if(report){report.queries=(report.queries||0)+queries;report.temporal={accepted:best!==base,blend:acceptedAmount,poseDriftMm:poseDrift,jumpBefore:jump,jumpAfter:bestJump};if(best!==base){report.status='stabilized';report.after=after;if(report.volumeRecovery)report.volumeRecovery.finalMm3=bestVolume;}}
   return remember(best);
  }
+ // C44: residual-only directional squeeze with a wider, explicitly bounded
+ // range. Preserve C43's output if the new candidate fails any safety guard.
  function autoContactPacked(data,N,S,push,report=null){
+  const info=report||{},base=smoothContactPacked(data,N,S,push,info);
+  if(!info.after?.penetratingSamples||info.after.unknownSamples||N<3)return base;
+  const unpack=d=>Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
+   const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(d.slice(k,k+3));
+  }));
+  const rings=unpack(base),original=unpack(data),chosen=rings.slice(),scales=Array(N+1).fill(1);
+  let queries=0;const sample=p=>{queries++;return push.penetration(p);};
+  const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+  const rr=rings.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(rings[i],rings[i+1]));
+  const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
+  const score=d=>d.every(Number.isFinite)?d.reduce((n,x)=>n+Math.max(0,x)**2,0):Infinity;
+  for(let pass=0;pass<2;pass++)for(let i=1;i<N;i++){
+   const before=[ring(chosen[i]),span(chosen[i-1],chosen[i]),span(chosen[i],chosen[i+1])];
+   let best=before.reduce((n,d)=>n+score(d),0);
+   if(!Number.isFinite(best)||best<1e-10)continue;
+   const center=mul(rings[i].reduce((a,p)=>add(a,p),[0,0,0]),1/S);
+   const normal=unit(rings[i].reduce((sum,p,j)=>add(sum,cross(sub(p,center),sub(rings[i][(j+1)%S],center))),[0,0,0]));
+   if(length(normal)<.5)continue;
+   let axis=null,mag=0;
+   for(let j=0;j<S;j++)if(before[0][j]>1e-8){
+    const v=push(chosen[i][j]);if(v?.length!==3||!v.every(Number.isFinite))continue;
+    const projected=sub(v,mul(normal,dot(v,normal))),m=length(projected);if(m>mag){axis=unit(projected);mag=m;}
+   }
+   if(!axis)continue;
+   const across=unit(cross(normal,axis)),refs=[rr[i],ss[i-1],ss[i]];
+   // Cumulative width measured against the raw anatomical ring, not only
+   // the already compressed mesh. Never reduce this projected width below 45%.
+   const extent=(r,dir)=>{const t=r.map(p=>dot(p,dir));return Math.max(...t)-Math.min(...t);};
+   const width=extent(rings[i],axis),rawWidth=extent(original[i],axis);
+   if(width<1e-8||rawWidth<1e-8)continue;
+   const floor=Math.min(1,Math.max(.55,.45*rawWidth/width,1-.45*Math.min(1,i/2,(N-i)/2)));
+   let selected=null,factor=scales[i],area=0;
+   for(const f of [...new Set([.95,.9,.85,.8,.75,.7,.65,.6,.55].map(x=>Math.max(floor,x)))]){
+    if(f>=scales[i]-1e-8)continue;
+    for(const g of [Math.min(1.12,1/f),1]){
+     const candidate=rings[i].map(p=>{const d=sub(p,center);return add(p,add(mul(axis,(f-1)*dot(d,axis)),mul(across,(g-1)*dot(d,across))));});
+     const values=[ring(candidate),span(chosen[i-1],candidate),span(candidate,chosen[i+1])],cost=values.reduce((n,d)=>n+score(d),0);
+     if((cost<best-1e-9||(selected&&Math.abs(cost-best)<=1e-9&&f*g>area+1e-8))&&values.every((d,j)=>safe(refs[j],d))){best=cost;selected=candidate;factor=f;area=f*g;}
+    }
+   }
+   if(selected){chosen[i]=selected;scales[i]=factor;}
+  }
+  info.queries=(info.queries||0)+queries;info.residualCorrection={accepted:false};
+  if(scales.every(f=>f===1))return base;
+  const out=base.slice(),quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals],q0=quality(auditTopology(base));
+  for(let i=0;i<N;i++)for(let j=0;j<S;j++){
+   if(scales[i]===1&&scales[i+1]===1)continue;
+   const k=(j+1)%S,pts=[chosen[i][j],chosen[i][k],chosen[i+1][j],chosen[i][k],chosen[i+1][k],chosen[i+1][j]],start=(i*S+j)*36;
+   for(let t=0;t<6;t+=3){
+    const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
+    if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+   }
+  }
+  if(!quality(auditTopology(out)).every((v,i)=>v<=q0[i]))return base;
+  const startQueries=queries,actual=unpack(out),rs=actual.map((r,i)=>i===0||i===N?[]:ring(r)),st=Array.from({length:N},(_,i)=>span(actual[i],actual[i+1]));
+  info.queries+=queries-startQueries;
+  if(!rs.every((d,i)=>safe(rr[i],d))||!st.every((d,i)=>safe(ss[i],d)))return base;
+  const values=[...rs,...st].flat(),prior=[...rr,...ss].flat();
+  if(score(values)>=score(prior)-1e-9)return base;
+  const beforeVolume=bandVolume(base),finalVolume=bandVolume(out);
+  if(!Number.isFinite(finalVolume)||finalVolume<beforeVolume*.8)return base;
+  info.after={maxDepthMm:values.reduce((m,x)=>Math.max(m,x),0),penetratingSamples:values.filter(x=>x>1e-8).length,unknownSamples:0};
+  info.status='corrected';info.residualCorrection={accepted:true,sections:scales.filter(f=>f<1).length,beforeVolumeMm3:beforeVolume,finalVolumeMm3:finalVolume,minimumAdditionalScale:Math.min(...scales)};
+  if(info.volumeRecovery)info.volumeRecovery.finalMm3=finalVolume;
+  return out;
+ }
+ function smoothContactPacked(data,N,S,push,report=null){
   const info=report||{},base=compressContactPacked(data,N,S,push,info);
   if(base===data||!info.localCompressionAccepted||info.after?.unknownSamples||N<4)return base;
   const unpack=d=>Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{

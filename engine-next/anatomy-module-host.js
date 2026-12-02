@@ -57,6 +57,7 @@ const catalog=[
   ],
   [
    "ligament-engine.js",
+   "ligament-dynamics.js",
    "ligament-study-v1.js",
    "ligament-scale-audit.js"
   ]
@@ -196,7 +197,9 @@ const catalog=[
   "partial",
   [],
   [
-   "renderer.js"
+   "renderer.js",
+   "anatomy-mobile-scheduler.js",
+   "anatomy-module-host.js"
   ]
  ]
 ];

@@ -43,3 +43,7 @@ Shared route core in V80/V90 vessels, V100 nerves and V110 lymphatics. Numeric e
 
 ## 0.1.9 — Modular V11
 Skin Core extracted from existing facial patch constraint solver (100 exact comparisons); Fat Core is an experimental passive XPBD adapter, not live full-body fat. 20 synthetic anchored tetrahedron steps and unsafe-step rollback passed. C43 contact pruning synchronized from 33d4340e8495ee32ff582d3eb004621f3485d5f6; 24 regression cases tested, residual contacts remain in some oblique fixtures. No new external assets. Browser/iPhone performance unverified.
+
+
+## 0.2.0 — Modular V12
+Shared SDF sampling used by ligament and five cartilage paths without changing legacy outside-grid sentinel. Strict bounded audit distinguishes missing, outside and invalid samples; no full cross-tissue physics yet. Revision-aware preparation and 1000 exact sampler comparisons passed. C44 synced and 24 regression fixtures passed thresholds; residual contacts remain. Browser/iPhone and full integration remain pending.
