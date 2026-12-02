@@ -9,6 +9,7 @@ assert(['chromium','webkit'].includes(name));assert(['0','1'].includes(gpu));
  await page.goto('http://127.0.0.1:8000/index.html?mobilePerf=1&gpuRigid='+gpu,{waitUntil:'load',timeout:120000});
  await page.waitForFunction(()=>window.anatomyPerformanceDiagnostics?.().render?.pixels>0,null,{timeout:120000});
  const snap=()=>page.evaluate(()=>window.anatomyPerformanceDiagnostics());
+ const organStart=await page.evaluate(()=>window.anatomyOrgans());assert.equal(organStart.visible,false);assert.equal(organStart.eyeDraws,0);assert.equal(organStart.loading,false);assert.equal(await page.locator('#organLayer').getAttribute('aria-pressed'),'false');
  let q=await snap();assert.equal(q.enabled,false);assert.equal(q.frames,0);assert.equal(q.mobileProfile,true);
  if(gpu==='0')assert.equal(q.rigidGpuEnabled,false);else assert.equal(q.rigidGpuEnabled,true,'GPU rigid requested but unavailable');
  const trigger=page.locator('#fpsMeter'),panel=page.locator('#performanceDiagnostics');
