@@ -36,15 +36,24 @@ const AnatomySoftTissue=(()=>{
   const lift=pulse(.25,.49,.65,.95),closure=pulse(.24,.43,.69,.93),epiglottis=pulse(.36,.56,.67,.91);
   return {phase:t,lift,closure,epiglottis,tongue:pulse(.03,.24,.46,.74),palate:pulse(.10,.30,.68,.94),upper:pulse(.30,.46,.51,.73),middle:pulse(.40,.56,.61,.83),lower:pulse(.50,.66,.72,.96),revision:'phase:'+t};
  }
+ // V21: deform the fold between its anterior thyroid and posterior arytenoid
+ // attachments, using the same rigid transformations as the cartilages.
+ function foldAttachmentPose(side,p,t,state){
+  const angle=(2*state.lift+3*state.closure)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),y=p[1]-5,z=p[2]-12;
+  const front=[p[0],5+y*c-z*s,12+y*s+z*c];
+  const back=cartilagePose(side+'-arytenoid',p,[0,0,1],state).p;
+  const w=t;
+  return front.map((x,k)=>x+(back[k]-x)*w);
+ }
  function foldMesh(side,state){const v=[],tri=[],R=17,N=16,sign=side==='left'?1:-1;
-  for(let i=0;i<R;i++){const t=i/(R-1),y=-13+14.5*t,c=1.15+(3.8-1.15)*t*(1-state.closure),z=17.2+.65*t,rx=.65+.35*Math.sin(Math.PI*t),rz=.55+.65*Math.sin(Math.PI*t);for(let j=0;j<N;j++){const a=j*2*Math.PI/N;v.push(sign*(c+rx*Math.cos(a)),y,z+rz*Math.sin(a));}}
+  for(let i=0;i<R;i++){const t=i/(R-1),y=-13+14.5*t,c=1.15+2.65*t,z=17.2+.65*t,rx=.65+.35*Math.sin(Math.PI*t),rz=.55+.65*Math.sin(Math.PI*t);const center=foldAttachmentPose(side,[sign*c,y,z],t,state),ring=[];let min=Infinity;for(let j=0;j<N;j++){const a=j*2*Math.PI/N,p=foldAttachmentPose(side,[sign*(c+rx*Math.cos(a)),y,z+rz*Math.sin(a)],t,state);ring.push(p);min=Math.min(min,sign*p[0]);}const clearance=.03,extent=sign*center[0]-min,scale=extent>0?Math.min(1,Math.max(0,(sign*center[0]-clearance)/extent)):1;for(const p of ring){p[0]=center[0]+(p[0]-center[0])*scale;v.push(...p);}}
   for(let i=0;i<R-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;tri.push(a,b,c,b,d,c);}
-  for(let i=0;i<2;i++){const k=v.length/3,t=i,y=-13+14.5*t,c=1.15+2.65*t*(1-state.closure);v.push(sign*c,y,17.2+.65*t);for(let j=0;j<N;j++){const a=i*(R-1)*N+j,b=i*(R-1)*N+(j+1)%N;tri.push(...(i?[k,a,b]:[k,b,a]));}}
+  for(let i=0;i<2;i++){const k=v.length/3,t=i,y=-13+14.5*t,c=1.15+2.65*t;v.push(...foldAttachmentPose(side,[sign*c,y,17.2+.65*t],t,state));for(let j=0;j<N;j++){const a=i*(R-1)*N+j,b=i*(R-1)*N+(j+1)%N;tri.push(...(i?[k,a,b]:[k,b,a]));}}
   if(sign<0)for(let i=0;i<tri.length;i+=3)[tri[i+1],tri[i+2]]=[tri[i+2],tri[i+1]];
   return {id:side+'-vocal-fold',role:'vocal-fold',v,tri};
  }
  function cartilagePose(id,p,n,state){if(id==='epiglottis'){const a=-65*state.epiglottis*Math.PI/180,c=Math.cos(a),s=Math.sin(a),y=p[1]+15,z=p[2]-28;return {p:[p[0],-15+y*c-z*s,28+y*s+z*c],n:[n[0],n[1]*c-n[2]*s,n[1]*s+n[2]*c]};}
-  if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]-2*(state.lift||0)],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
+  if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=-sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]-2*(state.lift||0)],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
   if(/cuneiform/.test(id)){const f=state.closure||0;return {p:[p[0]*(1-.06*f),p[1]+.6*f,p[2]-1.2*(state.lift||0)],n};}
   return {p,n};
  }
@@ -129,7 +138,7 @@ const AnatomySoftTissue=(()=>{
   function drawEyes(){eyeDraws=0;if(showEyes||showNerves)drawGroup(eyes.filter(isVisible).concat(showEyes&&lidVisible?lids.filter(isVisible):[]),true);}
   function larynxDemand(query,state=swallowState()){let demand=0;for(const m of cart.concat(folds)){const local=m.role==='vocal-fold'?foldMesh(m.id.startsWith('left')?'left':'right',state).v:m.local;const f=m.frame.map(a=>a.now),o=f[0],axes=f.slice(1).map(a=>a.map((x,k)=>x-o[k]));for(let i=0;i<local.length;i+=3){const q=cartilagePose(m.id,Array.from(local.slice(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state).p,p=o.map((x,k)=>x+axes[0][k]*(m.center[0]+q[0])+axes[1][k]*(m.center[1]+q[1])+axes[2][k]*(m.center[2]+q[2]));demand=Math.max(demand,query(...p));}}return demand;}
   function drawLarynx(){cartDraws=0;const state=swallowState();if(state.revision!==foldRevision){for(const m of folds){const mesh=foldMesh(m.id.startsWith('left')?'left':'right',state),checked=check(mesh);m.local.set(mesh.v);m.normal.set(checked.normal);m.key='';}foldRevision=state.revision;}drawGroup(cart.concat(folds),false);}
-  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'M27 illustrative larynx motion; no clinical airway seal or flow calibration'};}
+  function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V21 illustrative cartilage-linked vocal folds; no clinical airway seal or flow calibration'};}
   return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,larynxDemand,diagnostics,setGaze,getGaze,setLids,getLids};
  }
  return {create,larynx,check,larynxState,swallowPhase,foldMesh,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
