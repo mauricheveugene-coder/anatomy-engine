@@ -24,5 +24,18 @@ function refreshSdfFrame(f,cache,force=false){
  cache.set(f,{coords:frame.flatMap(a=>Array.from(a.now)),o:Array.from(f.o),n:Array.from(f.n),step,axes:f.contactAxes,bounds:f.worldBounds});return true;
 }
 function sdfContainsWorld(f,x,y,z){
- const p=[x,y,z];return !f.worldBounds||f.worldBounds.every(([a,b],k)=>p[k]>=a&&p[k]<=b);
+ const b=f.worldBounds;return !b||(x>=b[0][0]&&x<=b[0][1]&&y>=b[1][0]&&y<=b[1][1]&&z>=b[2][0]&&z<=b[2][1]);
+}
+// Exact broad phase: preserve original field order and inclusive bounds.
+function createSdfBroadPhase(){
+ let root=null,fields=[],versions=[],fallback=[],stats={builds:0,reuses:0,queries:0,nodeChecks:0,fieldChecks:0,baselineChecks:0};
+ function refresh(list){
+  if(list.length===fields.length&&list.every((f,i)=>f===fields[i]&&f.worldBounds===versions[i])){stats.reuses++;return;}
+  fields=list.slice();versions=list.map(f=>f.worldBounds);fallback=[];const items=[];
+  for(let i=0;i<fields.length;i++){const b=versions[i];if(!b)continue;if(b.length!==3||!b.every(q=>q.length===2&&q.every(Number.isFinite)&&q[0]<=q[1])){fallback.push(i);continue;}items.push({i,b});}
+  function build(a){if(!a.length)return null;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const q of a)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],q.b[k][0]);hi[k]=Math.max(hi[k],q.b[k][1]);}if(a.length<=4)return {lo,hi,items:a};const ext=hi.map((x,k)=>x-lo[k]),axis=ext.indexOf(Math.max(...ext));a.sort((x,y)=>(x.b[axis][0]+x.b[axis][1])-(y.b[axis][0]+y.b[axis][1])||x.i-y.i);const mid=a.length>>1;return {lo,hi,left:build(a.slice(0,mid)),right:build(a.slice(mid))};}
+  root=build(items);stats.builds++;
+ }
+ function query(lo,hi,pad=0){stats.queries++;stats.baselineChecks+=fields.length;const l=lo.map(x=>x-pad),h=hi.map(x=>x+pad);const exact=f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=l[k]&&a<=h[k]);if(!l.every(Number.isFinite)||!h.every(Number.isFinite)||l.some((x,k)=>x>h[k]))return fields.filter(exact);const ids=[];function visit(n){if(!n)return;stats.nodeChecks++;if(n.lo.some((x,k)=>x>h[k]||n.hi[k]<l[k]))return;if(n.items){for(const q of n.items){stats.fieldChecks++;if(exact(fields[q.i]))ids.push(q.i);}}else{visit(n.left);visit(n.right);}}visit(root);for(const i of fallback){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}return ids.sort((a,b)=>a-b).map(i=>fields[i]);}
+ return {refresh,query,stats:()=>({...stats,fields:fields.length})};
 }
