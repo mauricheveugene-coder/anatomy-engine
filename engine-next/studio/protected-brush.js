@@ -49,9 +49,32 @@ function createProtectedBrushPreview(bone,controller,onFrame,{sparseFrames=false
  return {brush,reset(){if(closed)return;sequence++;restore();emit();},close(){if(closed)return;sequence++;closed=true;restore();emit();controller.close();}};
 }
 // Projection and incidence cache for a fixed-topology preview; never mutates source geometry.
+// Bounded dynamic screen-space grid. Oversized faces/queries fall back conservatively.
+function createFaceGrid(count,{cellSize=32,maxCells=256}={}){
+ const cells=new Map(),members=new Array(count),boxes=new Array(count),large=new Set();
+ const range=b=>b.map(x=>Math.floor(x/cellSize));
+ const manageable=r=>r.every(Number.isSafeInteger)&&(r[2]-r[0]+1)*(r[3]-r[1]+1)<=maxCells;
+ function keys(r){const out=[];for(let y=r[1];y<=r[3];y++)for(let x=r[0];x<=r[2];x++)out.push(x+':'+y);return out;}
+ function update(id,b){
+  for(const key of members[id]||[]){const set=cells.get(key);set.delete(id);if(!set.size)cells.delete(key);}
+  large.delete(id);boxes[id]=b;const r=range(b);
+  if(!manageable(r)){members[id]=[];large.add(id);return;}
+  members[id]=keys(r);for(const key of members[id]){let set=cells.get(key);if(!set)cells.set(key,set=new Set());set.add(id);}
+ }
+ function query(rect,pad=6){
+  const r=range([rect[0]-pad,rect[1]-pad,rect[2]+pad,rect[3]+pad]);let ids;
+  if(!manageable(r))ids=Array.from({length:count},(_,i)=>i);
+  else{const candidates=new Set(large);for(const key of keys(r))for(const id of cells.get(key)||[])candidates.add(id);ids=[...candidates];}
+  const visited=ids.length;
+  return {visited,ids:ids.filter(i=>{const b=boxes[i];return b[0]-pad<=rect[2]&&b[2]+pad>=rect[0]&&b[1]-pad<=rect[3]&&b[3]+pad>=rect[1];})};
+ }
+ return {update,query};
+}
 function createBrushRenderCache(bone,project){
  const base=bone.vertices.map(p=>p.slice()),p=base.map(project),changed=new Uint8Array(base.length),adj=Array.from(base,()=>[]),faces=[];
  for(let i=0;i<bone.tri.length;i+=3){const ids=bone.tri.slice(i,i+3),id=faces.length;faces.push({id,ids,depth:ids.reduce((s,j)=>s+p[j][2],0),changed:false});for(const j of ids)adj[j].push(id);}
+ const grid=createFaceGrid(faces.length),bounds=ids=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const j of ids){const [x,y]=p[j];x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}return [x0,y0,x1,y1];};
+ for(const f of faces)grid.update(f.id,bounds(f.ids));
  function apply({indices,xyz}){
   if(!(indices instanceof Uint32Array)||!(xyz instanceof Float64Array)||xyz.length!==indices.length*3||!xyz.every(Number.isFinite)||!indices.every((j,k)=>j<base.length&&(!k||j>indices[k-1])))throw Error('Invalid render delta');
   const touched=new Set();
@@ -59,12 +82,12 @@ function createBrushRenderCache(bone,project){
   let dirtyBounds=null;const include=id=>{for(const j of faces[id].ids){const [x,y]=p[j];if(!dirtyBounds)dirtyBounds=[x,y,x,y];else{dirtyBounds[0]=Math.min(dirtyBounds[0],x);dirtyBounds[1]=Math.min(dirtyBounds[1],y);dirtyBounds[2]=Math.max(dirtyBounds[2],x);dirtyBounds[3]=Math.max(dirtyBounds[3],y);}}};
   for(const id of touched)include(id);
   for(let k=0;k<indices.length;k++){const j=indices[k],v=Array.from(xyz.subarray(k*3,k*3+3));p[j]=project(v);changed[j]=Number(v.some((x,l)=>x!==base[j][l]));for(const f of adj[j])touched.add(f);}
-  for(const id of touched){const f=faces[id];f.depth=f.ids.reduce((s,j)=>s+p[j][2],0);f.changed=f.ids.some(j=>changed[j]);}
+  for(const id of touched){const f=faces[id];f.depth=f.ids.reduce((s,j)=>s+p[j][2],0);f.changed=f.ids.some(j=>changed[j]);grid.update(id,bounds(f.ids));}
   for(const id of touched)include(id);
   return {vertices:indices.length,faces:touched.size,dirtyBounds};
  }
- const intersects=(ids,rect,pad)=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const j of ids){const [x,y]=p[j];x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}return x0-pad<=rect[2]&&x1+pad>=rect[0]&&y0-pad<=rect[3]&&y1+pad>=rect[1];};
- return {p,apply,orderedFaces:(rect=null,pad=6)=>(rect?faces.filter(f=>intersects(f.ids,rect,pad)):faces.slice()).sort((a,b)=>a.depth-b.depth||a.id-b.id)};
+ const queryFaces=(rect,pad=6)=>{const q=grid.query(rect,pad);return {visited:q.visited,faces:q.ids.map(i=>faces[i]).sort((a,b)=>a.depth-b.depth||a.id-b.id)};};
+ return {p,apply,queryFaces,orderedFaces:(rect=null,pad=6)=>rect?queryFaces(rect,pad).faces:faces.slice().sort((a,b)=>a.depth-b.depth||a.id-b.id)};
 }
 // Integer pixel region covering old and new projected triangles; 6px covers lab strokes and pin radius.
 function brushDirtyRect(bounds,width,height,pad=6){
@@ -78,4 +101,4 @@ function protectedBrushFixture(){
  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const a=y*size+x;tri.push(a,a+1,a+size,a+1,a+size+1,a+size);}
  return {bone:{revision:'protected-brush-fixture-v1',vertices,tri},pins};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect};
+if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect,createFaceGrid};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect,createFaceGrid};
