@@ -6,7 +6,7 @@ await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120
 await page.waitForFunction(()=>typeof window.anatomyAirwayCartilage==='function',{},{timeout:120000});
 await selectControl(page,'cartilageSelect','airway');
 await page.waitForFunction(()=>{const a=window.anatomyAirwayCartilage();return a.loaded&&a.version==='V13'&&a.drawCalls===19},{},{timeout:120000});
-const a=await page.evaluate(()=>window.anatomyAirwayCartilage());assert.equal(a.error,'');assert.equal(a.vertices,175899);assert.equal(a.triangles,350310);assert(a.meshes.includes('carina-soft-wall-v12-preview'));assert.equal(a.components,378);
+const a=await page.evaluate(()=>window.anatomyAirwayCartilage());assert.equal(a.error,'');assert.equal(a.vertices,175899);assert.equal(a.triangles,350310);assert(a.meshes.includes('carina-soft-wall-v12-preview'));assert.equal(a.components,378);assert.equal(a.wallDraws,2);assert.equal(a.primaryWalls.length,2);assert.equal(a.totalDrawCalls,21);
 await page.locator('#c').screenshot({path:'airway-v13-browser/'+name+'-application.png'});fs.writeFileSync('airway-v13-browser/'+name+'.json',JSON.stringify(a,null,2));
 await clickControl(page,'cartilageLayer');await page.waitForFunction(()=>!window.anatomyAirwayCartilage().visible&&window.anatomyAirwayCartilage().drawCalls===0);
 assert.deepEqual(errors,[]);console.log('AIRWAY_V13_BROWSER '+JSON.stringify({name,...a}));

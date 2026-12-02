@@ -3,3 +3,6 @@ Existing V13 geometry retained. Independent illustrative thyroid tilt, cricoid d
 
 ## 2.3.81 V15 shared curve
 References: https://pubmed.ncbi.nlm.nih.gov/18713918/ and https://pubmed.ncbi.nlm.nih.gov/35616797/ document cervical airway length changes with neck extension. This model uses a cubic centerline with matched endpoint tangents, rigid ring/compound transforms and soft-wall sections sharing the centerline. The 21 synthetic poses test curve continuity and local angular increments. Angles and phase relationships are modeling choices, not patient measurements. Bronchial source fragments and ring/soft-wall surface overlap remain separate issues; no source mesh removed.
+
+## 2.3.82 V16
+Source audit: 360 separate bronchial cartilage components, 162 vertices and 320 triangles each. No source plates removed. Added two original hollow soft-wall lofts fit from the 13 proximal ring groups in the current V13 mesh (negative X anatomical right). References: https://histology.oit.duke.edu/NormalBody/Respiratory/Respiratory_2021.html ; https://www.ncbi.nlm.nih.gov/books/NBK537353/ . Wall thickness and fit are provisional geometric estimates. Distal branch walls, full carinal union, surface overlap, breathing motion and visual confirmation remain unresolved. No external geometry or images copied. V15 centerline unchanged.

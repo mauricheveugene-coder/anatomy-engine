@@ -147,8 +147,56 @@ const AnatomyOrgans=Object.freeze((()=>{
   }
   return world;
  }
- function create({gl,frame,bronchFrame,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Хрящи дыхательных путей'}){
-  let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,fetches=0;
+ // V16: original hollow soft-wall lofts fitted to the actual V13 main bronchial
+ // cartilage ring centers. Radius fit is geometric, not a CT segmentation.
+ // Source plate topology and coordinates remain unchanged.
+ function addPrimaryBronchialWalls(g){
+  if(g.version!=='V13'||g.nv!==175899)throw Error('Unexpected primary wall source');
+  const source=g.parts.find(p=>p.role==='bronchial-cartilage');
+  if(!source)throw Error('Missing bronchial cartilage');
+  const next=g.parts[g.parts.indexOf(source)+1]?.base??g.nv;
+  if(next-source.base!==360*162)throw Error('Unexpected bronchial component layout');
+  const add=(a,b)=>a.map((x,k)=>x+b[k]),sub=(a,b)=>a.map((x,k)=>x-b[k]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),unit=a=>mul(a,1/(Math.hypot(...a)||1)),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const pts=i=>Array.from({length:162},(_,j)=>Array.from(g.rest.slice((source.base+i*162+j)*6,(source.base+i*162+j)*6+3)));
+  const mean=ps=>mul(ps.reduce(add,[0,0,0]),1/ps.length);
+  const added=[];
+  for(const [side,ids] of [['right',[0,1,2,3]],['left',[62,63,64,65,66,67,68,69,70]]]){
+   const rings=ids.map(pts),centers=rings.map(mean);
+   const fit=rings.map((ps,k)=>{
+    const c=centers[k],Z=unit(sub(centers[Math.min(k+1,centers.length-1)],centers[Math.max(0,k-1)])),X=unit(cross([0,1,0],Z)),Y=unit(cross(Z,X)),uv=ps.map(p=>{const q=sub(p,c);return [dot(q,X),dot(q,Y)];});
+    let xx=0,xy=0,yy=0,xr=0,yr=0;for(const [x,y] of uv){const r=x*x+y*y;xx+=x*x;xy+=x*y;yy+=y*y;xr+=x*r*.5;yr+=y*r*.5;}
+    const det=xx*yy-xy*xy;if(det<1e-8)throw Error('Degenerate bronchial ring fit');
+    const u=(xr*yy-yr*xy)/det,v=(yr*xx-xr*xy)/det,center=add(c,add(mul(X,u),mul(Y,v))),rr=uv.map(([x,y])=>Math.hypot(x-u,y-v)).sort((a,b)=>a-b);
+    // Outer radius just inside the inner cartilage margin; wall is hollow.
+    const outer=rr[0]+.12,inner=outer-Math.min(1.05,outer*.15);
+    if(!(inner>3&&outer<12))throw Error('Bronchial wall fit out of bounds');
+    return {center,Z,X,Y,inner,outer,component:ids[k]};
+   });
+   const profiles=[{...fit[0],center:add(fit[0].center,mul(fit[0].Z,-1.2))}];
+   for(let k=0;k<fit.length-1;k++){
+    const a=fit[k],b=fit[k+1];for(let j=0;j<4;j++){
+     const t=j/4,Z=unit(add(mul(a.Z,1-t),mul(b.Z,t))),X=unit(cross([0,1,0],Z)),Y=unit(cross(Z,X));
+     profiles.push({center:add(mul(a.center,1-t),mul(b.center,t)),X,Y,Z,inner:a.inner*(1-t)+b.inner*t,outer:a.outer*(1-t)+b.outer*t});
+    }
+   }
+   profiles.push(fit.at(-1),{...fit.at(-1),center:add(fit.at(-1).center,mul(fit.at(-1).Z,1.2))});
+   const N=32,rows=profiles.length,vertices=new Float32Array(rows*N*2*6),idx=[];
+   for(let layer=0;layer<2;layer++)for(let i=0;i<rows;i++)for(let j=0;j<N;j++){
+    const q=profiles[i],a=2*Math.PI*j/N,rad=add(mul(q.X,Math.cos(a)),mul(q.Y,Math.sin(a))),p=add(q.center,mul(rad,layer?q.inner:q.outer)),n=mul(rad,layer?-1:1),off=((layer*rows+i)*N+j)*6;vertices.set([...p,...n],off);
+   }
+   const at=(l,i,j)=>(l*rows+i)*N+(j+N)%N;
+   for(let i=0;i<rows-1;i++)for(let j=0;j<N;j++){const a=at(0,i,j),b=at(0,i,j+1),c=at(0,i+1,j),d=at(0,i+1,j+1);idx.push(a,b,c,b,d,c);const e=at(1,i,j),f=at(1,i,j+1),h=at(1,i+1,j),q=at(1,i+1,j+1);idx.push(e,h,f,f,h,q);}
+   // Annular end faces close the tissue shell without sealing the airway lumen.
+   for(const i of [0,rows-1])for(let j=0;j<N;j++){const a=at(0,i,j),b=at(0,i,j+1),c=at(1,i,j),d=at(1,i,j+1);if(i===0)idx.push(a,c,b,b,c,d);else idx.push(a,b,c,b,d,c);}
+   added.push({id:side+'-main-bronchus-wall-v16',role:'bronchial-soft-wall',frame:1,vertices,idx:new Uint16Array(idx),fit:fit.map(q=>({component:q.component,center:q.center,inner:q.inner,outer:q.outer}))});
+  }
+  const nv=g.nv+added.reduce((n,p)=>n+p.vertices.length/6,0),nt=g.nt+added.reduce((n,p)=>n+p.idx.length/3,0),rest=new Float32Array(nv*6),idx=new Uint16Array(nt*3),vertexFrame=new Uint8Array(nv);rest.set(g.rest);idx.set(g.idx);vertexFrame.set(g.vertexFrame);
+  const parts=g.parts.slice();let vo=g.nv,io=g.idx.length;
+  for(const p of added){rest.set(p.vertices,vo*6);idx.set(p.idx,io);vertexFrame.fill(1,vo,vo+p.vertices.length/6);parts.push({id:p.id,role:p.role,frame:1,base:vo,offset:io,count:p.idx.length});vo+=p.vertices.length/6;io+=p.idx.length;}
+  return {...g,sourceNv:g.nv,sourceNt:g.nt,sourceParts:g.parts.length,rest,idx,vertexFrame,parts,nv,nt,primaryWalls:added.map(p=>({id:p.id,vertices:p.vertices.length/6,triangles:p.idx.length/3,fit:p.fit}))};
+ }
+ function create({gl,frame,bronchFrame,primaryWalls=false,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Хрящи дыхательных путей'}){
+  let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,wallDraws=0,fetches=0;
   function ui(){button?.setAttribute('aria-pressed',String(visible));button?.setAttribute('aria-busy',String(!!loading));if(status){status.hidden=!error;status.textContent=error?label+': '+error:'';}}
   function fail(e){error=String(e?.message||e);visible=false;drawCalls=0;ui();console.warn('Anatomy organs:',error);}
   function load(){
@@ -158,14 +206,14 @@ const AnatomyOrgans=Object.freeze((()=>{
     const airway=prepare(JSON.parse(parts.join('')));return fetch('./sculpt-bronchial-fitted-v04.json').then(r=>{if(!r.ok)throw Error('Бронхи: '+r.status);return r.json();}).then(d=>{geometry=prepareBronch(airway,d);dirty=true;}).catch(e=>{geometry=airway;dirty=true;error=String(e?.message||e);console.warn('Anatomy bronchi:',error);});
    });
 
-   const newer=()=>Promise.all(Array.from({length:16},(_,i)=>fetch('./airway-v13/pack-'+i+'.txt').then(r=>{if(!r.ok)throw Error('V13 HTTP '+r.status);return r.text();}))).then(p=>{geometry=prepareV13(JSON.parse(p.join('')));dirty=true;});
+   const newer=()=>Promise.all(Array.from({length:16},(_,i)=>fetch('./airway-v13/pack-'+i+'.txt').then(r=>{if(!r.ok)throw Error('V13 HTTP '+r.status);return r.text();}))).then(p=>{geometry=prepareV13(JSON.parse(p.join('')));if(primaryWalls)geometry=addPrimaryBronchialWalls(geometry);dirty=true;});
    loading=(useV13?newer().catch(e=>{error='V13 недоступна · резерв V8: '+String(e?.message||e);return legacy();}):legacy()).catch(fail).finally(()=>{loading=null;ui();render();});ui();return loading;
   }
-  function setVisible(v){visible=!!v;drawCalls=0;if(visible){if(!geometry)error='';load();}ui();render();}
+  function setVisible(v){visible=!!v;drawCalls=0;wallDraws=0;if(visible){if(!geometry)error='';load();}ui();render();}
   if(button)button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
   function draw(){
-   drawCalls=0;if(!visible||!geometry)return;
+   drawCalls=0;wallDraws=0;if(!visible||!geometry)return;
    try{
     if(!vertexBuffer){vertexBuffer=gl.createBuffer();indexBuffer=gl.createBuffer();if(!vertexBuffer||!indexBuffer)throw Error('WebGL buffer');world=new Float32Array(geometry.rest.length);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,geometry.idx,gl.STATIC_DRAW);dirty=true;}
     gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);
@@ -177,12 +225,12 @@ const AnatomyOrgans=Object.freeze((()=>{
      if(uploads===0)gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);else gl.bufferSubData(gl.ARRAY_BUFFER,0,world);uploads++;dirty=false;
     }
     gl.uniform3f(tint,.25,.68,.82);
-    for(const p of geometry.parts){if(geometry.version==='V13'){const soft=p.role==='airway-soft-wall'||p.role==='ligament';gl.uniform3f(tint,...(soft?[.66,.47,.38]:[.25,.68,.82]));}bindOffset(p.base);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);drawCalls++;}
+    for(const p of geometry.parts){if(geometry.version==='V13'){const soft=p.role==='airway-soft-wall'||p.role==='ligament'||p.role==='bronchial-soft-wall';gl.uniform3f(tint,...(soft?[.66,.47,.38]:[.25,.68,.82]));}bindOffset(p.base);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);if(p.role==='bronchial-soft-wall')wallDraws++;else drawCalls++;}
    }catch(e){fail(e);}finally{restore();}
   }
-  function diagnostics(){return {visible,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.map(p=>p.id)||[],vertices:geometry?.nv||0,triangles:geometry?.nt||0,drawCalls,uploads,fetches,bronchLoaded:geometry?.bronchStart!=null,version:geometry?.version||'V8',components:geometry?.components||null,rig:geometry?.version==='V13'?'V15 shared tangent-aligned airway curve; independent thyroid/cricoid motion; illustrative, unvalidated seams':'temporary rigid hyoid / T4 bronchial frames; dynamic airway continuity not validated'};}
+  function diagnostics(){return {visible,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.slice(0,geometry?.sourceParts??geometry?.parts.length).map(p=>p.id)||[],vertices:geometry?.sourceNv??geometry?.nv??0,triangles:geometry?.sourceNt??geometry?.nt??0,drawCalls,wallDraws,totalDrawCalls:drawCalls+wallDraws,primaryWalls:geometry?.primaryWalls||[],totalVertices:geometry?.nv||0,totalTriangles:geometry?.nt||0,uploads,fetches,bronchLoaded:geometry?.bronchStart!=null,version:geometry?.version||'V8',components:geometry?.components||null,rig:geometry?.version==='V13'?'V15 shared tangent-aligned airway curve; independent thyroid/cricoid motion; illustrative, unvalidated seams':'temporary rigid hyoid / T4 bronchial frames; dynamic airway continuity not validated'};}
   ui();return {load,draw,invalidatePose,setVisible,diagnostics};
  }
- return {create,prepare,prepareBronch,prepareV13,decode,poseV13,airwayCurve};
+ return {create,prepare,prepareBronch,prepareV13,decode,poseV13,airwayCurve,addPrimaryBronchialWalls};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyOrgans;
