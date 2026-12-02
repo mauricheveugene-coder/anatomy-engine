@@ -1040,6 +1040,32 @@ const AnatomyLigaments=Object.freeze((()=>{
   return {width:1-edge*(.025+.075*flat),depth:1-edge*(.025+.125*flat)};
  }
  // Pose-independent material coordinates for the exact packed triangle order.
+ // C29: visual strain proxy, independent of mechanical calibration.
+ // Quantize only material appearance; the actual geometry and forces are unchanged.
+ function fibreMaterialLevel(b){
+  let strain=0;
+  const path=b.path||b.nuchalNodes;
+  if(path?.length>1){
+   const sum=key=>path.slice(1).reduce((n,p,i)=>n+length(sub(p[key],path[i][key])),0);
+   const rest=sum('rest');if(rest>1e-8)strain=sum('now')/rest-1;
+  }else if(b.A?.now&&b.B?.now&&b.restLength>1e-8){
+   strain=bandMechanics(b).pathStrain;
+  }
+  if(!Number.isFinite(strain))return 0;
+  return Math.round(4*Math.max(0,Math.min(1,strain/.12)));
+ }
+ // Preserve draw order; group adjacent meshes with equal material state.
+ // At overview zoom use the original color-only runs.
+ function fibreDrawRuns(entries,colors,levels=null){
+  if(entries.length!==colors.length||(levels&&entries.length!==levels.length))throw Error('Fibre draw layout');
+  const runs=[];let first=0;
+  for(let i=0;i<entries.length;i++){
+   const count=entries[i].size/6,color=colors[i],level=levels?levels[i]:0,last=runs[runs.length-1];
+   if(last&&last.color===color&&last.level===level)last.count+=count;
+   else runs.push({first,count,color,level});
+   first+=count;
+  }return runs;
+ }
  function fibreCoordinates(segments,sides,width,depth,caps=true,legacy=false){
   const out=new Float32Array((segments*sides*6+(caps?sides*6:0))*3);
   // Limit circumferential frequencies for low resolution meshes; maintain a
@@ -1825,6 +1851,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
