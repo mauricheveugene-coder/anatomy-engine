@@ -5,3 +5,16 @@ for(let z=0,i=0;z<r.dims[2];z++)for(let y=0;y<r.dims[1];y++)for(let x=0;x<r.dims
 assert.throws(()=>rebuildSdfPreview({...mesh,tri:tri.slice(3)},F,G));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{maxSamples:10}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{maxSignWork:10}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{quantizationMm:100}));assert.throws(()=>rebuildSdfPreview(mesh,F,G,{quantizationMm:.000001}));
 const reverse=tri.map((x,i)=>i%3===1?tri[i+1]:i%3===2?tri[i-1]:x);assert.deepEqual(rebuildSdfPreview({...mesh,tri:reverse},F,G).samples,r.samples);
 console.log('PASS 343 analytic SDF samples, reversed winding, immutable source, fail-closed budgets and quantization');
+
+const {Worker}=require('node:worker_threads'),path=require('node:path'),{createSculptWorkerClient,runSdfPreview}=require('../studio/sculpt-worker-client.js');
+(async()=>{
+ const factory=()=>createSculptWorkerClient(new Worker(path.join(__dirname,'../studio/sculpt-worker.js')),{timeoutMs:10000});
+ const w=await runSdfPreview(mesh,factory);assert(w.ok,JSON.stringify(w));assert.deepEqual(w.samples,r.samples);assert.equal(w.sourceRevision,mesh.revision);assert.equal(w.readyForCommit,false);
+ const bad=await runSdfPreview({...mesh,tri:tri.slice(3)},factory);assert.equal(bad.ok,false);assert.equal(bad.reason,'worker-error');
+ const controller=new AbortController();controller.abort();assert.equal((await runSdfPreview(mesh,()=>{throw Error('must not start');},{signal:controller.signal})).reason,'cancelled');
+ const pending=new AbortController(),job=runSdfPreview(mesh,factory,{signal:pending.signal});pending.abort();assert.equal((await job).reason,'cancelled');
+ for(const patch of [{sourceRevision:'stale'},{readyForCommit:true},{samples:new Int16Array(1)},{surface:0},{stepMm:3}]){
+  let closed=false;const result=await runSdfPreview(mesh,()=>({request:async()=>({...r,...patch}),close(){closed=true;}}));assert.equal(result.ok,false);assert(closed);
+ }
+ assert.equal(JSON.stringify(mesh),before);console.log('PASS SDF worker parity, rejection, cancellation, stale response and ownership');
+})().catch(e=>{console.error(e);process.exitCode=1;});

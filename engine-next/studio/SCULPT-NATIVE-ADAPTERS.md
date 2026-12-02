@@ -65,3 +65,7 @@ Expand audited exact legacy knee endpoints to the union of all incident faces an
 ## 1.7 — offline SDF preview prototype
 
 Reuse surface-fit BVH nearest triangle distance and Geometry Guard topology validation; use summed solid angles for sign. Output x-fastest Int16 samples in an independent preview format, default step 2 mm and quantization 0.125 mm. Reject ambiguous winding, sign loss by quantization, overflow and excessive sample/face work. Analytic 4 mm cube: all 343 samples within half a quantization step, maximum error 0.053203 mm. CI adds reversed winding, immutable input and rejection tests. Closed oriented topology does not prove absence of self-intersections. Sign calculation still scans all faces per sample; no worker integration, production format compatibility, real-bone validation, main runtime changes or automatic commit approval. No external dependencies.
+
+## 1.8 — isolated SDF worker transport
+
+Add sdf-preview command to the existing browser/Node worker protocol. Transfer the Int16 result buffer and use a separate worker per SDF job with termination on cancellation, timeout or completion. Validate revision, grid metadata, sample type/count, sign totals, quantization bound and preview-only flags on receipt. Six isolated mocked response/cleanup checks passed. Actual worker parity, cancellation and rejection tests added to CI, pending. Sign computation remains full face scan; no real-bone field validation, device performance measurements, runtime field format or production integration. No external dependencies.

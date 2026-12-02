@@ -81,4 +81,21 @@ function createAttachmentWorkerController(makeClient){
  }
  return {init,preview,previewSparse,cancel(){if(!closed)reset('cancelled');},close(){if(!closed){closed=true;reset('controller-closed');}}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};else globalThis.AnatomySculptWorkers={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};
+// One isolated worker per SDF job; cancellation terminates the worker, not the brush session.
+async function runSdfPreview(mesh,makeClient,{options={},signal}={}){
+ if(typeof makeClient!=='function')throw Error('Invalid worker factory');
+ if(signal?.aborted)return {ok:false,reason:'cancelled'};
+ let c;const stop=()=>c?.close('SDF cancelled');
+ try{
+  c=makeClient();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted){stop();return {ok:false,reason:'cancelled'};}
+  const revision=mesh?.revision,result=await c.request('sdf-preview',{mesh,options});
+  if(signal?.aborted)return {ok:false,reason:'cancelled'};
+  const n=result?.dims?.reduce?.((a,b)=>a*b,1);
+  if(result?.ok!==true||result.previewOnly!==true||result.readyForCommit!==false||result.sourceRevision!==revision||!Array.isArray(result.dims)||result.dims.length!==3||!result.dims.every(x=>Number.isSafeInteger(x)&&x>=3)||!Number.isSafeInteger(n)||n>1000000||!(result.samples instanceof Int16Array)||result.samples.length!==n||!Array.isArray(result.origin)||result.origin.length!==3||!result.origin.every(Number.isFinite)||result.stepMm!==(options.stepMm??2)||result.quantizationMm!==(options.quantizationMm??.125)||result.selfIntersectionsVerified!==false||![result.inside,result.outside,result.surface].every(x=>Number.isSafeInteger(x)&&x>=0)||result.inside+result.outside+result.surface!==n||!Number.isFinite(result.maxQuantizationErrorMm)||result.maxQuantizationErrorMm<0||result.maxQuantizationErrorMm>result.quantizationMm/2+1e-8)throw Error('Invalid SDF worker response');
+  let inside=0,outside=0,surface=0;for(const x of result.samples){if(x===-32768)throw Error('Invalid SDF sample');if(x<0)inside++;else if(x>0)outside++;else surface++;}
+  if(inside!==result.inside||outside!==result.outside||surface!==result.surface)throw Error('Invalid SDF sample counts');
+  return result;
+ }catch(e){return {ok:false,reason:signal?.aborted?'cancelled':'worker-error',error:String(e.message||e)};}
+ finally{signal?.removeEventListener('abort',stop);c?.close();}
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController,runSdfPreview};else globalThis.AnatomySculptWorkers={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController,runSdfPreview};
