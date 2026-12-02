@@ -228,7 +228,7 @@ const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.ha
 let ligamentCorrectionGroup=null,ligamentMechanicsGroup=null,ligamentAutoContact=true;const ligamentIndividualKeys=new Set();
 function ligamentOwnerDistance(field,p){
  if(!field||!sdfContainsWorld(field,...p))return null;
- const q=p.map((x,k)=>x-field.contactOrigin[k]),d=sdfSample(field,...field.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+ const d=sdfWorldSample(field,...p);
  return Number.isFinite(d)?d:null;
 }
 function ligamentPushFor(b,individual=false,packed=null){
@@ -240,9 +240,7 @@ function ligamentPushFor(b,individual=false,packed=null){
   let best=null,mag=0;
   for(const f of near){
    if(!sdfContainsWorld(f,...p))continue;
-   const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
-   if(!Number.isFinite(d)||d>=-0.5)continue;
-   const v=sdfPush(f,...p);if(!v||v.length!==3||!Array.from(v).every(Number.isFinite))continue;
+   const v=sdfPush(f,...p,undefined,-.5);if(!v||v.length!==3||!Array.from(v).every(Number.isFinite))continue;
    const n=Math.hypot(...v);if(n>mag){mag=n;best=Array.from(v);}
   }
   return best;
@@ -250,7 +248,7 @@ function ligamentPushFor(b,individual=false,packed=null){
   let depth=0;
   for(const f of near){
    if(!sdfContainsWorld(f,...p))continue;
-   const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));
+   const d=sdfWorldSample(f,...p);
    if(Number.isFinite(d))depth=Math.max(depth,-d-0.5);
   }
   return depth;
