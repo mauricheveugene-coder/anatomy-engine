@@ -23,6 +23,15 @@ function sdfWorldBounds(f){
   return [a-0.01,b+0.01];
  });
 }
+// Exact per-field frame cache: never approximate a moved collider or omit candidates.
+function refreshSdfFrame(f,cache,force=false){
+ const frame=f.frame,origin=frame[0].now,old=cache.get(f),step=f.step||2;
+ let same=!force&&!!old&&f.contactOrigin===origin&&f.contactAxes===old.axes&&f.worldBounds===old.bounds&&Object.is(step,old.step);
+ if(same){let i=0;for(const a of frame){for(let k=0;k<3;k++)if(!Object.is(a.now[k],old.coords[i++]))same=false;}for(let k=0;k<3;k++)if(!Object.is(f.o[k],old.o[k])||!Object.is(f.n[k],old.n[k]))same=false;}
+ if(same)return false;
+ f.contactOrigin=origin;f.contactAxes=frame.slice(1).map(a=>a.now.map((v,k)=>v-origin[k]));f.worldBounds=sdfWorldBounds(f);
+ cache.set(f,{coords:frame.flatMap(a=>Array.from(a.now)),o:Array.from(f.o),n:Array.from(f.n),step,axes:f.contactAxes,bounds:f.worldBounds});return true;
+}
 function sdfContainsWorld(f,x,y,z){
  const b=f.worldBounds;if(!b)return true;return x>=b[0][0]&&x<=b[0][1]&&y>=b[1][0]&&y<=b[1][1]&&z>=b[2][0]&&z<=b[2][1];
 }
