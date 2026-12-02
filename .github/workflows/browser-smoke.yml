@@ -3,7 +3,8 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [modular-architecture, main]
+    branches: [modular-architecture, main, 'performance-v12-unified*', 'performance-v13-3-integration*']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -22,3 +23,23 @@ jobs:
           node tests/gpu-rigid-browser.cjs
           node tests/sculpt-context-browser.cjs
           node tests/browser-smoke.cjs
+
+  performance-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        gpu: ['0', '1']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/renderer.js >/dev/null && break; sleep 1; done
+          node tests/performance-integration-browser.cjs "${{ matrix.browser }}" "${{ matrix.gpu }}"
