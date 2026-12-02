@@ -15,4 +15,15 @@ function createTrial(createXPBD,segments=8){
  function advance(strain){if(!Number.isFinite(strain)||strain<0||strain>.3+1e-12)throw Error("Invalid strain");const anchors=[];for(let i=0;i<mesh.invMass.length;i++)if(!mesh.invMass[i])anchors.push({i,p:[mesh.rest[3*i]*(1-strain),mesh.rest[3*i+1],mesh.rest[3*i+2]]});const r=solver.step(1/60,{iterations:40,damping:.3,anchors});return {...r,areaRatio:ringArea(solver.positions,mid)/area,volumeRatio:r.currentVolume/r.restVolume}}
  return {mesh,solver,advance};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial};
+function createActiveTrial(createXPBD, fixed=false, segments=8){
+ const mesh=makeMuscle(segments);
+ if(!fixed)for(let i=mesh.invMass.length-4;i<mesh.invMass.length;i++)mesh.invMass[i]=1;
+ const solver=createXPBD(mesh.rest,mesh.tets,mesh.invMass,{edgeCompliance:.001,fiberAxis:[1,0,0],maxShortening:.25}),mid=Math.floor(segments/2),area=ringArea(mesh.rest,mid);
+ function measure(r=solver.diagnostics()){
+ const mean=i=>(solver.positions[12*i]+solver.positions[12*i+3]+solver.positions[12*i+6]+solver.positions[12*i+9])/4;
+ return {...r,lengthRatio:(mean(segments)-mean(0))/mesh.length,areaRatio:ringArea(solver.positions,mid)/area,volumeRatio:r.currentVolume/r.restVolume};
+ }
+ function advance(activation){return measure(solver.step(1/60,{iterations:40,damping:.3,activation}))}
+ return {mesh,solver,advance,measure};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial,createActiveTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial,createActiveTrial};

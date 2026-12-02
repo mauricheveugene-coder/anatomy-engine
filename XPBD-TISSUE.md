@@ -6,3 +6,6 @@ Run: node tests/xpbd-tissue.cjs
 
 ## v0.2
 A tapered 36-vertex, 48-tetrahedron block is compressed by moving end anchors over 90 steps, then settled for 90 steps. `step({anchors})` via the second options argument validates and atomically rolls back anchor moves along with dynamic state. Legacy `pin()` still changes positions immediately. Demo: `studio/xpbd-lab.html`. Run `node tests/xpbd-muscle-demo.cjs`. Parameters are numerical trial settings only.
+
+## v0.3: active fiber target metric
+The target metric contracts along a normalized global rest-space fiber axis by lambda=1-0.25*activation and expands orthogonally by 1/sqrt(lambda). Its determinant is 1. Edge targets are derived from this metric; local volume constraints remain active. Zero activation preserves legacy distances. This is a geometric active-strain approximation, not Hill force production; no force/stress calibration or collision constraints. One-end-fixed and both-end-fixed trials are provided; fixed-end length is isometric, not a validated isometric force measurement. Run `node tests/xpbd-active-muscle.cjs`.
