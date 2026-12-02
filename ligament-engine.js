@@ -804,7 +804,7 @@ const AnatomyLigaments=Object.freeze((()=>{
       const tri=[0,1,2].map(j=>Array.from(vertices.slice((bone[6]+indices[k+j])*6,(bone[6]+indices[k+j])*6+3)));
       if(tri.every(p=>p.every(Number.isFinite))&&[0,1,2].every(j=>Math.min(...tri.map(p=>p[j]))<=origin[j]+radius&&Math.max(...tri.map(p=>p[j]))>=origin[j]-radius))triangles.push(tri);
      }
-     result.surfaceTriangles=triangles;result.footprintCache=new Map();
+     result.surfaceTriangles=triangles;result.footprintCache=new Map();result.footprintStats={hits:0,misses:0,evictions:0};
     }
     return result;
    });
@@ -813,6 +813,22 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Bone-conforming enthesis: project the full rim onto the original indexed
  // bone surface, cache in rest coordinates and feather the elastic transition.
  // Shape is a procedural approximation, not a measured anatomical footprint.
+ // C31: small bounded LRU; retain useful positive and negative projections.
+ function cachedFootprint(frame,key,build){
+  const cache=frame.footprintCache||(frame.footprintCache=new Map()),stats=frame.footprintStats||(frame.footprintStats={hits:0,misses:0,evictions:0});
+  if(cache.has(key)){const value=cache.get(key);cache.delete(key);cache.set(key,value);stats.hits++;return value;}
+  stats.misses++;const value=build();
+  if(cache.size>=8){cache.delete(cache.keys().next().value);stats.evictions++;}
+  cache.set(key,value);return value;
+ }
+ function footprintPerformance(groups){
+  const totals={frames:0,entries:0,hits:0,misses:0,evictions:0};
+  for(const [, ,g] of groups)for(const b of [...g.bands,...(g.rings||[])])for(const f of b.attachmentFrames||[]){
+   if(!f?.footprintCache)continue;totals.frames++;totals.entries+=f.footprintCache.size;
+   for(const k of ['hits','misses','evictions'])totals[k]+=f.footprintStats?.[k]||0;
+  }
+  return {...totals,hitRate:totals.hits+totals.misses?totals.hits/(totals.hits+totals.misses):null};
+ }
  function conformStudyFootprints(b,points,N,S){
   const smooth=x=>x*x*(3-2*x);
   for(const end of [0,1]){
@@ -824,8 +840,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    const toNow=p=>add(F[0],axes.reduce((a,x,i)=>add(a,mul(x,p[i])),[0,0,0]));
    const cap=Array.from({length:S},(_,j)=>toRest(points[(end?N:0)*S+j]));
    const key=cap.map(p=>p.map(x=>Math.round(x*1000)).join(',')).join(';');
-   let fitted=f.footprintCache.get(key);
-   if(fitted===undefined){
+   const fitted=cachedFootprint(f,key,()=>{
     const o=anchor.rest,normal=unit(f.normal),rimNormal=cap.reduce((sum,p,j)=>add(sum,cross(sub(p,o),sub(cap[(j+1)%S],o))),[0,0,0]),capNormal=length(rimNormal)>1e-8?unit(rimNormal):unit(cross(sub(cap[0],o),sub(cap[Math.floor(S/4)],o)));
     const n=dot(capNormal,normal)<0?mul(normal,-1):normal,axis=cross(capNormal,n),sin=length(axis),cos=dot(capNormal,n);
     const rotate=p=>sin<1e-8?p:add(add(mul(p,cos),mul(cross(mul(axis,1/sin),p),sin)),mul(axis,dot(axis,p)*(1-cos)/(sin*sin)));
@@ -855,15 +870,15 @@ const AnatomyLigaments=Object.freeze((()=>{
      }
      return hit;
     }
-    fitted=null;
+    let fitted=null;
     const knee=['ACL','PCL','MCL','LCL'].includes(b.id),ratio=b.width/Math.max(.001,b.depth),target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:knee?1.16:Math.min(1.22,1.05+.035*ratio);
     const short=b.restLength<12,fanTarget=short||b.path||b.nuchalNodes?Math.min(target,1.04):target;
+    // The local cap basis is constant across all candidate fans.
+    const offsets=cap.map(p=>sub(p,o)),radii=offsets.map(length),major=Math.max(...radii),minor=Math.min(...radii);
+    const anisotropic=!knee&&major>minor*1.6&&!b.path&&!b.nuchalNodes,rotated=offsets.map(rotate),weights=radii.map(r=>anisotropic?Math.min(1,r/Math.max(major,1e-8))**2:1);
     for(const mapper of knee?[project]:[project,nearestSurface]){
     for(const fan of [...new Set([fanTarget,Math.min(fanTarget,1.12),1,.85,.7,...(knee?[]:[.6])])]){
-     // Broad bands fan mostly along the long axis; short cords remain compact.
-     const major=Math.max(...cap.map(p=>length(sub(p,o)))),minor=Math.min(...cap.map(p=>length(sub(p,o))));
-     const anisotropic=!knee&&major>minor*1.6&&!b.path&&!b.nuchalNodes;
-     const candidate=cap.map(p=>{const d=sub(p,o),weight=anisotropic?Math.min(1,length(d)/Math.max(major,1e-8))**2:1;return mapper(add(o,mul(rotate(d),1+(fan-1)*weight)));});
+     const candidate=rotated.map((d,j)=>mapper(add(o,mul(d,1+(fan-1)*weights[j]))));
      if(candidate.some(p=>!p))continue;
      if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
      // Reject distant islands of the mesh even when a projection hits them.
@@ -874,9 +889,8 @@ const AnatomyLigaments=Object.freeze((()=>{
     }
     if(fitted)break;
     }
-    if(f.footprintCache.size>=8)f.footprintCache.clear();
-    f.footprintCache.set(key,fitted);
-   }
+    return fitted;
+   });
    f.lastFootprint=fitted?'fitted':'fallback';
    f.lastFootprintVertices=fitted?fitted.length:0;
    if(!fitted)continue;
@@ -1857,6 +1871,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
