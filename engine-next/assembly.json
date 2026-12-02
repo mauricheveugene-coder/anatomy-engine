@@ -424,7 +424,7 @@
   "validation": {
     "unitSuites": 29,
     "syntax": "passed",
-    "browser": "Next Chromium/WebKit smoke test wired to existing CI; not yet executed/confirmed",
+    "browser": "Chromium and WebKit Next startup, skeleton, muscle, selected ligament and reset passed in CI on 1b37a34e1677c21bc08661e5d15b515e30dc1117; subsequent cap mask patch passed numerical checks, latest browser run not confirmed",
     "iphone": "not measured",
     "mainPublished": false,
     "muscleTendonEquivalenceCases": 360,
@@ -513,10 +513,11 @@
       "numericalAndMockSuites": 7,
       "repositoryGeometryChecks": 552,
       "staticReferencedFiles": 108,
-      "browser": "CI test added, result not confirmed"
+      "browser": "Chromium and WebKit Next startup, skeleton, muscle, selected ligament and reset passed in CI on 1b37a34e1677c21bc08661e5d15b515e30dc1117; subsequent cap mask patch passed numerical checks, latest browser run not confirmed"
     },
     "fibreCaps": "3 layouts passed, non-cap coordinates unchanged",
-    "rootCI": "root ligaments.test.cjs failed fibre cap mask assertion; equivalent cap mask fixed in Next only, root runtime unchanged"
+    "rootCI": "root ligaments.test.cjs failed fibre cap mask assertion; equivalent cap mask fixed in Next only, root runtime unchanged",
+    "browserRun": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/46828735194"
   },
   "scheduler": {
     "limit": 1,
