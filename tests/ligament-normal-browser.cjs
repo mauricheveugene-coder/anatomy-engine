@@ -5,7 +5,7 @@ const name=process.argv[2];assert(['chromium','webkit'].includes(name));
 (async()=>{const browser=await ({chromium,webkit})[name].launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
  const page=await browser.newPage({viewport:{width:393,height:852},deviceScaleFactor:3,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:8000/index.html?mobilePerf=1&ligamentNormalRepair=1',{waitUntil:'load',timeout:120000});
+ await page.goto('http://127.0.0.1:8000/index.html?mobilePerf=1',{waitUntil:'load',timeout:120000});
  await page.waitForFunction(()=>window.anatomyC20Render?.()?.totalBones>0&&typeof window.anatomyLigamentGeometryAudit==='function',null,{timeout:120000});
  const audit=async(label,opts,count)=>{
  const q=await page.evaluate(opts=>window.anatomyLigamentGeometryAudit({...opts,renderNormals:true}),opts);
@@ -26,5 +26,7 @@ const name=process.argv[2];assert(['chromium','webkit'].includes(name));
  await page.waitForFunction(()=>window.anatomyJaw?.().angle===20,null,{timeout:120000});
  await audit('jaw-20deg',{group:'jaw',renderResolution:true},8);
  assert.deepEqual(errors,[]);
+ // The raw diagnostic escape hatch must not accidentally activate repair.
+ const rawPage=await browser.newPage({viewport:{width:393,height:852},serviceWorkers:'block'});try{await rawPage.goto('http://127.0.0.1:8000/index.html?ligamentNormalRepair=0',{timeout:120000});await rawPage.waitForFunction(()=>typeof window.anatomyLigamentPerformance==='function',null,{timeout:120000});assert.equal(await rawPage.evaluate(()=>window.anatomyLigamentPerformance().normalPreview),false);}finally{await rawPage.close();}
  console.log('LIGAMENT_NORMAL_CACHE '+JSON.stringify({name,stats:before.normalPreviewStats}));
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
