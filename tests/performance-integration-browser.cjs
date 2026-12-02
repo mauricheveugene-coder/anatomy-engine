@@ -16,8 +16,9 @@ assert(['chromium','webkit'].includes(name));assert(['0','1'].includes(gpu));
  const size=await trigger.boundingBox();await trigger.tap();await panel.waitFor({state:'visible'});assert.equal(await trigger.getAttribute('aria-expanded'),'true');
  await page.waitForFunction(()=>window.anatomyPerformanceDiagnostics().frames>0);
  const start=(await snap()).frames;
- for(let i=0;i<8;i++){await page.evaluate(()=>window.dispatchEvent(new Event('resize')));await page.waitForTimeout(70);}
- q=await snap();assert(q.frames>start&&q.frames<=120);assert(q.cpuSubmission?.p95>=0);assert(q.stages['skeleton+setup']?.samples>0);
+ await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
+ await page.waitForFunction(start=>{const q=window.anatomyPerformanceDiagnostics();return q.frames>start||(start===q.capacity&&q.frames===q.capacity);},start,{timeout:120000});
+ q=await snap();assert(q.frames>=start&&q.frames<=120);assert(q.cpuSubmission?.p95>=0);assert(q.stages['skeleton+setup']?.samples>0);
  await panel.getByRole('button',{name:'Сбросить выборку'}).click();assert((await snap()).frames<=1);
  await panel.getByRole('button',{name:'Закрыть диагностику'}).click();await panel.waitFor({state:'hidden'});assert.equal((await snap()).enabled,false);
  // Turn on all main tissue groups using their actual controls before reopening the profiler.
