@@ -140,7 +140,9 @@
         "tests/sculpt-engine-review.cjs",
         "studio/sculpt-native-adapters.js",
         "tests/sculpt-native-adapters.cjs",
-        "studio/SCULPT-NATIVE-ADAPTERS.md"
+        "studio/SCULPT-NATIVE-ADAPTERS.md",
+        "studio/protected-brush.js",
+        "studio/protected-brush.html"
       ]
     },
     {
@@ -206,11 +208,13 @@
       "runtimeIntegration": false,
       "engineAdaptersImplemented": false,
       "nativeAdapters": {
-        "version": "0.1.0",
+        "version": "1.0.0",
         "status": "experimental",
-        "scope": "renderer mesh extraction, posed ligament vertex pin lookup, regional SDF invalidation plan and fail-closed reviewer",
+        "scope": "protected attachment footprints, transition, guarded worker, sparse preview and isolated synthetic brush laboratory",
         "runtimeIntegration": false,
-        "fieldRebuildImplemented": false
+        "fieldRebuildImplemented": false,
+        "brushLab": "studio/protected-brush.html",
+        "brushLabSynthetic": true
       }
     }
   }
