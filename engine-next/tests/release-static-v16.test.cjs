@@ -5,5 +5,5 @@ const required=[...new Set([...scripts,...assets,...a.runtimeModules.flatMap(m=>
 for(const p of required)assert(fs.existsSync(path.join(root,p)),p);
 for(const p of scripts)assert(assets.includes(p),'Offline cache missing '+p);
 for(const [dep,consumer] of [['skin-core.js','face-muscles.js'],['dental-core.js','dental-engine.js'],['cartilage-core.js','articular-engine.js'],['anatomy-route-core.js','vascular-v80.js'],['anatomy-shared-engines.js','engine.js'],['muscle-core.js','engine.js'],['tendon-core.js','engine.js'],['anatomy-tissue-audit.js','engine.js']])assert(scripts.indexOf(dep)>=0&&scripts.indexOf(dep)<scripts.indexOf(consumer),dep+' order');
-assert(html.includes('Anatomy Engine Next 0.2.5'));assert(sw.includes('next-anatomy-0.2.5-modular-v17'));assert.equal(a.runtimeModules.length,14);
+assert(html.includes('Anatomy Engine Next 0.2.6'));assert(sw.includes('next-anatomy-0.2.6-modular-v18'));assert.equal(a.runtimeModules.length,14);
 console.log('PASS '+required.length+' referenced files, offline script coverage and module order');

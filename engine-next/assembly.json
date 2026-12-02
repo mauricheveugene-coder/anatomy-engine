@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.5-modular-v17",
+  "version": "0.2.6-modular-v18",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -205,7 +205,8 @@
     "tests/update-guard-next.cjs",
     "tests/update-retry-v17.test.cjs",
     "tests/ligament-anatomy-c49.test.cjs",
-    "tests/fibre-caps-v17.test.cjs"
+    "tests/fibre-caps-v17.test.cjs",
+    "tests/fibre-tendon-cache.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -422,7 +423,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 29,
+    "unitSuites": 30,
     "syntax": "passed",
     "browser": "Chromium and WebKit Next startup, skeleton, muscle, selected ligament and reset passed in CI on 1b37a34e1677c21bc08661e5d15b515e30dc1117; subsequent cap mask patch passed numerical checks, latest browser run not confirmed",
     "iphone": "not measured",
@@ -517,7 +518,21 @@
     },
     "fibreCaps": "3 layouts passed, non-cap coordinates unchanged",
     "rootCI": "root ligaments.test.cjs failed fibre cap mask assertion; equivalent cap mask fixed in Next only, root runtime unchanged",
-    "browserRun": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/46828735194"
+    "browserRun": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/46828735194",
+    "v18": {
+      "previousBrowser": "Next smoke passed Chromium and WebKit on 53b805a; root tests failed",
+      "mp9": {
+        "frames": 60,
+        "bands": 483,
+        "checks": 28980,
+        "maskChecks": 20002,
+        "builds": 1664,
+        "hits": 27317,
+        "reusePercent": 94.25830716676442
+      },
+      "graphics": "synthetic iPhone viewport pixel budget and hysteresis passed",
+      "browser": "new version not run"
+    }
   },
   "scheduler": {
     "limit": 1,
@@ -532,7 +547,9 @@
     "mode": "optional jobs; not a shared worker pool",
     "workerTimeoutMs": 3000
   },
-  "pendingUpstream": [],
+  "pendingUpstream": [
+    "C50 anatomical baseline and main MP1–MP8 SDF/GPU/transfer optimizations not ported"
+  ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
     "geometry": "unchanged",

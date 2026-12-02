@@ -67,3 +67,7 @@ Synchronize C48 bounded exact sample cache. Reconcile main and modular history w
 
 ## 0.2.5 — Modular V17
 C49 normal repair, 552 repository geometry checks across controlled transforms. Startup diagnostic; retry service worker registration after failure. Next Chromium/WebKit smoke and release gates wired to existing browser workflow; no local browser execution due unavailable repository network. No production deployment.
+
+
+## 0.2.6 — V18
+Port MP9 exact fibre/tendon caches and selected MP graphics profiles, pixel budget and zoom hysteresis; no GPU dental or full upstream sync. Next browser passed on prior commit; latest not run. Root tests remain separate failures.
