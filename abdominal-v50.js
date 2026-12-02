@@ -215,6 +215,15 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
     v[i]=l>cap?add(m.vertices[i],mul(d,cap/l)):q;
    }
   }
+  // Subtle anterior body and fundus contour refinement, preserving both junctions.
+  const ga=(x,w)=>Math.exp(-((x/w)**2));
+  for(let i=0;i<v.length;i++){
+   const q=m.vertices[i],n=m.normals[i],w=weights[i];
+   const fundus=ga(q[0]-26,32)*ga(q[2]-47,22)*Math.max(0,n[2]);
+   const body=ga(q[0]-22,42)*ga(q[2]+2,36)*Math.max(0,-n[1]);
+   const amp=w*(.85*fundus+.45*body);
+   v[i]=add(v[i],mul(n,amp));
+  }
   return mesh(v,m.tri);
  }
  function solid(kind,side=1){if(kind==='kidney'&&side<0)return mesh(rightKidneyAtlasV147.vertices,rightKidneyAtlasV147.tri);if(kind==='kidney'&&side>0)return mesh(leftKidneyAtlasV1451.vertices,leftKidneyAtlasV1451.tri);if(kind==='stomach')return stomachV152(mesh);if(kind==='liver')return liverV152(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const N=32,M=24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
