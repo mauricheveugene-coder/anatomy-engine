@@ -1239,8 +1239,8 @@ const AnatomyLigaments=Object.freeze((()=>{
   const zero=Array.from({length:N+1},()=>[0,0,0]),spanBase=Array.from({length:N},(_,i)=>spanDepths(i,zero));
   const ringBase=Array.from({length:N-1},(_,i)=>depths(i+1,zero[i+1]));
   const summarize=(rs,ss)=>{let max=0,count=0,unknown=0;for(const ds of [...rs,...ss])for(const d of ds){if(!Number.isFinite(d)){unknown++;continue;}if(d>1e-8){max=Math.max(max,d);count++;}}return {maxDepthMm:max,penetratingSamples:count,unknownSamples:unknown};};
-  const finish=(out,o,status)=>{if(report)Object.assign(report,{status,queries,reused,before:summarize(ringBase,spanBase),after:o===zero?summarize(ringBase,spanBase):summarize(ringBase.map((_,i)=>depths(i+1,o[i+1])),spanBase.map((_,i)=>spanDepths(i,o)))});if(report)report.queries=queries;return out;};
-  if(!offsets.some(o=>length(o)>1e-8)&&spanBase.every(d=>score(d)<1e-10))return finish(data,zero,'clear');
+  const finish=(out,o,status)=>{if(report)Object.assign(report,{status,queries,reused,before:summarize(ringBase,spanBase),after:o===zero?summarize(ringBase,spanBase):summarize(ringBase.map((_,i)=>depths(i+1,o[i+1])),spanBase.map((_,i)=>spanDepths(i,o)))});if(report){report.queries=queries;report.reused=reused;}return out;};
+  if(!offsets.some(o=>length(o)>1e-8)&&[...ringBase,...spanBase].every(d=>score(d)<1e-10))return finish(data,zero,'clear');
   const nonRegression=(before,after)=>after.every((v,j)=>Number.isFinite(v)&&Number.isFinite(before[j])&&Math.max(0,v)<=Math.max(0,before[j])+1e-6);
   // Try coherent translations of the two neighboring sections. End sections
   // remain pinned. Audit adjacent spans because they share the moved vertices.
