@@ -11,3 +11,17 @@ assert.equal(s.step({keys:['a'],lengths:[90,100],time:0})[1],0);
 assert.deepEqual(sampleLength({A:{rest:[0,0,0],now:[0,0,0]},B:{rest:[1,0,0],now:[2,0,0]}}),[2,1]);
 assert.throws(()=>s.step({keys:['a'],lengths:[],time:1}));
 console.log('Ligament dynamics: passed');
+
+const A=require('../ligament-engine.js'),D=require('../ligament-dynamics.js');
+const anchor=(x,y,z)=>({now:[x,y,z],rest:[x,y,z]});
+const band={id:'test',A:anchor(0,0,0),B:anchor(0,0,50),axis:anchor(10,0,0),restLength:50,bow:2,width:3,depth:2};
+band.B.now=[0,0,56];
+const base=A.mesh(band,12,10),push=()=>null;push.penetration=()=>0;push.nearCount=1;
+const core=D.createGeometry(A,null),out=core.build(band,12,10,{contactFor:()=>push,elasticVolume:true});
+assert.equal(out.length,base.length);assert(out.every(Number.isFinite));
+assert(A.auditTopology(out).closed);
+assert(Math.abs(A.volumeMechanics(band,out).volumeRatio-1)<Math.abs(A.volumeMechanics(band,base).volumeRatio-1));
+assert(D.packedLength(out,12,10)>56);
+const prof=D.createSolver().step({keys:['normal','spine:left:SP1-LF-a'],lengths:[110,100,110,100],time:0});
+assert(prof[1]>prof[6]&&prof[6]>0);
+console.log('PASS unified geometry, volume and relative material profiles');
