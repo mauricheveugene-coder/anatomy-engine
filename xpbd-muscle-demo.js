@@ -1,0 +1,18 @@
+// Original tapered block test; not anatomical geometry.
+function makeMuscle(segments=8){
+ if(!Number.isInteger(segments)||segments<2||segments>32)throw Error("Invalid segments");
+ const rest=[],tets=[],invMass=[],length=4;
+ const id=(i,j,k)=>4*i+2*j+k;
+ for(let i=0;i<=segments;i++){const u=i/segments,rad=.35+.55*Math.sin(Math.PI*u);for(let j=0;j<2;j++)for(let k=0;k<2;k++){rest.push(length*(u-.5),rad*(2*j-1),rad*(2*k-1));invMass.push(i===0||i===segments?0:1)}}
+ const permutations=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+ for(let i=0;i<segments;i++)for(const p of permutations){let a=[i,0,0],tet=[id(...a)];for(const k of p){a[k]++;tet.push(id(...a))}tets.push(...tet)}
+ const faces=new Map();for(let i=0;i<tets.length;i+=4){const a=tets.slice(i,i+4);for(let j=0;j<4;j++){const f=a.filter((_,k)=>k!==j),key=f.slice().sort((x,y)=>x-y).join(",");if(faces.has(key))faces.get(key).count++;else faces.set(key,{f,count:1})}}
+ return {rest,tets,invMass,segments,length,surface:[...faces.values()].filter(f=>f.count===1).flatMap(f=>f.f)};
+}
+function ringArea(x,i){let a=0;const q=[0,1,3,2];for(let j=0;j<4;j++){const p=3*(4*i+q[j]),r=3*(4*i+q[(j+1)%4]);a+=x[p+1]*x[r+2]-x[p+2]*x[r+1]}return Math.abs(a)/2}
+function createTrial(createXPBD,segments=8){
+ const mesh=makeMuscle(segments),solver=createXPBD(mesh.rest,mesh.tets,mesh.invMass,{edgeCompliance:.02}),mid=Math.floor(segments/2),area=ringArea(mesh.rest,mid);
+ function advance(strain){if(!Number.isFinite(strain)||strain<0||strain>.3+1e-12)throw Error("Invalid strain");const anchors=[];for(let i=0;i<mesh.invMass.length;i++)if(!mesh.invMass[i])anchors.push({i,p:[mesh.rest[3*i]*(1-strain),mesh.rest[3*i+1],mesh.rest[3*i+2]]});const r=solver.step(1/60,{iterations:40,damping:.3,anchors});return {...r,areaRatio:ringArea(solver.positions,mid)/area,volumeRatio:r.currentVolume/r.restVolume}}
+ return {mesh,solver,advance};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial};
