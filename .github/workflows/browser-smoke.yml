@@ -40,3 +40,4 @@ jobs:
           node engine-next/tests/layer-memory.cjs
           node engine-next/tests/sdf-cache-memory.cjs
           node engine-next/tests/ligament-anatomy-c50-baseline.test.cjs
+          node engine-next/tests/skeleton-transfer.cjs

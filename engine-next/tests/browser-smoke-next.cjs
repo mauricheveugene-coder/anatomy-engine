@@ -7,7 +7,7 @@ const {clickControl,openGroup}=require('../../tests/panel-controls.cjs');
  await page.goto('http://127.0.0.1:8001/engine-next/index.html',{waitUntil:'load',timeout:120000});
  await page.waitForFunction(()=>['ready','error'].includes(window.anatomyStartup?.status),{},{timeout:120000});
  const startup=await page.evaluate(()=>window.anatomyStartup);assert.equal(startup.status,'ready',JSON.stringify(startup));
- assert.equal(await page.title(),'Anatomy Engine Next 0.2.8');assert.equal(await page.evaluate(()=>window.anatomyModules().modules.length),14);
+ assert.equal(await page.title(),'Anatomy Engine Next 0.2.9');assert.equal(await page.evaluate(()=>window.anatomyModules().modules.length),14);
  assert(await page.evaluate(()=>window.anatomyC20Render()?.submittedBoneTriangles>0));
  for(const id of ['layer','jointLayer','cartilageLayer','organLayer','nerveLayer'])assert.equal(await page.locator('#'+id).getAttribute('aria-pressed'),'false',id);
  await clickControl(page,'skeletal');assert.equal(await page.locator('#skeletal').getAttribute('aria-pressed'),'false');

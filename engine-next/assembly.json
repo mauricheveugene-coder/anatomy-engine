@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.8-modular-v20",
+  "version": "0.2.9-modular-v21",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -211,7 +211,8 @@
     "tests/ligament-anatomy-c50-baseline.test.cjs",
     "sdf-regions.js",
     "tests/layer-memory.cjs",
-    "tests/sdf-cache-memory.cjs"
+    "tests/sdf-cache-memory.cjs",
+    "tests/skeleton-transfer.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -574,6 +575,21 @@
       "syntax": "four JS files parsed",
       "browser": "not run",
       "iphone": "not measured"
+    },
+    "v21": {
+      "mp8": {
+        "frames": 100,
+        "checks": 12000000,
+        "totalBytes": 48000000,
+        "savedBytes": 41961600,
+        "savedPercent": 87.42,
+        "boundsRefit": 2316,
+        "boundsPossible": 19800,
+        "skipped": 0
+      },
+      "syntax": "renderer and engine parsed",
+      "browser": "not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -590,7 +606,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 baseline execution; skeleton partial transfer, GPU dental, remaining MP optimizations; root CI and device checks"
+    "C50 baseline execution; GPU dental, MP12–MP14 remaining; root CI and device checks"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
