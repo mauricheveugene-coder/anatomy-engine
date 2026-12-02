@@ -149,20 +149,21 @@ const catalog=[
    "muscle"
   ],
   [
+   "skin-core.js",
    "face-muscles.js"
   ]
  ],
  [
   "fat",
   "Fat Engine",
-  "planned",
+  "partial",
   [
    "skeleton",
    "muscle",
    "skin",
    "collision"
   ],
-  []
+  ["fat-core.js","xpbd-tissue.js"]
  ],
  [
   "dental",

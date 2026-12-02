@@ -39,3 +39,7 @@ Extracted rigid dental packing into dental-core.js, one reusable buffer and exac
 
 ## 0.1.8 — Modular V10
 Shared route core in V80/V90 vessels, V100 nerves and V110 lymphatics. Numeric exact cache replaces string keys; one reusable upload scratch per visible subsystem. Original tube geometry/radii preserved. Polyline length diagnostics are not tissue strain or sliding simulation. C42 temporal stabilization and targeted settle integrated; history cleared on reset/hide and disabled in experimental volume mode. No new dependencies/assets. Browser, full anatomy and iPhone performance pending.
+
+
+## 0.1.9 — Modular V11
+Skin Core extracted from existing facial patch constraint solver (100 exact comparisons); Fat Core is an experimental passive XPBD adapter, not live full-body fat. 20 synthetic anchored tetrahedron steps and unsafe-step rollback passed. C43 contact pruning synchronized from 33d4340e8495ee32ff582d3eb004621f3485d5f6; 24 regression cases tested, residual contacts remain in some oblique fixtures. No new external assets. Browser/iPhone performance unverified.

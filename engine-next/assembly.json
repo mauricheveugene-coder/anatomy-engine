@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.8-modular-v10",
+  "version": "0.1.9-modular-v11",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C42 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C43 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -181,7 +181,12 @@
     "vascular-v90.js",
     "nervous-v100.js",
     "lymphatic-v110.js",
-    "tests/anatomy-route-core.test.cjs"
+    "tests/anatomy-route-core.test.cjs",
+    "skin-core.js",
+    "fat-core.js",
+    "face-muscles.js",
+    "tests/skin-fat-core.test.cjs",
+    "tests/ligament-contact-c43.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -336,20 +341,24 @@
         "muscle"
       ],
       "files": [
+        "skin-core.js",
         "face-muscles.js"
       ]
     },
     {
       "id": "fat",
       "name": "Fat Engine",
-      "status": "planned",
+      "status": "partial",
       "dependencies": [
         "skeleton",
         "muscle",
         "skin",
         "collision"
       ],
-      "files": []
+      "files": [
+        "fat-core.js",
+        "xpbd-tissue.js"
+      ]
     },
     {
       "id": "dental",
@@ -391,7 +400,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 13,
+    "unitSuites": 15,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -415,7 +424,15 @@
     "studioV0352": "synthetic kidney fit, triangle self-contact and budget guard passed",
     "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed",
     "c42": "previous ligament suites rerun; temporal renderer wiring syntax checked, dynamic browser test pending",
-    "routeCore": "synthetic exact-cache, phase, scratch, length and radius checks passed"
+    "routeCore": "synthetic exact-cache, phase, scratch, length and radius checks passed",
+    "skinEquivalenceCases": 100,
+    "skinFat": "synthetic constraints and 20 passive tissue steps plus rollback passed",
+    "c43": {
+      "cases": 24,
+      "remaining": 12,
+      "pruned": 66,
+      "rejected": 1248
+    }
   },
   "scheduler": {
     "limit": 1,
@@ -446,13 +463,18 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "70d577bea2e650eae1fe77ccb084120ef7023504",
-    "scope": "C42 bounded contact history and targeted idle settle",
+    "commit": "33d4340e8495ee32ff582d3eb004621f3485d5f6",
+    "scope": "C43 contact candidate pruning and 24 regression fixtures",
     "rootUnchanged": true
   },
   "routeCore": {
     "mode": "exact route cache and reusable upload scratch",
     "lengthMetric": "landmark polyline; not actual tissue strain",
     "livePhysicalSliding": false
+  },
+  "fatCore": {
+    "status": "experimental numerical lab only",
+    "liveGeometry": false,
+    "clinicalValidated": false
   }
 }
