@@ -16,13 +16,14 @@ const AnatomyLigamentStudyV1=(()=>{
   const v=[],f=[];
   for(let i=0;i<=N;i++){
    const t=i/N,center=add(add(a,mul(d,t)),mul(p,b.bow*Math.sin(Math.PI*t))),T=unit(add(d,mul(p,b.bow*Math.PI*Math.cos(Math.PI*t)))),V=unit(sub(p,mul(T,dot(p,T)))),W=unit(cross(T,V)),angle=side*q.twist*(t-.5),X=add(mul(V,Math.cos(angle)),mul(W,Math.sin(angle))),Y=add(mul(W,Math.cos(angle)),mul(V,-Math.sin(angle)));
-   const width=interp(q.width,t)/2,depth=interp(q.depth,t)/2,edge=Math.sin(Math.PI*t);
+   const strainScale=Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(Math.hypot(...d),1)))),elastic=1+(strainScale-1)*Math.sin(Math.PI*t)**2,width=interp(q.width,t)/2*elastic,depth=interp(q.depth,t)/2*elastic,edge=Math.sin(Math.PI*t);
+   const axes=typeof AnatomyLigaments!=='undefined'?AnatomyLigaments.attachmentAxes(b,t,X,Y,side*q.twist*((t<.5?0:1)-.5)):[X,Y];
    for(let j=0;j<S;j++){
     const th=2*Math.PI*j/S,c=Math.cos(th),s=Math.sin(th),pow=b.id==='MCL'?0.77:b.id==='ACL'?.86:1;
     const sx=Math.sign(c)*Math.pow(Math.abs(c),pow),sy=Math.sign(s)*Math.pow(Math.abs(s),pow);
     const ribs=1+edge*.024*Math.cos(10*th+.35*Math.sin(4*Math.PI*t))+.012*edge*Math.sin(5*th+3*t);
     const groove=b.id==='PCL'?1-.16*edge*Math.exp(-Math.pow(s/.23,2)):1;
-    v.push(add(center,add(mul(X,depth*sx*ribs*groove),mul(Y,width*sy*ribs))));
+    v.push(add(center,add(mul(axes[0],depth*sx*ribs*groove),mul(axes[1],width*sy*ribs))));
    }
   }
   for(let i=0;i<N;i++)for(let j=0;j<S;j++){const k=(j+1)%S,A=i*S+j,D=i*S+k,B=(i+1)*S+j,C=(i+1)*S+k;f.push([A,D,B],[D,C,B]);}
