@@ -8,5 +8,5 @@ function adaptiveTendon({del,bic,shoulderFlex,shoulderAbduction,elbowFlex},tp){
 }
 
 function independentTendon(A,B,H,map,phys){return (p,u)=>{const a=phys.proximalFraction,b=1-phys.distalFraction;if(u>=a&&u<=b)return null;const t=Math.max(0,Math.min(1,u<a?u/a:(1-u)/(1-b))),q=t*t*(3-2*t),C=map(u<a?A:B,p),D=map(H,p);return C.map((x,k)=>x+(D[k]-x)*q);};}
-const api=Object.freeze({adaptiveTendon,independentTendon});if(typeof window!=='undefined')window.AnatomyTendonCore=api;if(typeof module!=='undefined')module.exports=api;
+const api=Object.freeze({adaptiveTendon,independentTendon});if(typeof self!=='undefined')self.AnatomyTendonCore=api;else if(typeof window!=='undefined')window.AnatomyTendonCore=api;if(typeof module!=='undefined')module.exports=api;
 })();
