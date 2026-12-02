@@ -1,7 +1,8 @@
 // Shared protocol; no duplicated geometry algorithms.
-function createSculptWorkerProtocol(F,G,R,A){
+function createSculptWorkerProtocol(F,G,R,A,S){
  let session=null,attachment=null,attachmentTri=null,attachmentCount=0;
  return function dispatch(type,payload={}){
+   if(type==="sdf-preview"){if(!S)throw Error("SDF module unavailable");return S.rebuildSdfPreview(payload.mesh,F,G,payload.options);}
    if(type==="attachment-init"){
     attachment?.dispose();attachment=null;attachmentTri=null;attachmentCount=0;
     if(!A)throw Error("Attachment module unavailable");
