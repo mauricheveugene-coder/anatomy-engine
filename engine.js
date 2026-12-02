@@ -203,10 +203,13 @@ const handLigaments=AnatomyLigaments.createHands(bones,v,anchor,[joints[2].ids,j
 const shoulderLigaments=AnatomyLigaments.createShoulders(bones,v,anchor);
 const spineLigaments=AnatomyLigaments.createSpine(bones,v,anchor,[...cervical.slice(1),...thoracic,...lumbar,195]);
 const axialEndLigaments=AnatomyLigaments.createAxialEnds(bones,v,anchor);
-const thoraxLigaments=AnatomyLigaments.createThorax(bones,v,anchor,thoracic,cartilageData);
+const cartilageMeshes=AnatomyCartilage.create(cartilageData,anchor,bones,v);
+window.anatomyCostalAttachments=()=>AnatomyCartilage.diagnostics(cartilageMeshes);
+const thoraxLigaments=AnatomyLigaments.createThorax(bones,v,anchor,thoracic,cartilageData,cartilageMeshes);
 const ligamentGroups=[
  ['knee','Колено',{bands:kneeLigaments,errors:[]}],['elbow','Локоть',elbowLigaments],['jaw','Челюсть',jawLigaments],['hip','Тазобедренный сустав',hipLigaments],['ankle','Голеностоп',ankleLigaments],['hand','Кисть',handLigaments],['shoulder-girdle','Плечевой пояс',shoulderLigaments],['spine','Позвоночник',spineLigaments],['axial','Таз и шея',axialEndLigaments],['thorax','Грудная клетка',thoraxLigaments]
 ];
+AnatomyLigaments.registerAttachments(ligamentGroups,bones,v,anchor);
 window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>AnatomyLigamentScaleAudit.inspect({bones,vertices:v,groups:ligamentGroups,ligaments:AnatomyLigaments,study:AnatomyLigamentStudyV1,heightCm,topology});
 const ligamentKey=(group,b)=>group+':'+b.side+':'+b.id;
 const ligamentVisible=(group,b)=>!ligamentSelections.size||ligamentSelections.has(ligamentKey(group,b));
@@ -587,7 +590,7 @@ function drawJoints(){
     const individual=ligamentIndividualKeys.has(ligamentKey(key,b)),correction=groupCorrection||individual;
     const profile=key==='knee'&&typeof AnatomyLigamentStudyV1!=='undefined'?AnatomyLigamentStudyV1.profiles[b.id]:null;
     const study=!!profile&&!correction&&!mechanics,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
-    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
     entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics)});
     fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false]);
     colors.push(profile?profile.color:nuchal?'#dfd2bd':key==='spine'&&/-LF-/.test(b.id)?'#d8c38b':'#eee7d9');if(study)ligamentStudyCount++;
@@ -822,7 +825,7 @@ function startBlink(){stopBlink();softTissue.setLids(true,0);blinkFrame=requestA
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&blinkFrame){stopBlink();softTissue.setLids(softTissue.getLids().visible,0);syncGazeUI();}});
 if(gazeUI.gazeYaw){if(gazeUI.gazeBlink)gazeUI.gazeBlink.onclick=startBlink;const move=()=>window.anatomyEyeGaze(Number(gazeUI.gazeYaw.value),Number(gazeUI.gazePitch.value));gazeUI.gazeYaw.addEventListener('input',move);gazeUI.gazePitch.addEventListener('input',move);gazeUI.gazeReset.onclick=()=>window.anatomyEyeGaze(0,0);const lids=()=>{stopBlink();softTissue.setLids(gazeUI.gazeLids.checked,Number(gazeUI.gazeClosure.value)/100);syncGazeUI();};gazeUI.gazeLids.onchange=lids;gazeUI.gazeClosure.oninput=lids;syncGazeUI();}window.anatomyC19=()=>({airway:airway.diagnostics(),additionalLaryngealCartilages:softTissue.diagnostics().larynx});
 let showCartilage=false,cartilageDirty=true,cartilageCount=0,articularCount=0,articularError='',articularLoading=null,articularTime=0,cartilageFilter='all',articularFilterDirty=true;const cartilageSelections=new Set();const cartilageHas=k=>!cartilageSelections.size||cartilageSelections.has(k);const cartilageArticular=()=>!cartilageSelections.size||[...cartilageSelections].some(k=>!['airway','auricular','nasal','costal','disc','meniscus','labrum'].includes(k));
-const cartilageMeshes=AnatomyCartilage.create(cartilageData,anchor),cartilageBuffer=gl.createBuffer(),articularBuffer=gl.createBuffer(),cartilageToggle=document.getElementById('cartilageLayer');
+const cartilageBuffer=gl.createBuffer(),articularBuffer=gl.createBuffer(),cartilageToggle=document.getElementById('cartilageLayer');
 let discDirty=true,discCount=0,discError='',discLoading=null;
 const discs=[],discBuffer=gl.createBuffer(),discFrames=new Map();
 for(const id of [24,8,11,14,17,19,5,7,10,13,16,18,20,21,22,1,2,3,4,6,9,12,15,195])discFrames.set(id,new Map([[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>[p.join(','),anchor(id,p)])));
