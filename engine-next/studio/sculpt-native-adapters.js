@@ -1,4 +1,4 @@
-// Native Sculpt adapters 0.3.0; renderer local indices, xyz+normal stride, world mm.
+// Native Sculpt adapters 0.4.0; renderer local indices, xyz+normal stride, world mm.
 function boneSnapshot(bones,v,indices,id,revision){
  if(!Number.isInteger(id)||id<0||id>=bones.length||!revision||!v||v.length%6||!indices)throw Error('Invalid bone snapshot input');
  const b=bones[id],start=b[6],end=bones[id+1]?.[6]??v.length/6,first=b[4],count=b[5];
@@ -41,6 +41,45 @@ function attachmentFootprintPins(bone,anchor){
  if(visited.size!==faces.length)return null;
  return {vertices:[...pins].sort((a,b)=>a-b),faces:faces.slice().sort((a,b)=>a-b)};
 }
+function proposeAttachmentFootprint(bone,anchor,point,{radiusMm,maxNormalAngleDeg=60,maxFaces=4096}={}){
+ const fail=reason=>({ok:false,reason});
+ if(!Number.isFinite(radiusMm)||radiusMm<=0||radiusMm>100||!Number.isFinite(maxNormalAngleDeg)||maxNormalAngleDeg<0||maxNormalAngleDeg>90||!Number.isSafeInteger(maxFaces)||maxFaces<1||maxFaces>4096)return fail('invalid-options');
+ if(!bone?.tri||!bone?.vertices||!bone.revision||bone.tri.length%3||bone.tri.length/3>200000)return fail('mesh-budget-or-format');
+ if(!surfaceAnchorPins(bone,anchor,point,.001))return fail('invalid-anchor');
+ const count=bone.tri.length/3,normal=(ids)=>{
+  if(new Set(ids).size!==3||!ids.every(i=>Number.isSafeInteger(i)&&i>=0&&i<bone.vertices.length))return null;
+  const [a,b,c]=ids.map(i=>bone.vertices[i]);if(![a,b,c].every(p=>p&&p.length===3&&p.every(Number.isFinite)))return null;
+  const u=b.map((x,k)=>x-a[k]),v=c.map((x,k)=>x-a[k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);
+  return Number.isFinite(l)&&l>1e-12?n.map(x=>x/l):null;
+ };
+ const idsAt=f=>Array.from(bone.tri.slice(f*3,f*3+3)),seedNormal=normal(idsAt(anchor.face)),cos=Math.cos(maxNormalAngleDeg*Math.PI/180);
+ if(!seedNormal)return fail('invalid-seed');
+ const eligible=new Set(),edges=new Map();
+ const edgeKey=(u,v)=>u<v?u+':'+v:v+':'+u;
+ for(let f=0;f<count;f++){
+  const ids=idsAt(f),n=normal(ids);
+  if(!n)return fail('invalid-mesh-face');
+  if(n.reduce((s,x,k)=>s+x*seedNormal[k],0)+1e-12<cos||!ids.every(i=>Math.hypot(...bone.vertices[i].map((x,k)=>x-point[k]))<=radiusMm))continue;
+  eligible.add(f);
+  for(let j=0;j<3;j++){const k=edgeKey(ids[j],ids[(j+1)%3]);if(!edges.has(k))edges.set(k,[]);}
+ }
+ if(!eligible.has(anchor.face))return fail('seed-outside-radius');
+ for(let f=0;f<count;f++){const ids=idsAt(f);for(let j=0;j<3;j++){const u=ids[j],v=ids[(j+1)%3],list=edges.get(edgeKey(u,v));if(list&&list.length<3)list.push({f,u,v});}}
+ const visited=new Set([anchor.face]),stack=[anchor.face];
+ while(stack.length){const f=stack.pop(),ids=idsAt(f);for(let j=0;j<3;j++){
+  const u=ids[j],v=ids[(j+1)%3],list=edges.get(edgeKey(u,v));
+  if(list.length>2)return fail('non-manifold-edge');
+  if(list.length!==2)continue;
+  const other=list.find(x=>x.f!==f);
+  if(!other||other.u!==v||other.v!==u)return fail('inconsistent-winding');
+  if(!eligible.has(other.f)||visited.has(other.f))continue;
+  if(visited.size>=maxFaces)return fail('footprint-budget');
+  visited.add(other.f);stack.push(other.f);
+ }}
+ const proposed={revision:bone.revision,face:anchor.face,weights:anchor.weights.slice(),footprintFaces:[...visited].sort((a,b)=>a-b)};
+ const pins=attachmentFootprintPins(bone,proposed);
+ return pins?{ok:true,proposalOnly:true,anchor:proposed,vertices:pins.vertices,radiusMm,maxNormalAngleDeg}:fail('invalid-footprint');
+}
 function ligamentBonePins(bone,bands,{maxDistanceMm=.001}={}){
  if(!Number.isFinite(maxDistanceMm)||maxDistanceMm<0||maxDistanceMm>.1||!Array.isArray(bands))throw Error('Invalid anchor input');
  const pins=new Set(),unresolved=[],matched=[];
@@ -82,4 +121,4 @@ function createBoneReview({bone,bands,manifest}){
  function sdf(){return {ok:false,reason:'candidate-field-rebuild-required',plan};}
  return {anchors,plan,reviewers:{skeleton,ligament,sdf}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins};
+if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins,attachmentFootprintPins,proposeAttachmentFootprint};
