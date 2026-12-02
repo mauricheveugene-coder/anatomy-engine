@@ -55,11 +55,22 @@ function createBrushRenderCache(bone,project){
  function apply({indices,xyz}){
   if(!(indices instanceof Uint32Array)||!(xyz instanceof Float64Array)||xyz.length!==indices.length*3||!xyz.every(Number.isFinite)||!indices.every((j,k)=>j<base.length&&(!k||j>indices[k-1])))throw Error('Invalid render delta');
   const touched=new Set();
+  for(const j of indices)for(const id of adj[j])touched.add(id);
+  let dirtyBounds=null;const include=id=>{for(const j of faces[id].ids){const [x,y]=p[j];if(!dirtyBounds)dirtyBounds=[x,y,x,y];else{dirtyBounds[0]=Math.min(dirtyBounds[0],x);dirtyBounds[1]=Math.min(dirtyBounds[1],y);dirtyBounds[2]=Math.max(dirtyBounds[2],x);dirtyBounds[3]=Math.max(dirtyBounds[3],y);}}};
+  for(const id of touched)include(id);
   for(let k=0;k<indices.length;k++){const j=indices[k],v=Array.from(xyz.subarray(k*3,k*3+3));p[j]=project(v);changed[j]=Number(v.some((x,l)=>x!==base[j][l]));for(const f of adj[j])touched.add(f);}
   for(const id of touched){const f=faces[id];f.depth=f.ids.reduce((s,j)=>s+p[j][2],0);f.changed=f.ids.some(j=>changed[j]);}
-  return {vertices:indices.length,faces:touched.size};
+  for(const id of touched)include(id);
+  return {vertices:indices.length,faces:touched.size,dirtyBounds};
  }
- return {p,apply,orderedFaces:()=>faces.slice().sort((a,b)=>a.depth-b.depth||a.id-b.id)};
+ const intersects=(ids,rect,pad)=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const j of ids){const [x,y]=p[j];x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}return x0-pad<=rect[2]&&x1+pad>=rect[0]&&y0-pad<=rect[3]&&y1+pad>=rect[1];};
+ return {p,apply,orderedFaces:(rect=null,pad=6)=>(rect?faces.filter(f=>intersects(f.ids,rect,pad)):faces.slice()).sort((a,b)=>a.depth-b.depth||a.id-b.id)};
+}
+// Integer pixel region covering old and new projected triangles; 6px covers lab strokes and pin radius.
+function brushDirtyRect(bounds,width,height,pad=6){
+ if(!bounds)return null;
+ const x0=Math.max(0,Math.floor(bounds[0]-pad)),y0=Math.max(0,Math.floor(bounds[1]-pad)),x1=Math.min(width,Math.ceil(bounds[2]+pad)),y1=Math.min(height,Math.ceil(bounds[3]+pad));
+ return x1>x0&&y1>y0?[x0,y0,x1,y1]:null;
 }
 function protectedBrushFixture(){
  const vertices=[],tri=[],pins=[],size=21,step=2;
@@ -67,4 +78,4 @@ function protectedBrushFixture(){
  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const a=y*size+x;tri.push(a,a+1,a+size,a+1,a+size+1,a+size);}
  return {bone:{revision:'protected-brush-fixture-v1',vertices,tri},pins};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache};
+if(typeof module!=='undefined'&&module.exports)module.exports={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect};else globalThis.AnatomyProtectedBrush={createProtectedBrushPreview,protectedBrushFixture,createBrushIndex,createBrushRenderCache,brushDirtyRect};
