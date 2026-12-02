@@ -1,0 +1,31 @@
+{
+  "reference": "right-kidney-v147-study.json",
+  "method": "Synthetic distortion; local dihedral-change limit 0.15 rad, curvature-aware displacement smoothing, signed volume reference error and 1% step volume-change guard; no global collision certification.",
+  "initial": {
+    "symmetricRms": 1.2279901617565059,
+    "volumeMm3": 123686.65715197717,
+    "volumeErrorPct": -1.987550344127098
+  },
+  "rmsByStep": [
+    1.2279901617565059,
+    1.1787769352106494,
+    1.130218927888762,
+    1.0823723957072588,
+    1.0352953114372734,
+    0.9890508419107251,
+    0.9437042954118386,
+    0.8993278019509511,
+    0.8127283964960477
+  ],
+  "final": {
+    "symmetricRms": 0.8127283964960477,
+    "p95": 1.5128467999716322,
+    "max": 1.7884528907274355,
+    "volumeMm3": 124288.6562964411,
+    "volumeErrorPct": -1.510510926955766
+  },
+  "checks": {
+    "passed": 39,
+    "total": 39
+  }
+}
