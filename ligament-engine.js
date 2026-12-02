@@ -808,16 +808,36 @@ const AnatomyLigaments=Object.freeze((()=>{
   const F=f.frame.map(a=>a.now),rotate=p=>[0,1,2].map(k=>p[0]*(F[1][k]-F[0][k])+p[1]*(F[2][k]-F[0][k])+p[2]*(F[3][k]-F[0][k]));
   return [unit(rotate(X)),unit(rotate(Y))];
  }
- function attachmentAxes(b,t,V,W,twist=0){
-  const end=t<.5?0:1,d=Math.min(t,1-t);if(d>=.18)return [V,W];
-  const fixed=attachmentBasis(b,end,twist);if(!fixed)return [V,W];
-  // Blend near the cap, preserving the existing central route. For nearly
-  // opposite directions keep the original frame to avoid a folded ring.
-  if(dot(fixed[0],V)<-.25||dot(fixed[1],W)<-.25)return [V,W];
-  const h=d/.18,k=1-h*h*(3-2*h),X=unit(add(mul(V,1-k),mul(fixed[0],k))),Y0=add(mul(W,1-k),mul(fixed[1],k)),Y=unit(sub(Y0,mul(X,dot(X,Y0))));
-  return [X,Y];
+ // Interpolate complete orthonormal frames, not individual axes. The cap
+ // always follows its owning bone; the adjacent fibres rotate elastically.
+ function frameRotation(X,Y,V,W,k){
+  if(k<=0)return [V,W];if(k>=1)return [X,Y];
+  const Z=unit(cross(X,Y)),U=unit(cross(V,W));
+  const R=[0,1,2].map(i=>[0,1,2].map(j=>X[i]*V[j]+Y[i]*W[j]+Z[i]*U[j]));
+  const tr=R[0][0]+R[1][1]+R[2][2];let q;
+  if(tr>0){const s=2*Math.sqrt(1+tr);q=[(R[2][1]-R[1][2])/s,(R[0][2]-R[2][0])/s,(R[1][0]-R[0][1])/s,s/4];}
+  else {let i=0;if(R[1][1]>R[i][i])i=1;if(R[2][2]>R[i][i])i=2;const j=(i+1)%3,l=(i+2)%3,s=2*Math.sqrt(Math.max(1e-12,1+R[i][i]-R[j][j]-R[l][l]));q=[0,0,0,0];q[i]=s/4;q[j]=(R[j][i]+R[i][j])/s;q[l]=(R[l][i]+R[i][l])/s;q[3]=(R[l][j]-R[j][l])/s;}
+  const norm=Math.hypot(...q);q=mul(q,(q[3]<0?-1:1)/norm);
+  const a=Math.acos(Math.max(-1,Math.min(1,q[3]))),s=Math.sin(a);
+  if(s<1e-8)return [V,W];
+  const r=mul(q.slice(0,3),Math.sin(a*k)/s),c=Math.cos(a*k);
+  const rotate=p=>{const t=mul(cross(r,p),2);return unit(add(p,add(mul(t,c),cross(r,t))));};
+  return [rotate(V),rotate(W)];
  }
- function elasticScale(q,t){return 1+(q-1)*Math.sin(Math.PI*t)**2;}
+ function attachmentAxes(b,t,V,W,twist=0){
+  const end=t<.5?0:1,d=Math.min(t,1-t);
+  if(d>=.36)return [V,W];
+  const fixed=attachmentBasis(b,end,twist);if(!fixed)return [V,W];
+  if(d<=1e-8)return fixed;
+  const alignment=Math.max(-1,Math.min(1,(dot(fixed[0],V)+dot(fixed[1],W)+dot(cross(fixed[0],fixed[1]),cross(V,W))-1)/2));
+  const span=.18+.18*Math.acos(alignment)/Math.PI;
+  if(d>=span)return [V,W];
+  const h=d/span,k=1-h*h*(3-2*h);
+  return frameRotation(fixed[0],fixed[1],V,W,k);
+ }
+ // Bone contact retains its rest cross-section; neighboring sections have
+ // a C1 strain transition, reaching the central elastic scale gradually.
+ function elasticScale(q,t){const h=Math.max(0,Math.min(1,Math.min(t,1-t)/.4));return 1+(q-1)*h*h*(3-2*h);}
  // V2: differentiate broad flat bands from round cords, without expanding the
  // previous envelope or moving the bone attachment rings. Approximate, not measured footprints.
  function visualSection(b,t){
@@ -883,7 +903,7 @@ const AnatomyLigaments=Object.freeze((()=>{
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
   const s=state(b),q=bandMechanics(b).crossSectionScale,bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=.88+.12*Math.sin(Math.PI*t)**2,scale=1+(q-1)*Math.sin(Math.PI*t)**2,section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*(.70+.30*Math.sin(Math.PI*t)**2)*section.depth;
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=.88+.12*Math.sin(Math.PI*t)**2,scale=elasticScale(q,t),section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*(.70+.30*Math.sin(Math.PI*t)**2)*section.depth;
    const [X,Y]=attachmentAxes(b,t,v,w);rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(X,depth*x),mul(Y,width*y))),normal=unit(add(mul(X,x/depth),mul(Y,y/width)));return [...pos,...normal];}));
   }
   const audited=typeof push?.penetration==='function';
