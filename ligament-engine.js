@@ -1040,6 +1040,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   return {width:1-edge*(.025+.075*flat),depth:1-edge*(.025+.125*flat)};
  }
  // Pose-independent material coordinates for the exact packed triangle order.
+ // Internal spinal seams preserve the same phase density and relief at both ends.
  // C29: visual strain proxy, independent of mechanical calibration.
  // Quantize only material appearance; the actual geometry and forces are unchanged.
  function fibreMaterialLevel(b){
@@ -1066,19 +1067,24 @@ const AnatomyLigaments=Object.freeze((()=>{
    first+=count;
   }return runs;
  }
- function fibreCoordinates(segments,sides,width,depth,caps=true,legacy=false){
+ function fibreMaterialProfiles(bands){
+  const count=new Map();for(const b of bands)for(const seam of b.sharedSeams||[])if(seam)count.set(seam,(count.get(seam)||0)+1);
+  return new Map(bands.map(b=>[b,{continuous:!!b.surfaceProfile?.continuous,startShared:(count.get(b.sharedSeams?.[0])||0)>1,endShared:(count.get(b.sharedSeams?.[1])||0)>1,softEnd:!!b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)}]));
+ }
+ function fibreCoordinates(segments,sides,width,depth,caps=true,legacy=false,profile=null){
   const out=new Float32Array((segments*sides*6+(caps?sides*6:0))*3);
   // Limit circumferential frequencies for low resolution meshes; maintain a
   // whole number of periods so the longitudinal UV seam does not show.
-  const cycles=Math.max(2,Math.min(24,Math.floor(sides/2),Math.round(Math.PI*(width+depth)/1.8)));
+  const cycles=profile?.continuous?Math.max(2,Math.min(4,Math.floor(sides/2))):Math.max(2,Math.min(24,Math.floor(sides/2),Math.round(Math.PI*(width+depth)/1.8)));
   const flat=Math.max(0,Math.min(1,(width/Math.max(.001,depth)-1)/3));
   let o=0;
-  function put(i,j,cap=false){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),h=Math.min(1,Math.min(t,1-t)/.25),blend=h*h*(3-2*h);
+  function put(i,j,cap=false){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),start=profile?.startShared?1:Math.min(1,t/.25),end=profile?.endShared?1:Math.min(1,(1-t)/.25),h=Math.min(start,end),blend=h*h*(3-2*h);
    // x,y are periodic fibre phases. z encodes the attachment-to-bundle
    // transition, with a gentler surface relief at the bone-owned ends.
    out[o++]=phase+(.06+.04*flat)*edge*Math.sin(2*Math.PI*t);
    out[o++]=phase+(.10+.06*flat)*edge*Math.sin(4*Math.PI*t+.5)+.22;
-   out[o++]=cap?0:.18+.82*blend;
+   const floor=.18+.22*Math.max(profile?.softStart?1-start:0,profile?.softEnd?1-end:0);
+   out[o++]=cap?0:floor+(1-floor)*blend;
   }
   for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
    if(legacy){put(i,j);put(i+1,j);put(i+1,j+1);put(i,j);put(i+1,j+1);put(i,j+1);}
@@ -1851,6 +1857,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
