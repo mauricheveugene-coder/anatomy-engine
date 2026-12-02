@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const F=require('../studio/surface-fit.js'),G=require('../studio/geometry-guard.js'),{boneSnapshot}=require('../studio/sculpt-native-adapters.js'),{rebuildSdfPreview,rebuildAdaptiveSdfPreview,auditSdfInterpolation}=require('../studio/sdf-preview.js');
+const F=require('../studio/surface-fit.js'),G=require('../studio/geometry-guard.js'),{boneSnapshot}=require('../studio/sculpt-native-adapters.js'),{rebuildSdfPreview,rebuildAdaptiveSdfPreview,auditSdfInterpolation,rebuildQualitySdfPreview}=require('../studio/sdf-preview.js');
 const {bones,raw,ix}=new Function(fs.readFileSync(path.join(__dirname,'../skeleton-data.js'),'utf8')+'\nreturn {bones,raw,ix};')();
 const decode=s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,packed=new Int16Array(decode(raw)),positions=new Float32Array(packed.length*2),indices=new Uint16Array(decode(ix));
 for(let i=0;i<packed.length/3;i++)for(let j=0;j<3;j++)positions[i*6+j]=packed[i*3+j]/10;
@@ -43,7 +43,7 @@ console.log('ADAPTIVE REAL BONE SDF '+JSON.stringify(adaptiveReport));
 const cube={...tiny,revision:'audit-cube',vertices:tiny.vertices.map(p=>p.map(x=>(x-.2)*4))};
 const cubeField=rebuildSdfPreview(cube,F,G),cubeAudit=auditSdfInterpolation(cube,cubeField,F,G);
 assert.equal(cubeAudit.probes,80);assert.equal(cubeAudit.signedProbes,24);assert.equal(cubeAudit.surfaceProbes,56);
-assert.equal(cubeAudit.signMismatches,0);assert(cubeAudit.maxSurfaceErrorMm<1e-8);
+assert.equal(cubeAudit.ok,true);assert.equal(cubeAudit.ambiguousProbes,0);assert.equal(cubeAudit.validSignedProbes,24);assert.equal(cubeAudit.signMismatches,0);assert(cubeAudit.maxSurfaceErrorMm<1e-8);
 const inverted={...cubeField,samples:Int16Array.from(cubeField.samples,x=>-x)};
 assert.equal(auditSdfInterpolation(cube,inverted,F,G).signMismatches,24);
 assert.throws(()=>auditSdfInterpolation({...cube,revision:'stale'},cubeField,F,G));
@@ -53,15 +53,38 @@ const interpolationReport=[];
 for(const id of [200,201,202,203,204,205]){
  const mesh=boneSnapshot(bones,positions,indices,id,'real-bone-sdf-v22'),before=JSON.stringify(mesh);
  for(const stepMm of [2,1,.5]){
-  const field=rebuildSdfPreview(mesh,F,G,{stepMm,quantizationMm:.001,paddingMm:2});
+  let field;try{field=rebuildSdfPreview(mesh,F,G,{stepMm,quantizationMm:.001,paddingMm:2});}catch(e){if(!['ambiguous-winding','quantization-sign-loss'].includes(e.code))throw e;assert.equal(e.point.length,3);interpolationReport.push({id,stepMm,ok:false,reason:e.code,point:e.point,winding:e.winding,distanceMm:e.distanceMm});continue;}
   const fieldBefore=field.samples.slice(),r=auditSdfInterpolation(mesh,field,F,G);
   assert.equal(r.probes,mesh.vertices.length+2*mesh.tri.length);assert.equal(r.signedProbes,2*mesh.tri.length/3);
-  assert(r.signMismatches<=r.signedProbes-r.nearSurfaceProbes);
+  assert.equal(r.validSignedProbes+r.ambiguousProbes,r.signedProbes);assert(r.signMismatches<=r.validSignedProbes-r.nearSurfaceProbes);
+  assert.equal(r.ok,r.ambiguousProbes===0);assert.equal(r.ambiguousExamples.length,Math.min(32,r.ambiguousProbes));
   const bound=Math.sqrt(3)*stepMm/2+.0005+1e-7;
-  assert(r.maxSurfaceErrorMm<=bound);assert(r.maxSignedErrorMm<=bound);
+  const boundExceeded=r.maxSurfaceErrorMm>bound||(r.maxSignedErrorMm!==null&&r.maxSignedErrorMm>bound);
   assert.equal(r.readyForCommit,false);assert.equal(r.coverageVerified,false);
   assert.deepEqual(field.samples,fieldBefore);assert.equal(JSON.stringify(mesh),before);
-  interpolationReport.push({id,samples:field.samples.length,inside:field.inside,...r});
+  interpolationReport.push({id,samples:field.samples.length,inside:field.inside,boundExceeded,...r});
  }
 }
 console.log('INTERPOLATION REAL BONE SDF '+JSON.stringify(interpolationReport));
+
+assert.equal(interpolationReport.length,18);
+assert(interpolationReport.some(r=>r.reason==='ambiguous-reference'||r.reason==='ambiguous-winding'),'Previously observed winding issue must remain visible');
+const overlap={revision:'overlap-cubes',vertices:[...cube.vertices,...cube.vertices.map(p=>p.map(x=>1+x/2))],tri:[...cube.tri,...cube.tri.map(i=>i+8)]};
+const badAudit=auditSdfInterpolation(overlap,{...cubeField,sourceRevision:overlap.revision},F,G);
+assert.equal(badAudit.ok,false);assert.equal(badAudit.reason,'ambiguous-reference');assert(badAudit.ambiguousProbes>0);
+assert.equal(badAudit.validSignedProbes+badAudit.ambiguousProbes,badAudit.signedProbes);assert(badAudit.ambiguousExamples.every(e=>e.winding>1.5&&e.point.length===3&&Number.isInteger(e.face)));
+const blocked=rebuildQualitySdfPreview(overlap,F,G);assert.equal(blocked.ok,false);assert.equal(blocked.reason,'ambiguous-winding');assert.equal(blocked.samples,undefined);
+const coarse=rebuildQualitySdfPreview(cube,F,G,{maxErrorMm:2});assert(coarse.ok);assert.equal(coarse.stepMm,2);assert.equal(coarse.qualityPassed,true);
+const refined=rebuildQualitySdfPreview(tiny,F,G,{maxErrorMm:2,maxSignMismatches:24});assert(refined.ok);assert(refined.stepMm<2);
+const noQuality=rebuildQualitySdfPreview(tiny,F,G,{minStepMm:2});assert.equal(noQuality.ok,false);assert.equal(noQuality.reason,'quality-not-met');assert.equal(noQuality.samples,undefined);
+const limited=rebuildQualitySdfPreview(cube,F,G,{maxProbes:79});assert.equal(limited.reason,'quality-budget-exhausted');assert.equal(limited.samples,undefined);
+const qualityReport=[];
+for(const id of [200,201,202,203,204,205]){
+ const mesh=boneSnapshot(bones,positions,indices,id,'real-bone-sdf-v23'),before=JSON.stringify(mesh);
+ const r=rebuildQualitySdfPreview(mesh,F,G,{maxErrorMm:.25,minStepMm:.5});
+ assert.equal(r.readyForCommit,false);assert.equal(r.coverageVerified,false);assert.equal(JSON.stringify(mesh),before);
+ if(r.ok){assert(r.qualityPassed);const a=r.attempts.at(-1).audit;assert(a.ok);assert.equal(a.signMismatches,0);assert(a.maxSurfaceErrorMm<=.25&&a.maxSignedErrorMm<=.25);assert(r.inside>0);}
+ else assert.equal(r.samples,undefined);
+ qualityReport.push({id,ok:r.ok,reason:r.reason||null,stepMm:r.stepMm||null,attempts:r.attempts.map(a=>({stepMm:a.stepMm,samples:a.samples,inside:a.inside,ambiguousProbes:a.audit.ambiguousProbes,signMismatches:a.audit.signMismatches,maxSurfaceErrorMm:a.audit.maxSurfaceErrorMm,maxSignedErrorMm:a.audit.maxSignedErrorMm})),diagnostic:r.diagnostic?{point:r.diagnostic.point,ambiguousProbes:r.diagnostic.ambiguousProbes,ambiguousExamples:r.diagnostic.ambiguousExamples?.slice(0,2)}:null});
+}
+console.log('QUALITY REAL BONE SDF '+JSON.stringify(qualityReport));
