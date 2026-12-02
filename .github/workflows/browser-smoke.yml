@@ -33,3 +33,5 @@ jobs:
           node engine-next/tests/update-guard-next.cjs
           node engine-next/tests/update-retry-v17.test.cjs
           node engine-next/tests/ligament-anatomy-c49.test.cjs
+
+          node engine-next/tests/fibre-caps-v17.test.cjs

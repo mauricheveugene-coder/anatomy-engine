@@ -204,7 +204,8 @@
     "tests/browser-smoke-next.cjs",
     "tests/update-guard-next.cjs",
     "tests/update-retry-v17.test.cjs",
-    "tests/ligament-anatomy-c49.test.cjs"
+    "tests/ligament-anatomy-c49.test.cjs",
+    "tests/fibre-caps-v17.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -421,7 +422,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 28,
+    "unitSuites": 29,
     "syntax": "passed",
     "browser": "Next Chromium/WebKit smoke test wired to existing CI; not yet executed/confirmed",
     "iphone": "not measured",
@@ -513,7 +514,9 @@
       "repositoryGeometryChecks": 552,
       "staticReferencedFiles": 108,
       "browser": "CI test added, result not confirmed"
-    }
+    },
+    "fibreCaps": "3 layouts passed, non-cap coordinates unchanged",
+    "rootCI": "root ligaments.test.cjs failed fibre cap mask assertion; equivalent cap mask fixed in Next only, root runtime unchanged"
   },
   "scheduler": {
     "limit": 1,

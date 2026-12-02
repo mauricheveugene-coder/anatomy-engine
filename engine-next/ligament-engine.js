@@ -1148,7 +1148,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const cycles=profile?.continuous?Math.max(2,Math.min(4,Math.floor(sides/2))):Math.max(2,Math.min(24,Math.floor(sides/2),Math.round(Math.PI*(width+depth)/1.8)));
   const flat=Math.max(0,Math.min(1,(width/Math.max(.001,depth)-1)/3));
   let o=0;
-  function put(i,j,cap=false){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),start=profile?.startShared?1:Math.min(1,t/.25),end=profile?.endShared?1:Math.min(1,(1-t)/.25),h=Math.min(start,end),blend=h*h*(3-2*h);
+  function put(i,j,cap=false){if(cap){out[o++]=0;out[o++]=0;out[o++]=0;return;}const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),start=profile?.startShared?1:Math.min(1,t/.25),end=profile?.endShared?1:Math.min(1,(1-t)/.25),h=Math.min(start,end),blend=h*h*(3-2*h);
    // x,y are periodic fibre phases. z encodes the attachment-to-bundle
    // transition, with a gentler surface relief at the bone-owned ends.
    out[o++]=phase+(.06+.04*flat)*edge*Math.sin(2*Math.PI*t);
