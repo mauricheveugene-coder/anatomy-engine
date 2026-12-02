@@ -180,8 +180,31 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  function point(t,p){const s=Math.sin(t),x=s*Math.cos(p),y=s*Math.sin(p),z=Math.cos(t);if(kind==='liver'){const taper=1-.30*Math.max(0,x)-.22*Math.max(0,-z);return [dims[0]*x,dims[1]*y*taper,dims[2]*z*taper-13*x];}if(kind==='stomach')return [dims[0]*x+18*z,dims[1]*y*(.95+.13*z),dims[2]*z-12*x];if(kind==='spleen')return [dims[0]*x+9*z,dims[1]*y*(.84+.16*x),dims[2]*z];if(kind==='pancreas')return [dims[0]*x,dims[1]*y*(1-.25*x),dims[2]*z*(1-.25*x)+9*x+2*Math.cos(x*7)];return [dims[0]*x*(.92+.08*z),dims[1]*y,dims[2]*z];}
  v.push(point(0,0));for(let j=1;j<M;j++)for(let i=0;i<N;i++)v.push(point(Math.PI*j/M,2*Math.PI*i/N));v.push(point(Math.PI,0));for(let i=0;i<N;i++){const k=(i+1)%N;f.push(0,1+i,1+k);for(let j=0;j<M-2;j++){const a=1+j*N+i,b=1+j*N+k,c=a+N,d=b+N;f.push(a,c,b,b,c,d);}f.push(v.length-1,1+(M-2)*N+k,1+(M-2)*N+i);}return mesh(v,f);}
  function curve(points,t){const n=points.length-1,u=Math.min(n-1e-10,Math.max(0,t*n)),i=Math.floor(u),s=u-i,a=points[Math.max(0,i-1)],b=points[i],c=points[i+1],d=points[Math.min(n,i+2)];if(t===0)return points[0].slice();if(t===1)return points[n].slice();return b.map((x,k)=>.5*((2*x)+(-a[k]+c[k])*s+(2*a[k]-5*x+4*c[k]-d[k])*s*s+(-a[k]+3*x-3*c[k]+d[k])*s*s*s));}
- function tube(points){const N=12,M=40,v=[],f=[],centers=Array.from({length:M+1},(_,i)=>curve(points,i/M));let prev=null;for(let i=0;i<=M;i++){const tangent=unit(sub(centers[Math.min(M,i+1)],centers[Math.max(0,i-1)]));let u=prev?sub(prev,mul(tangent,dot(prev,tangent))):cross(tangent,Math.abs(tangent[0])<.9?[1,0,0]:[0,1,0]);if(Math.hypot(...u)<1e-8)u=cross(tangent,Math.abs(tangent[0])<.9?[1,0,0]:[0,1,0]);u=unit(u);prev=u;const w=unit(cross(tangent,u)),r=2.2+.65*Math.exp(-i/5);for(let j=0;j<N;j++){const p=j*2*Math.PI/N;v.push(add(centers[i],add(mul(u,r*Math.cos(p)),mul(w,r*Math.sin(p)))));}}
- for(let i=0;i<M;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;f.push(a,b,c,b,d,c);}for(const i of [0,M]){const k=v.length;v.push(centers[i].slice());for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N;f.push(...(i===0?[k,b,a]:[k,a,b]));}}return {...mesh(v,f),centers};}
+ function tube(points){
+ const N=12,M=40,v=[],f=[],centers=Array.from({length:M+1},(_,i)=>curve(points,i/M)),outer=[],inner=[];
+ let prev=null;
+ for(let i=0;i<=M;i++){
+  const delta=sub(centers[Math.min(M,i+1)],centers[Math.max(0,i-1)]);
+  if(Math.hypot(...delta)<1e-8)throw Error('Degenerate ureter centerline');
+  const tangent=unit(delta);
+  let u=prev?sub(prev,mul(tangent,dot(prev,tangent))):cross(tangent,Math.abs(tangent[0])<.9?[1,0,0]:[0,1,0]);
+  if(Math.hypot(...u)<1e-8)u=cross(tangent,Math.abs(tangent[0])<.9?[1,0,0]:[0,1,0]);
+  u=unit(u);prev=u;const w=unit(cross(tangent,u)),r=2.2+.65*Math.exp(-i/5),ri=r-.75;
+  // Illustrative 0.75 mm wall in reference coordinates; preserve the outer contour and centerline.
+  for(let j=0;j<N;j++){const p=j*2*Math.PI/N,d=add(mul(u,Math.cos(p)),mul(w,Math.sin(p)));outer.push(add(centers[i],mul(d,r)));inner.push(add(centers[i],mul(d,ri)));}
+ }
+ v.push(...outer,...inner);const at=(l,i,j)=>(l*(M+1)+i)*N+(j+N)%N;
+ for(let i=0;i<M;i++)for(let j=0;j<N;j++){
+  const a=at(0,i,j),b=at(0,i,j+1),c=at(0,i+1,j),d=at(0,i+1,j+1);f.push(a,b,c,b,d,c);
+  const e=at(1,i,j),g=at(1,i,j+1),h=at(1,i+1,j),q=at(1,i+1,j+1);f.push(e,h,g,g,h,q);
+ }
+ // Join the wall rims, not the lumen; both ends remain open to flow.
+ for(const i of [0,M])for(let j=0;j<N;j++){
+  const a=at(0,i,j),b=at(0,i,j+1),c=at(1,i,j),d=at(1,i,j+1);
+  if(i===0)f.push(a,c,b,b,c,d);else f.push(a,b,c,b,d,c);
+ }
+ return {...mesh(v,f),centers,lumen:{rings:M+1,sides:N,wallMm:.75,minInnerRadiusMm:2.2+.65*Math.exp(-M/5)-.75}};
+}
  function layout(bones,center,lumbar,thoracic){const L=lumbar[0],L2=lumbar[1],L3=lumbar[2],T=thoracic.at(-1),S=195;const lc=center(L),tc=center(T),sc=center(S),front=bones[L][2][1],sx=lc[0],dx=Math.max(65,(bones[L][3][0]-bones[L][2][0])/2+36);// Reference stature 1706.75 mm; renderer applies H/1706.75 once to bones and organs.
  // Relative positions measured in the shared BodyParts3D atlas, not from guessed anterior offsets.
  const refT12=[-.6249,-62.31215,1089.71503];
@@ -214,7 +237,7 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  for(const p of parts){let geom;if(p.kind!=='ureter'){const q=posed[p.id];geom=mesh(q.v,p.tri);}else{const k=by[(p.side<0?'right':'left')+'-kidney'],q=posed[k.id],raw=transform(k.frame,[-p.side*13,-2,-6]),start=q.scale===1?raw:compress([raw],q.o,q.n,q.scale)[0],end=transform(by.bladder.frame,[p.side*19,16,6]);geom=tube([start,...p.anchors.map(a=>a.now),end]);p.endpoints=[start,end];}
  p.geometry=geom;p.dirty=true;}}
  function draw(){drawCalls=0;if(!visible)return;try{update();for(const p of parts){if(selection.size&&!selection.has(p.id)&&!selection.has(p.parent))continue;const m=p.geometry;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffer');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){const out=new Float32Array(m.vertices.length*6);for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,p.color);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}}catch(e){error=String(e.message||e);visible=false;lastKey='';sync();}finally{restore();}}
- function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints})),registration:'V145.1 atlas-derived left kidney plus liver/stomach; existing landmark-relative anchors; neutral three-phase surface comparison; no continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
+ function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints,lumen:p.geometry?.lumen})),registration:'V146 hollow ureter wall; V145.1 atlas-derived left kidney plus liver/stomach; existing landmark-relative anchors; no verified renal/bladder lumen continuity or continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
  function fitBounds(){update();return anatomyAuditBoundsV110(parts,true,new Set(),'abdominal');}
  return {draw,setVisible,setSelection,diagnostics,auditBounds,fitBounds};}
  return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors};
