@@ -794,7 +794,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    if(!ends[0]?.rest||!ends[1]?.rest||!b.axis?.rest)continue;
    b.attachmentFrames=ends.map((a,i)=>{
     if(i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)))return null;
-    const id=b.bones[i],q=surface(id,a.rest);if(q.distance>.5)return null;
+    const id=b.bones[i];if(!bones[id])return null;const q=surface(id,a.rest);if(q.distance>.5)return null;
     const result={frame:frame(id),normal:q.normal,distanceMm:q.distance};
     // C23: all registered bone endpoints; shared continuous spinal seams retain their original section.
     if(indices&&q.normal&&!b.surfaceProfile?.continuous){
@@ -843,7 +843,8 @@ const AnatomyLigaments=Object.freeze((()=>{
     }
     fitted=null;
     const knee=['ACL','PCL','MCL','LCL'].includes(b.id),ratio=b.width/Math.max(.001,b.depth),target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:knee?1.16:Math.min(1.22,1.05+.035*ratio);
-    for(const fan of [target,1.12,1,.85,.7]){
+    const short=b.restLength<12,fanTarget=short||b.path||b.nuchalNodes?Math.min(target,1.04):target;
+    for(const fan of [...new Set([fanTarget,Math.min(fanTarget,1.12),1,.85,.7])]){
      const candidate=cap.map(p=>project(add(o,mul(rotate(sub(p,o)),fan))));
      if(candidate.some(p=>!p))continue;
      if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
@@ -856,10 +857,17 @@ const AnatomyLigaments=Object.freeze((()=>{
    f.lastFootprint=fitted?'fitted':'fallback';
    if(!fitted)continue;
    const delta=fitted.map((p,j)=>sub(toNow(p),points[(end?N:0)*S+j]));
-   const span=Math.min(Math.max(1,Math.floor(N/2)),Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:.30))));
+   const span=Math.min(Math.max(1,Math.floor(N/2)),Math.max(2,Math.round(N*(b.id==='MCL'?.36:b.id==='LCL'?.24:b.restLength<12?.20:.30))));
+   // Validate each enthesis independently; an unsafe end must not undo the other.
+   const before=new Map();
    for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
-    for(let j=0;j<S;j++)points[row*S+j]=add(points[row*S+j],mul(delta[j],k));
+    for(let j=0;j<S;j++){const h=row*S+j;before.set(h,points[h]);points[h]=add(points[h],mul(delta[j],k));}
    }
+   const old=h=>before.get(h)||points[h],face=(a,d,c)=>cross(sub(d,a),sub(c,a));
+   const valid=ids=>{const base=face(...ids.map(old)),next=face(...ids.map(h=>points[h]));
+    return next.every(Number.isFinite)&&length(next)>1e-7&&(length(base)<=1e-7||dot(unit(base),unit(next))>=-.15);};
+   let ok=true;for(let i=0;i<span&&ok;i++){const row=end?N-1-i:i;for(let j=0;j<S&&ok;j++){const k=(j+1)%S,a=row*S+j,d=row*S+k,c=(row+1)*S+j,e=(row+1)*S+k;ok=valid([a,d,c])&&valid([d,e,c]);}}
+   if(!ok){for(const [h,p] of before)points[h]=p;f.lastFootprint='geometry-fallback';}
   }
   return points;
  }
@@ -886,6 +894,22 @@ const AnatomyLigaments=Object.freeze((()=>{
    const normal=length(n)>1e-8?unit(n):ref;
    return [...points[i*S+j],...(dot(normal,ref)<0?mul(normal,-1):normal)];
   }));
+ }
+ // Diagnostics distinguish attempted surface fits from unregistered or soft endpoints.
+ function enthesisCoverage(groups){
+  return groups.map(([group,,g])=>{const counts={bands:0,ends:0,fitted:0,fallback:0,notRendered:0,continuous:0,soft:0,unregistered:0,noSurface:0};
+   for(const b of [...g.bands,...(g.rings||[])]){counts.bands++;
+    for(let i=0;i<2;i++){counts.ends++;const f=b.attachmentFrames?.[i];
+     if(i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)))counts.soft++;
+     else if(b.surfaceProfile?.continuous)counts.continuous++;
+     else if(!f)counts.unregistered++;
+     else if(!f.surfaceTriangles?.length)counts.noSurface++;
+     else if(f.lastFootprint==='fitted')counts.fitted++;
+     else if(f.lastFootprint)counts.fallback++;
+     else counts.notRendered++;
+    }
+   }return {group,...counts};
+  });
  }
  function attachmentBasis(b,end,twist=0){
   const f=b.attachmentFrames?.[end];if(!f||!b.A.rest||!b.B.rest||!b.axis.rest)return null;
@@ -1683,6 +1707,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,enthesisCoverage,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
