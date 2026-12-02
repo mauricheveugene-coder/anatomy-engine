@@ -41,3 +41,7 @@ protected-brush.js converts a baseline-relative radial brush into sparse candida
 ## 1.1 — real knee bone preview
 
 Ports the existing PR #89 rest skeleton adapter and its fixture test verbatim. Adds the six actual bilateral knee bones from the pinned Next snapshot, audited 16 legacy endpoints of eight procedural knee bands and a separate read-only projected touch brush lab. CI uses actual repository data and worker, checks unpinned preview, exact endpoint preservation, restoration and source immutability for each bone. The endpoint audit is not a full attachment footprint or proof of anatomical accuracy; all edits remain temporary and no field rebuild is implemented. No live runtime, published build, or measured mobile performance. Original repository assets retained; no new external assets.
+
+## 1.2 — indexed local brush
+
+Build a single widest-axis sorted vertex index for the immutable baseline. Binary-search the radius interval and apply the original exact 3D radius filter in original vertex order. Sparse worker, hard pins, baseline restoration and guard remain unchanged. Thirty synthetic query parity cases passed in isolated JS; for the 441-vertex grid at radius 4 mm, 105 vertices were visited instead of 441, with nine selected. Added 18 brute-force parity queries per actual knee bone (108 total) to existing worker CI; pending execution. This is query work reduction only, not a frame-time or device FPS claim. Rendering still copies/scans the mesh; no runtime, SDF, geometry or external asset changes.

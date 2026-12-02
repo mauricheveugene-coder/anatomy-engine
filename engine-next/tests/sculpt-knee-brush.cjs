@@ -4,12 +4,17 @@ const decode=s=>Uint8Array.from(Buffer.from(s,'base64')).buffer;
 const packed=new Int16Array(decode(raw)),positions=new Float32Array(packed.length*2);
 for(let i=0;i<packed.length/3;i++)for(let j=0;j<3;j++)positions[i*6+j]=packed[i*3+j]/10;
 const indices=new Uint16Array(decode(ix)),ligaments=require('../ligament-engine.js');
-const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
+const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview,createBrushIndex}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
 (async()=>{
  const {adapter,audit,models}=kneeBrushModels(bones,positions,indices,ligaments,createSkeletonAdapter,'next-knee-rest-fixture');
  assert.equal(models.length,6);assert.equal(audit.rows.length,16);
  const report=[];
  for(const {bone,pins} of models){
+  const index=createBrushIndex(bone.vertices);
+  for(const center of [bone.vertices[0],bone.vertices[bone.vertices.length-1],bone.vertices[Math.floor(bone.vertices.length/2)]])for(const radius of [0.01,2,4,8,15,100]){
+   const expected=bone.vertices.map((p,i)=>Math.hypot(...p.map((x,k)=>x-center[k]))<radius?i:-1).filter(i=>i>=0);
+   const found=index.query(center,radius);assert.deepEqual(found.ids,expected);assert(found.visited<=bone.vertices.length);
+  }
   const before=JSON.stringify(bone),ctl=createAttachmentWorkerController(()=>createSculptWorkerClient(new Worker(path.join(root,'studio/sculpt-worker.js'))));
   let frame,bridge;
   try{
