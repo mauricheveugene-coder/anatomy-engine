@@ -1,9 +1,9 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.6-modular-v8",
+  "version": "0.1.7-modular-v9",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C40 development / airway V30 / V158 test",
-  "studioVersion": "0.35.1",
+  "sourceEngine": "Anatomy Engine C41 / airway V31 / V158 test",
+  "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
   "sourceBytes": 122421011,
@@ -171,12 +171,16 @@
     "cartilage-core.js",
     "tests/cartilage-core.test.cjs",
     "studio/auto-sculpt-v0351-report.json",
-    "tests/studio-surface-fit-v0351.cjs"
+    "tests/studio-surface-fit-v0351.cjs",
+    "dental-core.js",
+    "tests/dental-core.test.cjs",
+    "studio/auto-sculpt-v0352-report.json",
+    "tests/studio-surface-fit-v0352.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
   ],
-  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained. C37 contact telemetry, airway V28 and Studio 0.35.0 synchronized; no full airway runtime test. V8 extracted cartilage viscoelastic core, synchronized C40/V30/Studio 0.35.1.",
+  "notes": "Existing runtime retained; experimental XPBD laboratory is isolated, not substituted for muscle runtime. All repository assets and notices are carried forward. Device-local drafts are separate; import exported projects manually. Snapshot does not automatically merge later root changes. Modular V3 overlays the newest source snapshot; experimental ligament dynamics and selected volume mode disabled by default; C36 and airway V27 retained. C37 contact telemetry, airway V28 and Studio 0.35.0 synchronized; no full airway runtime test. V8 extracted cartilage viscoelastic core, synchronized C40/V30/Studio 0.35.1. V9 dental parent-frame cache and partial uploads; C41/V31/Studio 0.35.2 synchronized.",
   "runtimeModules": [
     {
       "id": "skeleton",
@@ -347,6 +351,7 @@
         "skeleton"
       ],
       "files": [
+        "dental-core.js",
         "dental-engine.js",
         "jaw-kinematics.js"
       ]
@@ -377,7 +382,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 10,
+    "unitSuites": 11,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -395,7 +400,10 @@
     "cartilageEquivalenceSteps": 700,
     "airwayV30": "source and regression test ported; full test not run",
     "studioV0351": "eight-step kidney synthetic fit and open-surface volume guard passed",
-    "c40": "existing ligament suites rerun; clear synthetic geometry smoke passed"
+    "c40": "existing ligament suites rerun; clear synthetic geometry smoke passed",
+    "dentalEquivalenceSteps": 121,
+    "airwayV31": "ported; full regression not run",
+    "studioV0352": "ported; new test pending"
   },
   "scheduler": {
     "limit": 1,
@@ -426,8 +434,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "87ccd01795cfe19965c10d9d994cdcf2cf7a8948",
-    "scope": "C38–C40 ligament geometry, V29–V30 airway and Next Studio 0.35.1",
+    "commit": "8e32f2ca85f6e24dd9ba61139cba3a753a78e296",
+    "scope": "C41 ligament guarded smoothing, airway V31 breathing, Next Studio 0.35.2",
     "rootUnchanged": true
   }
 }

@@ -31,3 +31,7 @@ Exact-key equilibrium LRU (128 entries), separate history-sensitive velocity cal
 
 ## 0.1.6 — Modular V8
 Extracted actual articular shell step into cartilage-core.js. Two exponentials per update instead of one per vertex; 700 exact comparisons with previous implementation. Synced root C40 development and airway V30, plus Next Studio 0.35.1 from 87ccd01795cfe19965c10d9d994cdcf2cf7a8948. Retained guarded optional volume adapter. Browser and iPhone performance not tested; airway full regression and Studio 0.35.1 test pending. No new dependencies/assets.
+
+
+## 0.1.7 — Modular V9
+Extracted rigid dental packing into dental-core.js, one reusable buffer and exact parent-frame dirty ranges. 121 synthetic poses matched prior code bit-for-bit. C41 guarded ligament smoothing, V31 breathing integration and Next Studio 0.35.2 ported from 8e32f2ca85f6e24dd9ba61139cba3a753a78e296. Browser/iPhone and full airway regression pending. No new dependencies/assets.

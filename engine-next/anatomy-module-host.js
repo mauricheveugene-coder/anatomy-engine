@@ -170,6 +170,7 @@ const catalog=[
    "skeleton"
   ],
   [
+   "dental-core.js",
    "dental-engine.js",
    "jaw-kinematics.js"
   ]
