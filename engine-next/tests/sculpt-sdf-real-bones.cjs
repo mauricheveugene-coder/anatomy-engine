@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const F=require('../studio/surface-fit.js'),G=require('../studio/geometry-guard.js'),{boneSnapshot}=require('../studio/sculpt-native-adapters.js'),{rebuildSdfPreview,rebuildAdaptiveSdfPreview}=require('../studio/sdf-preview.js');
+const F=require('../studio/surface-fit.js'),G=require('../studio/geometry-guard.js'),{boneSnapshot}=require('../studio/sculpt-native-adapters.js'),{rebuildSdfPreview,rebuildAdaptiveSdfPreview,auditSdfInterpolation}=require('../studio/sdf-preview.js');
 const {bones,raw,ix}=new Function(fs.readFileSync(path.join(__dirname,'../skeleton-data.js'),'utf8')+'\nreturn {bones,raw,ix};')();
 const decode=s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,packed=new Int16Array(decode(raw)),positions=new Float32Array(packed.length*2),indices=new Uint16Array(decode(ix));
 for(let i=0;i<packed.length/3;i++)for(let j=0;j<3;j++)positions[i*6+j]=packed[i*3+j]/10;
@@ -38,3 +38,30 @@ const a=rebuildAdaptiveSdfPreview(tiny,F,G);assert.equal(a.stepMm,1);assert.equa
 const b=rebuildAdaptiveSdfPreview(tiny,F,G,{minStepMm:2});assert.equal(b.ok,false);assert.equal(b.reason,'under-resolved');assert.equal(b.samples,undefined);
 assert.throws(()=>rebuildAdaptiveSdfPreview(tiny,F,G,{maxSamples:a.attempts[0].samples}));assert.throws(()=>rebuildAdaptiveSdfPreview(tiny,F,G,{maxSignWork:1}));assert.throws(()=>rebuildAdaptiveSdfPreview(tiny,F,G,{minStepMm:0}));
 console.log('ADAPTIVE REAL BONE SDF '+JSON.stringify(adaptiveReport));
+
+ // Compare off-grid signed probes against exact nearest distance + winding.
+const cube={...tiny,revision:'audit-cube',vertices:tiny.vertices.map(p=>p.map(x=>(x-.2)*4))};
+const cubeField=rebuildSdfPreview(cube,F,G),cubeAudit=auditSdfInterpolation(cube,cubeField,F,G);
+assert.equal(cubeAudit.probes,80);assert.equal(cubeAudit.signedProbes,24);assert.equal(cubeAudit.surfaceProbes,56);
+assert.equal(cubeAudit.signMismatches,0);assert(cubeAudit.maxSurfaceErrorMm<1e-8);
+const inverted={...cubeField,samples:Int16Array.from(cubeField.samples,x=>-x)};
+assert.equal(auditSdfInterpolation(cube,inverted,F,G).signMismatches,24);
+assert.throws(()=>auditSdfInterpolation({...cube,revision:'stale'},cubeField,F,G));
+assert.throws(()=>auditSdfInterpolation(cube,cubeField,F,G,{maxProbes:79}));
+assert.throws(()=>auditSdfInterpolation(cube,cubeField,F,G,{maxSignWork:287}));
+const interpolationReport=[];
+for(const id of [200,201,202,203,204,205]){
+ const mesh=boneSnapshot(bones,positions,indices,id,'real-bone-sdf-v22'),before=JSON.stringify(mesh);
+ for(const stepMm of [2,1,.5]){
+  const field=rebuildSdfPreview(mesh,F,G,{stepMm,quantizationMm:.001,paddingMm:2});
+  const fieldBefore=field.samples.slice(),r=auditSdfInterpolation(mesh,field,F,G);
+  assert.equal(r.probes,mesh.vertices.length+2*mesh.tri.length);assert.equal(r.signedProbes,2*mesh.tri.length/3);
+  assert(r.signMismatches<=r.signedProbes-r.nearSurfaceProbes);
+  const bound=Math.sqrt(3)*stepMm/2+.0005+1e-7;
+  assert(r.maxSurfaceErrorMm<=bound);assert(r.maxSignedErrorMm<=bound);
+  assert.equal(r.readyForCommit,false);assert.equal(r.coverageVerified,false);
+  assert.deepEqual(field.samples,fieldBefore);assert.equal(JSON.stringify(mesh),before);
+  interpolationReport.push({id,samples:field.samples.length,inside:field.inside,...r});
+ }
+}
+console.log('INTERPOLATION REAL BONE SDF '+JSON.stringify(interpolationReport));
