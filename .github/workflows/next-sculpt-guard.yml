@@ -11,6 +11,11 @@ on:
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
+      - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
+      - 'engine-next/skeleton-data.js'
+      - 'engine-next/ligament-engine.js'
+      - 'engine-next/lower-body-field-data.js'
+      - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
   push:
     branches: [main]
@@ -24,6 +29,11 @@ on:
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
+      - 'engine-next/tests/sculpt-skeleton-adapter.cjs'
+      - 'engine-next/skeleton-data.js'
+      - 'engine-next/ligament-engine.js'
+      - 'engine-next/lower-body-field-data.js'
+      - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
 permissions:
   contents: read
@@ -43,3 +53,4 @@ jobs:
       - run: node engine-next/tests/smart-collision.cjs
       - run: node engine-next/tests/sculpt-engine-bridge.cjs
       - run: node engine-next/tests/sculpt-engine-review.cjs
+      - run: node engine-next/tests/sculpt-skeleton-adapter.cjs
