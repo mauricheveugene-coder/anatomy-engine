@@ -107,3 +107,41 @@ async function packedAttachmentTests(){
  console.log('PASS packed Float64 transfer, exact serial equivalence, malformed input, immutable caller geometry and topology cache');
 }
 packedAttachmentTests().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function sparseAttachmentTests(){
+ const bone={revision:'sparse-r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[3,0,0],[4,0,0],[3,1,0]],tri:[0,1,2,2,1,3,4,5,6]},pins=[0,1,2],options={widthMm:2},payload={bone,pins,options};
+ const patch=(indices,xyz)=>({sourceRevision:bone.revision,indices:new Uint32Array(indices),xyz:new Float64Array(xyz)});
+ const direct=createAttachmentSession(bone,pins,options),c=factory();
+ function dense(s){const vertices=bone.vertices.map(p=>p.slice());s.indices.forEach((j,k)=>vertices[j]=Array.from(s.xyz.slice(3*k,3*k+3)));return {sourceRevision:bone.revision,tri:bone.tri.slice(),vertices};}
+ try{
+  assert((await c.request('attachment-init',payload)).ok);
+  for(const s of [patch([3],[1,1,.2]),patch([0,3],[0,0,2,1,1,.3]),patch([4,5,6],[3,0,.1,4,0,.1,3,1,.1]),patch([],[])]){
+   const full=direct.preview(dense(s)),local=direct.previewSparse(s);
+   assert(full.ok&&local.ok);
+   const expected=Array.from(s.indices).flatMap(j=>full.vertices[j]);
+   assert.deepEqual(Array.from(local.xyz),expected);
+   const ib=s.indices.buffer,xb=s.xyz.buffer,r=await c.request('attachment-preview-sparse',s,[ib,xb]);
+   assert.equal(ib.byteLength,0);assert.equal(xb.byteLength,0);assert.deepEqual(r,local);
+  }
+  const single=direct.previewSparse(patch([3],[1,1,.2]));assert.equal(single.checkedFaces,1);
+  assert.equal(direct.previewSparse(patch([0],[0,0,2])).checkedFaces,0);
+  const bad=patch([5],[3,0,0]);assert.deepEqual(direct.previewSparse(bad),direct.preview(dense(bad)));
+  for(const bad of [patch([3,3],[1,1,.1,1,1,.2]),patch([3,0],[1,1,.1,0,0,0]),patch([99],[0,0,0]),patch([3],[NaN,0,0]),patch([3],[1,1])]){
+   assert.equal((await c.request('attachment-preview-sparse',bad)).reason,'invalid-patch');
+  }
+  assert.equal((await c.request('attachment-preview-sparse',{...patch([3],[1,1,.2]),sourceRevision:'old'})).reason,'invalid-patch');
+ }finally{c.close();direct.dispose();}
+ const ctl=createAttachmentWorkerController(factory);
+ try{
+  assert((await ctl.init(payload)).ok);
+  const first=ctl.previewSparse(patch([3],[1,1,.1])),middle=ctl.previewSparse(patch([3],[1,1,.2])),s=patch([3],[1,1,.3]),last=ctl.previewSparse(s);
+  s.xyz[2]=99;
+  assert.equal((await first).reason,'superseded');assert.equal((await middle).reason,'superseded');
+  const r=await last;assert(r.ok);assert.equal(r.xyz[2],.15);assert.equal(r.checkedFaces,1);assert.equal(s.xyz.buffer.byteLength,24);
+  const empty=await ctl.previewSparse(patch([],[]));assert(empty.ok);assert.equal(empty.checkedFaces,0);
+  assert.equal((await ctl.previewSparse(patch([3,3],[1,1,0,1,1,0]))).reason,'invalid-patch');
+  const full=await ctl.preview(dense(patch([3],[1,1,.4])));assert(full.ok);assert.equal(full.vertices[3][2],.2);
+ }finally{ctl.close();}
+ console.log('PASS sparse worker transfer, dense equivalence, incident-face counts, guard equivalence, invalid input, latest-only queue and legacy compatibility');
+}
+sparseAttachmentTests().catch(e=>{console.error(e);process.exitCode=1;});

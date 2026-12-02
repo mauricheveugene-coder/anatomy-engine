@@ -10,6 +10,7 @@ function createSculptWorkerProtocol(F,G,R,A){
     attachment=result;attachmentTri=payload.bone.tri.slice();attachmentCount=payload.bone.vertices.length;return {ok:true,revision:result.revision,protectedVertices:result.protectedVertices};
    }
    if(type==="attachment-preview"){if(!attachment)return {ok:false,reason:"not-initialized"};return attachment.preview(payload);}
+   if(type==="attachment-preview-sparse"){if(!attachment)return {ok:false,reason:"not-initialized"};return attachment.previewSparse(payload);}
    if(type==="attachment-preview-packed"){
     if(!attachment)return {ok:false,reason:"not-initialized"};
     const xyz=payload.xyz;

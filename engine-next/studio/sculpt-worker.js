@@ -9,4 +9,4 @@ if(typeof require==='function'&&typeof module!=='undefined'){
  send=(m,transfer=[])=>self.postMessage(m,transfer);subscribe=fn=>self.addEventListener('message',e=>fn(e.data));
 }
 const dispatch=P.createSculptWorkerProtocol(F,G,R,A);
-subscribe(m=>{try{const result=dispatch(m.type,m.payload);const transfer=m.type==='attachment-preview-packed'&&result.ok?[result.xyz.buffer]:[];send({id:m.id,ok:true,result},transfer);}catch(e){send({id:m?.id,ok:false,error:String(e.message||e)});}});
+subscribe(m=>{try{const result=dispatch(m.type,m.payload);const transfer=result.ok?(m.type==='attachment-preview-packed'?[result.xyz.buffer]:m.type==='attachment-preview-sparse'?[result.indices.buffer,result.xyz.buffer]:[]):[];send({id:m.id,ok:true,result},transfer);}catch(e){send({id:m?.id,ok:false,error:String(e.message||e)});}});

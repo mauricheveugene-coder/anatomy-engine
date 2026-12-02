@@ -44,10 +44,15 @@ function createAttachmentWorkerController(makeClient){
   const task=queued;queued=null;active=task;const g=generation,c=client;
   (async()=>{
    try{
-    const result=await c.request('attachment-preview-packed',task.patch,[task.patch.xyz.buffer]);
+    const sparse=task.sparse===true;
+    const result=await c.request(sparse?'attachment-preview-sparse':'attachment-preview-packed',task.patch,sparse?[task.patch.indices.buffer,task.patch.xyz.buffer]:[task.patch.xyz.buffer]);
     if(g===generation&&active===task){
      if(queued)task.resolve(cancelled());
      else if(!result.ok)task.resolve(result);
+     else if(sparse){
+      if(result.sourceRevision!==revision||!(result.indices instanceof Uint32Array)||!(result.xyz instanceof Float64Array)||result.indices.length!==task.expected.length||result.xyz.length!==task.expected.length*3||!result.indices.every((j,k)=>j===task.expected[k])||!result.xyz.every(Number.isFinite)||!Number.isSafeInteger(result.checkedFaces)||result.checkedFaces<0||result.checkedFaces>topology.length/3)throw Error('Invalid sparse worker response');
+      task.resolve(result);
+     }
      else{
       if(!(result.xyz instanceof Float64Array)||result.xyz.length!==vertexCount*3||result.sourceRevision!==revision||!result.xyz.every(Number.isFinite))throw Error('Invalid packed worker response');
       const vertices=Array.from({length:vertexCount},(_,i)=>[result.xyz[3*i],result.xyz[3*i+1],result.xyz[3*i+2]]);
@@ -67,6 +72,13 @@ function createAttachmentWorkerController(makeClient){
   const snapshot={sourceRevision:revision,xyz};
   return new Promise(resolve=>{if(queued)queued.resolve(cancelled());queued={patch:snapshot,resolve};pump();});
  }
- return {init,preview,cancel(){if(!closed)reset('cancelled');},close(){if(!closed){closed=true;reset('controller-closed');}}};
+ function previewSparse(patch){
+  if(closed||!ready)return Promise.resolve({ok:false,reason:closed?'controller-closed':'not-initialized'});
+  const ids=patch?.indices,xyz=patch?.xyz;
+  if(patch?.sourceRevision!==revision||!(ids instanceof Uint32Array)||!(xyz instanceof Float64Array)||ids.length>vertexCount||xyz.length!==ids.length*3||!xyz.every(Number.isFinite)||!ids.every((j,k)=>j<vertexCount&&(!k||j>ids[k-1])))return Promise.resolve({ok:false,reason:'invalid-patch'});
+  const snapshot={sourceRevision:revision,indices:ids.slice(),xyz:xyz.slice()},expected=ids.slice();
+  return new Promise(resolve=>{if(queued)queued.resolve(cancelled());queued={patch:snapshot,expected,sparse:true,resolve};pump();});
+ }
+ return {init,preview,previewSparse,cancel(){if(!closed)reset('cancelled');},close(){if(!closed){closed=true;reset('controller-closed');}}};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};else globalThis.AnatomySculptWorkers={createSculptWorkerClient,runParallelSculptJobs,createAttachmentWorkerController};
