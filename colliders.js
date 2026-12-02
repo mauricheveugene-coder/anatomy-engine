@@ -28,13 +28,14 @@ function sdfContainsWorld(f,x,y,z){
 }
 // Exact broad phase: preserve original field order and inclusive bounds.
 function createSdfBroadPhase(){
- let root=null,fields=[],versions=[],fallback=[],leaves=[],kinds=[],refitsSinceBuild=0,leafCount=0;
- const stats={builds:0,reuses:0,queries:0,nodeChecks:0,fieldChecks:0,baselineChecks:0,refits:0,refittedLeaves:0,refittedNodes:0,reusedLeaves:0,changedFields:0,topologyRebuilds:0,periodicRebuilds:0};
+ let root=null,fields=[],versions=[],fallback=[],leaves=[],kinds=[],refitsSinceBuild=0,leafCount=0,treeCost=0,buildCost=0;
+ const stats={builds:0,reuses:0,queries:0,nodeChecks:0,fieldChecks:0,baselineChecks:0,refits:0,refittedLeaves:0,refittedNodes:0,reusedLeaves:0,changedFields:0,topologyRebuilds:0,periodicRebuilds:0,qualityRebuilds:0};
  const kind=b=>!b?0:b.length===3&&b.every(q=>q.length===2&&q.every(Number.isFinite)&&q[0]<=q[1])?1:2;
+ function area(n){const x=n.hi[0]-n.lo[0],y=n.hi[1]-n.lo[1],z=n.hi[2]-n.lo[2];return x*y+x*z+y*z;}
  function bounds(n){for(let k=0;k<3;k++){let lo=Infinity,hi=-Infinity;if(n.items){for(const i of n.items){const b=versions[i];lo=Math.min(lo,b[k][0]);hi=Math.max(hi,b[k][1]);}}else{lo=Math.min(n.left.lo[k],n.right.lo[k]);hi=Math.max(n.left.hi[k],n.right.hi[k]);}n.lo[k]=lo;n.hi[k]=hi;}}
- function rebuild(list){fields=list.slice();versions=list.map(f=>f.worldBounds);kinds=versions.map(kind);fallback=[];leafCount=0;leaves=new Array(fields.length);const items=[];for(let i=0;i<fields.length;i++){if(kinds[i]===1)items.push(i);else if(kinds[i]===2)fallback.push(i);}
- function build(a,parent=null){if(!a.length)return null;const n={lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],parent};for(const i of a)for(let k=0;k<3;k++){n.lo[k]=Math.min(n.lo[k],versions[i][k][0]);n.hi[k]=Math.max(n.hi[k],versions[i][k][1]);}if(a.length<=4){n.items=a;leafCount++;for(const i of a)leaves[i]=n;return n;}const ext=n.hi.map((x,k)=>x-n.lo[k]),axis=ext.indexOf(Math.max(...ext));a.sort((i,j)=>(versions[i][axis][0]+versions[i][axis][1])-(versions[j][axis][0]+versions[j][axis][1])||i-j);const mid=a.length>>1;n.left=build(a.slice(0,mid),n);n.right=build(a.slice(mid),n);return n;}
- root=build(items);stats.builds++;refitsSinceBuild=0;}
+ function rebuild(list){fields=list.slice();versions=list.map(f=>f.worldBounds);kinds=versions.map(kind);fallback=[];leafCount=0;treeCost=0;leaves=new Array(fields.length);const items=[];for(let i=0;i<fields.length;i++){if(kinds[i]===1)items.push(i);else if(kinds[i]===2)fallback.push(i);}
+ function build(a,parent=null){if(!a.length)return null;const n={lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],parent};for(const i of a)for(let k=0;k<3;k++){n.lo[k]=Math.min(n.lo[k],versions[i][k][0]);n.hi[k]=Math.max(n.hi[k],versions[i][k][1]);}treeCost+=area(n);if(a.length<=4){n.items=a;leafCount++;for(const i of a)leaves[i]=n;return n;}const ext=n.hi.map((x,k)=>x-n.lo[k]),axis=ext.indexOf(Math.max(...ext));a.sort((i,j)=>(versions[i][axis][0]+versions[i][axis][1])-(versions[j][axis][0]+versions[j][axis][1])||i-j);const mid=a.length>>1;n.left=build(a.slice(0,mid),n);n.right=build(a.slice(mid),n);return n;}
+ root=build(items);buildCost=treeCost;stats.builds++;refitsSinceBuild=0;}
  function refresh(list){
   if(list.length!==fields.length||list.some((f,i)=>f!==fields[i])){stats.topologyRebuilds++;rebuild(list);return;}
   const changed=[];for(let i=0;i<list.length;i++)if(list[i].worldBounds!==versions[i])changed.push(i);
@@ -42,9 +43,9 @@ function createSdfBroadPhase(){
   if(changed.some(i=>kind(list[i].worldBounds)!==kinds[i])){stats.topologyRebuilds++;rebuild(list);return;}
   if(refitsSinceBuild>=32){stats.periodicRebuilds++;rebuild(list);return;}
   const dirty=new Set(),dirtyLeaves=new Set();for(const i of changed){versions[i]=list[i].worldBounds;const leaf=leaves[i];if(leaf){dirtyLeaves.add(leaf);for(let n=leaf;n&&!dirty.has(n);n=n.parent)dirty.add(n);}}
-  function refit(n){if(!n||!dirty.has(n))return;if(!n.items){refit(n.left);refit(n.right);}bounds(n);stats.refittedNodes++;}
-  refit(root);stats.refits++;stats.refittedLeaves+=dirtyLeaves.size;stats.reusedLeaves+=leafCount-dirtyLeaves.size;refitsSinceBuild++;
+  function refit(n){if(!n||!dirty.has(n))return;if(!n.items){refit(n.left);refit(n.right);}const prior=area(n);bounds(n);treeCost+=area(n)-prior;stats.refittedNodes++;}
+  refit(root);stats.refits++;stats.refittedLeaves+=dirtyLeaves.size;stats.reusedLeaves+=leafCount-dirtyLeaves.size;refitsSinceBuild++;if(Number.isFinite(treeCost)&&Number.isFinite(buildCost)&&treeCost>Math.max(1,buildCost)*1.35){stats.qualityRebuilds++;rebuild(list);}
  }
  function query(lo,hi,pad=0){stats.queries++;stats.baselineChecks+=fields.length;const l=lo.map(x=>x-pad),h=hi.map(x=>x+pad);const exact=f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=l[k]&&a<=h[k]);if(!l.every(Number.isFinite)||!h.every(Number.isFinite)||l.some((x,k)=>x>h[k]))return fields.filter(exact);const ids=[];function visit(n){if(!n)return;stats.nodeChecks++;if(n.lo.some((x,k)=>x>h[k]||n.hi[k]<l[k]))return;if(n.items){for(const i of n.items){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}}else{visit(n.left);visit(n.right);}}visit(root);for(const i of fallback){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}return ids.sort((a,b)=>a-b).map(i=>fields[i]);}
- return {refresh,query,stats:()=>({...stats,fields:fields.length,refitsSinceBuild})};
+ return {refresh,query,stats:()=>({...stats,fields:fields.length,refitsSinceBuild,qualityRatio:buildCost>0&&Number.isFinite(treeCost)?treeCost/buildCost:null})};
 }
