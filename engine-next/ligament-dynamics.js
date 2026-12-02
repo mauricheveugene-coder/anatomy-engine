@@ -47,15 +47,23 @@ function createGeometry(api,study){
   return data;
  },stats:()=>({...counters})};
 }
-function createClient(onResult,onError,{interval=()=>33}={}){
- let worker=null,enabled=false,pending=null,inFlight=false,timer=null,settleTimer=null,last=-Infinity,generation=0,sequence=0,submitted=0,completed=0,coalesced=0,latest=null;
- function stop(){generation++;if(settleTimer!==null)clearTimeout(settleTimer);settleTimer=null;if(timer!==null)clearTimeout(timer);timer=null;worker?.terminate();worker=null;pending=null;inFlight=false;latest=null;last=-Infinity;}
- function fail(e){stop();enabled=false;onError?.(String(e?.message||e));}
- function pump(){if(!enabled||!pending||inFlight)return;const delay=Math.max(0,Math.max(33,interval())-(performance.now()-last));if(delay>0){if(timer===null)timer=setTimeout(()=>{timer=null;pump();},delay);return;}
-  if(!worker){try{worker=new Worker('./ligament-dynamics.js');const epoch=generation;worker.onmessage=e=>{if(epoch!==generation)return;inFlight=false;const result=e.data;if(result.error){fail(result.error);return;}completed++;latest=result;onResult?.(result);pump();};worker.onerror=fail;}catch(e){fail(e);return;}}
-  const job=pending;pending=null;inFlight=true;last=performance.now();submitted++;try{worker.postMessage(job,[job.lengths.buffer]);}catch(e){fail(e);}
+function createClient(onResult,onError,{interval=()=>33,scheduler=null}={}){
+ let worker=null,enabled=false,pending=null,inFlight=false,waiting=false,timer=null,settleTimer=null,watchdog=null,releaseJob=null,last=-Infinity,generation=0,sequence=0,submitted=0,completed=0,coalesced=0,latest=null;
+ const owner='ligament';
+ function finish(){if(watchdog!==null)clearTimeout(watchdog);watchdog=null;inFlight=false;const release=releaseJob;releaseJob=null;release?.();}
+ function stop(){generation++;scheduler?.cancel(owner);waiting=false;if(settleTimer!==null)clearTimeout(settleTimer);settleTimer=null;if(timer!==null)clearTimeout(timer);timer=null;worker?.terminate();worker=null;pending=null;latest=null;last=-Infinity;finish();}
+ function fail(e){enabled=false;stop();onError?.(String(e?.message||e));}
+ function startJob(release){
+  waiting=false;if(!enabled||!pending){release();return;}releaseJob=release;
+  if(!worker){try{worker=new Worker('./ligament-dynamics.js');const epoch=generation;worker.onmessage=e=>{if(epoch!==generation)return;const result=e.data;if(result.error){fail(result.error);return;}finish();completed++;latest=result;try{onResult?.(result);}catch(error){fail(error);return;}pump();};worker.onerror=e=>{if(epoch===generation)fail(e);};}catch(e){fail(e);return;}}
+  const job=pending;pending=null;inFlight=true;last=performance.now();submitted++;const epoch=generation;
+  watchdog=setTimeout(()=>{if(epoch===generation&&inFlight)fail('Worker timeout');},3000);
+  try{worker.postMessage(job,[job.lengths.buffer]);}catch(e){fail(e);}
  }
- return {setEnabled(value){stop();enabled=!!value;},submit(keys,lengths,elasticity,revision){if(!enabled)return;if(settleTimer!==null)clearTimeout(settleTimer);const snapshot=lengths.slice();let remaining=3;const enqueue=values=>{if(pending)coalesced++;pending={keys,lengths:values,elasticity,revision,time:performance.now(),sequence:++sequence};pump();};const settle=()=>{settleTimer=null;if(!enabled||remaining--<=0)return;enqueue(snapshot.slice());if(remaining>0)settleTimer=setTimeout(settle,180);};enqueue(lengths);settleTimer=setTimeout(settle,180);},stats(){return {enabled,active:!!worker,inFlight,submitted,completed,coalesced,latest};}};
+ function pump(){if(!enabled||!pending||inFlight||waiting)return;const delay=Math.max(0,Math.max(33,interval())-(performance.now()-last));if(delay>0){if(timer===null)timer=setTimeout(()=>{timer=null;pump();},delay);return;}
+  if(scheduler){waiting=true;scheduler.submit(owner,startJob,fail);}else startJob(()=>{});
+ }
+ return {setEnabled(value){enabled=false;stop();enabled=!!value;},submit(keys,lengths,elasticity,revision){if(!enabled)return;if(settleTimer!==null)clearTimeout(settleTimer);const snapshot=lengths.slice();let remaining=3;const enqueue=values=>{if(pending)coalesced++;pending={keys,lengths:values,elasticity,revision,time:performance.now(),sequence:++sequence};pump();};const settle=()=>{settleTimer=null;if(!enabled||remaining--<=0)return;enqueue(snapshot.slice());if(remaining>0)settleTimer=setTimeout(settle,180);};enqueue(lengths);settleTimer=setTimeout(settle,180);},stats(){return {enabled,active:!!worker,inFlight,waiting,submitted,completed,coalesced,latest};}};
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){const solver=createSolver();self.onmessage=e=>{try{const {keys,sequence,revision}=e.data,values=solver.step(e.data);self.postMessage({keys,sequence,revision,values},[values.buffer]);}catch(e){self.postMessage({error:String(e.message||e)});}};}
 else if(typeof window!=='undefined')window.AnatomyLigamentDynamics=Object.freeze({createClient,sampleLength,packedLength,createGeometry});
