@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {createSolver,sampleLength}=require('../ligament-dynamics.js');
+const s=createSolver();
+const a=s.step({keys:['a','b'],lengths:[110,100,90,100],time:0});
+const b=s.step({keys:['a','b'],lengths:[120,100,90,100],time:33});
+const c=s.step({keys:['a','b'],lengths:[120,100,90,100],time:283});
+assert(a[1]>0&&a[6]===0&&b[1]>c[1]&&c[1]>0);
+assert(a[3]<1&&a[8]>1);
+s.reset();
+assert.equal(s.step({keys:['a'],lengths:[90,100],time:0})[1],0);
+assert.deepEqual(sampleLength({A:{rest:[0,0,0],now:[0,0,0]},B:{rest:[1,0,0],now:[2,0,0]}}),[2,1]);
+assert.throws(()=>s.step({keys:['a'],lengths:[],time:1}));
+console.log('Ligament dynamics: passed');
