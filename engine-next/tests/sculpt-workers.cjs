@@ -58,3 +58,20 @@ async function attachmentTests(){
  console.log('PASS attachment worker: real worker serial equivalence, stale revision, failed init, dispose, latest-only queue, immutable queued input, cancellation and close');
 }
 attachmentTests().catch(e=>{console.error(e);process.exitCode=1;});
+
+ // Exercise the classic-browser loader with a VM importScripts shim (not a real Safari test).
+ function classicWorkerSmoke(){
+  const vm=require('node:vm'),fs=require('node:fs'),root=path.join(__dirname,'../studio');
+  let handler;const responses=[];
+  const ctx=vm.createContext({self:{postMessage:m=>responses.push(m),addEventListener:(type,fn)=>{if(type==='message')handler=fn;}}});
+  ctx.importScripts=(...names)=>{for(const name of names)vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),ctx,{filename:name});};
+  vm.runInContext(fs.readFileSync(path.join(root,'sculpt-worker.js'),'utf8'),ctx,{filename:'sculpt-worker.js'});
+  assert.equal(typeof handler,'function');
+  const bone={revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0]],tri:[0,1,2]};
+  handler({data:{id:1,type:'attachment-init',payload:{bone,pins:[0],options:{widthMm:2}}}});
+  assert.equal(responses[0].ok,true);assert.equal(responses[0].result.ok,true);
+  handler({data:{id:2,type:'attachment-preview',payload:{sourceRevision:'r1',tri:bone.tri,vertices:bone.vertices.map(p=>[p[0],p[1],.1])}}});
+  assert.equal(responses[1].ok,true);assert.equal(responses[1].result.ok,true);
+  console.log('PASS classic browser worker importScripts smoke (Node VM)');
+ }
+ classicWorkerSmoke();
