@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.7-modular-v9",
+  "version": "0.1.8-modular-v10",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C41 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C42 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -175,7 +175,13 @@
     "dental-core.js",
     "tests/dental-core.test.cjs",
     "studio/auto-sculpt-v0352-report.json",
-    "tests/studio-surface-fit-v0352.cjs"
+    "tests/studio-surface-fit-v0352.cjs",
+    "anatomy-route-core.js",
+    "vascular-v80.js",
+    "vascular-v90.js",
+    "nervous-v100.js",
+    "lymphatic-v110.js",
+    "tests/anatomy-route-core.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -304,6 +310,7 @@
         "skeleton"
       ],
       "files": [
+        "anatomy-route-core.js",
         "nervous-v100.js"
       ]
     },
@@ -315,6 +322,7 @@
         "skeleton"
       ],
       "files": [
+        "anatomy-route-core.js",
         "vascular-v80.js",
         "vascular-v90.js"
       ]
@@ -364,6 +372,7 @@
         "skeleton"
       ],
       "files": [
+        "anatomy-route-core.js",
         "lymphatic-v110.js"
       ]
     },
@@ -404,7 +413,8 @@
     "dentalEquivalenceSteps": 121,
     "airwayV31": "ported; full regression not run",
     "studioV0352": "synthetic kidney fit, triangle self-contact and budget guard passed",
-    "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed"
+    "c41": "existing ligament suites rerun; clear synthetic geometry smoke passed",
+    "c42": "source ported; integration checks pending"
   },
   "scheduler": {
     "limit": 1,
@@ -435,8 +445,13 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "8e32f2ca85f6e24dd9ba61139cba3a753a78e296",
-    "scope": "C41 ligament guarded smoothing, airway V31 breathing, Next Studio 0.35.2",
+    "commit": "70d577bea2e650eae1fe77ccb084120ef7023504",
+    "scope": "C42 bounded contact history and targeted idle settle",
     "rootUnchanged": true
+  },
+  "routeCore": {
+    "mode": "exact route cache and reusable upload scratch",
+    "lengthMetric": "landmark polyline; not actual tissue strain",
+    "livePhysicalSliding": false
   }
 }

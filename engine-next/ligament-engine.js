@@ -1201,6 +1201,63 @@ const AnatomyLigaments=Object.freeze((()=>{
  // clear opposing contacts. Fixed caps and original triangle order retained.
  // C41: smooth the correction displacement, not the anatomical seed mesh.
  // Keep the accepted C40 result if smoothing worsens contact, volume or topology.
+ // C42: optional pose-to-pose stabilization. History belongs to the caller
+ // and is reset on SDF revision, mesh layout, large pose change or idle gap.
+ function stabilizeContactPacked(data,base,N,S,push,history,report=null){
+  if(!history||typeof push?.penetration!=='function'||N<3||data.length!==2*(N+1)*S*18||base.length!==data.length)return base;
+  const unpack=d=>Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
+   const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(d.slice(k,k+3));
+  }));
+  const original=unpack(data),fresh=unpack(base),prior=history.previous;
+  function remember(out){
+   if(out===data){history.previous=null;return out;}
+   const points=unpack(out),pos=new Float32Array((N+1)*S*3),delta=new Float32Array(pos.length);
+   for(let i=0;i<=N;i++)for(let j=0;j<S;j++)for(let k=0;k<3;k++){
+    const ix=(i*S+j)*3+k;pos[ix]=original[i][j][k];delta[ix]=points[i][j][k]-original[i][j][k];
+   }
+   history.previous={N,S,pos,delta};return out;
+  }
+  if(!prior||prior.N!==N||prior.S!==S||report?.after?.unknownSamples)return remember(base);
+  let poseDrift=0,jump=0;
+  for(let i=0;i<=N;i++)for(let j=0;j<S;j++){
+   const ix=(i*S+j)*3,p=Array.from(prior.pos.subarray(ix,ix+3)),d=Array.from(prior.delta.subarray(ix,ix+3));
+   poseDrift=Math.max(poseDrift,length(sub(original[i][j],p)));
+   jump+=dot(sub(sub(fresh[i][j],original[i][j]),d),sub(sub(fresh[i][j],original[i][j]),d));
+  }
+  if(poseDrift>2||jump<1e-8)return remember(base);
+  let queries=0;const sample=p=>{queries++;return push.penetration(p);};
+  const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+  const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
+  const rr=fresh.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(fresh[i],fresh[i+1]));
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals],q0=quality(auditTopology(base));
+  const volume=bandVolume(base),target=report?.volumeRecovery?.targetMm3??bandVolume(data);
+  let best=base,bestJump=jump,acceptedAmount=0,bestVolume=volume,after=report?.after;
+  for(const amount of [.5,.25,.125]){
+   const candidate=fresh.map((r,i)=>i===0||i===N?r:r.map((p,j)=>{
+    const ix=(i*S+j)*3,old=Array.from(prior.delta.subarray(ix,ix+3)),now=sub(p,original[i][j]);return add(p,mul(sub(old,now),amount));
+   }));
+   const packed=base.slice();let ok=true;
+   for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
+    const k=(j+1)%S,pts=[candidate[i][j],candidate[i][k],candidate[i+1][j],candidate[i][k],candidate[i+1][k],candidate[i+1][j]],start=(i*S+j)*36;
+    for(let t=0;t<6;t+=3){
+     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
+     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    }
+   }
+   if(!ok)continue;
+   const v=bandVolume(packed);if(!Number.isFinite(v)||Math.abs(v-target)>Math.abs(volume-target)+target*.001)continue;
+   const actual=unpack(packed),rs=actual.map((r,i)=>i===0||i===N?[]:ring(r)),st=Array.from({length:N},(_,i)=>span(actual[i],actual[i+1]));
+   if(!rs.every((d,i)=>safe(rr[i],d))||!st.every((d,i)=>safe(ss[i],d))||!quality(auditTopology(packed)).every((v,i)=>v<=q0[i]))continue;
+   let j2=0;for(let i=1;i<N;i++)for(let j=0;j<S;j++){const ix=(i*S+j)*3,d=sub(sub(actual[i][j],original[i][j]),Array.from(prior.delta.subarray(ix,ix+3)));j2+=dot(d,d);}
+   if(j2>=bestJump-1e-9)continue;
+   const ds=[...rs,...st].flat();best=packed;bestJump=j2;acceptedAmount=amount;bestVolume=v;after={maxDepthMm:ds.reduce((m,x)=>Math.max(m,x),0),penetratingSamples:ds.filter(x=>x>1e-8).length,unknownSamples:0};
+   break;
+  }
+  if(report){report.queries=(report.queries||0)+queries;report.temporal={accepted:best!==base,blend:acceptedAmount,poseDriftMm:poseDrift,jumpBefore:jump,jumpAfter:bestJump};if(best!==base){report.status='stabilized';report.after=after;if(report.volumeRecovery)report.volumeRecovery.finalMm3=bestVolume;}}
+  return remember(best);
+ }
  function autoContactPacked(data,N,S,push,report=null){
   const info=report||{},base=compressContactPacked(data,N,S,push,info);
   if(base===data||!info.localCompressionAccepted||info.after?.unknownSamples||N<4)return base;
@@ -2188,6 +2245,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {refineRoutedVolume:(b,data,push,N,S)=>{const candidate=preserveRoutedVolume(b,data,push,state(b),N,S);if(candidate===data)return data;for(let i=0;i<N*S*36;i+=18){for(const weights of [[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]]){const p=src=>[0,1,2].map(k=>weights[0]*src[i+k]+weights[1]*src[i+6+k]+weights[2]*src[i+12+k]);const before=push.penetration(p(data)),after=push.penetration(p(candidate));if(!Number.isFinite(before)||!Number.isFinite(after)||Math.max(0,after)>Math.max(0,before)+1e-6)return data;}}return candidate;},registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {refineRoutedVolume:(b,data,push,N,S)=>{const candidate=preserveRoutedVolume(b,data,push,state(b),N,S);if(candidate===data)return data;for(let i=0;i<N*S*36;i+=18){for(const weights of [[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]]){const p=src=>[0,1,2].map(k=>weights[0]*src[i+k]+weights[1]*src[i+6+k]+weights[2]*src[i+12+k]);const before=push.penetration(p(data)),after=push.penetration(p(candidate));if(!Number.isFinite(before)||!Number.isFinite(after)||Math.max(0,after)>Math.max(0,before)+1e-6)return data;}}return candidate;},registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;

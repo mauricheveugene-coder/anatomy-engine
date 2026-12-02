@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),R=require('../anatomy-route-core.js');
+const c=R.create(),part={},ref=[[0,0,0],[0,0,10]],points=[[0,0,0],[0,0,12]],mesh={vertices:[[0,0,0],[0,0,1]],normals:[[0,1,0],[0,1,0]]};let calls=0;const build=()=>{calls++;return mesh};
+assert(c.update(part,points,0,build,ref));assert.equal(c.route(part).lengthRatio,1.2);
+assert(!c.update(part,points.map(p=>p.slice()),0,build,ref));assert.equal(calls,1);
+assert(c.update(part,points,1,build,ref));assert.equal(calls,2);points[1][2]=15;
+assert(c.update(part,points,1,build,ref));assert.equal(c.route(part).lengthRatio,1.5);
+const a=c.pack(mesh),b=c.pack(mesh);assert.equal(a.buffer,b.buffer);assert.deepEqual([...b],[0,0,0,0,1,0,0,0,1,0,1,0]);assert.equal(c.stats().allocations,1);
+assert.equal(R.vascularRadius({r0:2,r1:2,type:'vein'},.5,1),2);assert(R.vascularRadius({r0:2,r1:2,type:'artery'},.5,1)>2);assert.equal(R.nerveRadius({r0:2,r1:1,kind:'nerve'},.5),1.5);
+assert.throws(()=>c.update(part,[[NaN,0,0]],0,build),/Invalid route/);
+console.log('PASS route cache, exact phase invalidation, shared scratch and length diagnostics');

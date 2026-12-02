@@ -36,14 +36,14 @@ function packedLength(data,N,S){
 }
 function createGeometry(api,study){
  const counters={built:0,contact:0,volumeAttempts:0,volumeAccepted:0};
- return {build(b,N,S,{kind='band',correction=null,mechanics=false,autoContact=true,contactFor=null,elasticVolume=false,onReport=null}={}){
+ return {build(b,N,S,{kind='band',correction=null,mechanics=false,autoContact=true,contactFor=null,elasticVolume=false,onReport=null,stabilize=null}={}){
   counters.built++;
   let data=kind==='study'?study.packed(b,N,S):kind==='ring'?api.ringMesh(b):kind==='legacy'?api.legacyVisualMesh(b):api.mesh(b,N,S,correction,mechanics);
-  if(!mechanics&&autoContact&&contactFor){const push=contactFor(b,data);const report={nearFields:push?.nearCount||0,status:'no-local-fields'};if(push?.nearCount){report.status='not-audited';data=api.autoContactPacked(data,N,S,push,report);counters.contact++;
+  if(!mechanics&&autoContact&&contactFor){const push=contactFor(b,data);const report={nearFields:push?.nearCount||0,status:'no-local-fields'};if(push?.nearCount){report.status='not-audited';const raw=data;data=api.autoContactPacked(raw,N,S,push,report);if(stabilize)data=stabilize(b,raw,data,N,S,push,report,elasticVolume);counters.contact++;
    // Only the ordinary open band has a compatible reference-volume model.
    // Preserve the original footprint and reject worse sampled contact/topology.
    if(elasticVolume&&kind==='band'&&!b.nuchalNodes&&!b.sharedSeams?.length&&!b.surfaceProfile?.continuous){counters.volumeAttempts++;const next=api.refineRoutedVolume(b,data,push,N,S);if(next!==data){counters.volumeAccepted++;data=next;report.status='volume-adjusted-not-fully-audited';delete report.after;}}
-  }onReport?.(b,report);}
+  }else if(stabilize)data=stabilize(b,data,data,N,S,push,report,elasticVolume);onReport?.(b,report);}
   return data;
  },stats:()=>({...counters})};
 }

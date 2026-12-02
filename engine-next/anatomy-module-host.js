@@ -123,6 +123,7 @@ const catalog=[
    "skeleton"
   ],
   [
+   "anatomy-route-core.js",
    "nervous-v100.js"
   ]
  ],
@@ -134,6 +135,7 @@ const catalog=[
    "skeleton"
   ],
   [
+   "anatomy-route-core.js",
    "vascular-v80.js",
    "vascular-v90.js"
   ]
@@ -183,6 +185,7 @@ const catalog=[
    "skeleton"
   ],
   [
+   "anatomy-route-core.js",
    "lymphatic-v110.js"
   ]
  ],

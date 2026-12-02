@@ -35,3 +35,7 @@ Extracted actual articular shell step into cartilage-core.js. Two exponentials p
 
 ## 0.1.7 — Modular V9
 Extracted rigid dental packing into dental-core.js, one reusable buffer and exact parent-frame dirty ranges. 121 synthetic poses matched prior code bit-for-bit. C41 guarded ligament smoothing, V31 breathing integration and Next Studio 0.35.2 ported from 8e32f2ca85f6e24dd9ba61139cba3a753a78e296. Browser/iPhone and full airway regression pending. No new dependencies/assets.
+
+
+## 0.1.8 — Modular V10
+Shared route core in V80/V90 vessels, V100 nerves and V110 lymphatics. Numeric exact cache replaces string keys; one reusable upload scratch per visible subsystem. Original tube geometry/radii preserved. Polyline length diagnostics are not tissue strain or sliding simulation. C42 temporal stabilization and targeted settle integrated; history cleared on reset/hide and disabled in experimental volume mode. No new dependencies/assets. Browser, full anatomy and iPhone performance pending.
