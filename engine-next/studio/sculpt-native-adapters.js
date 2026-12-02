@@ -7,6 +7,17 @@ function boneSnapshot(bones,v,indices,id,revision){
  if(!vertices.every(p=>p.every(Number.isFinite))||!tri.every(i=>Number.isInteger(i)&&i>=0&&i<vertices.length))throw Error('Invalid bone geometry');
  return {id:'bone:'+id,kind:'skeleton',revision,vertices,tri,boneId:id,name:b[0]};
 }
+function surfaceAnchorPins(bone,anchor,point,tolerance){
+ if(!anchor||anchor.revision!==bone.revision||!Number.isSafeInteger(anchor.face)||anchor.face<0||anchor.face>=bone.tri.length/3||!Array.isArray(anchor.weights)||anchor.weights.length!==3||!anchor.weights.every(x=>Number.isFinite(x)&&x>=0&&x<=1)||Math.abs(anchor.weights.reduce((a,b)=>a+b,0)-1)>1e-8||!Number.isFinite(tolerance)||tolerance<0||tolerance>.1||!point||point.length!==3||!Array.from(point).every(Number.isFinite))return null;
+ const ids=bone.tri.slice(anchor.face*3,anchor.face*3+3),v=ids.map(i=>bone.vertices[i]);
+ if(new Set(ids).size!==3||!v.every(p=>p&&p.length===3&&p.every(Number.isFinite)))return null;
+ const a=v[1].map((x,i)=>x-v[0][i]),b=v[2].map((x,i)=>x-v[0][i]);
+ const area=Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+ if(!Number.isFinite(area)||area<=1e-12)return null;
+ const p=[0,1,2].map(k=>v.reduce((sum,q,i)=>sum+q[k]*anchor.weights[i],0));
+ const distanceMm=Math.hypot(...p.map((x,k)=>x-point[k]));
+ return Number.isFinite(distanceMm)&&distanceMm<=tolerance?{vertices:ids,distanceMm}:null;
+}
 function ligamentBonePins(bone,bands,{maxDistanceMm=.001}={}){
  if(!Number.isFinite(maxDistanceMm)||maxDistanceMm<0||maxDistanceMm>.1||!Array.isArray(bands))throw Error('Invalid anchor input');
  const pins=new Set(),unresolved=[],matched=[];
@@ -17,6 +28,11 @@ function ligamentBonePins(bone,bands,{maxDistanceMm=.001}={}){
  if(key==='B'&&(band.softTissueEndpoint||Number.isFinite(band.cartilageWeight))){unresolved.push({id:band.id,endpoint:key,reason:'soft-tissue-endpoint'});continue;}
  const p=band[key]?.now;
  if(!p||p.length!==3||!Array.from(p).every(Number.isFinite)){unresolved.push({id:band.id,endpoint:key,reason:'missing-anchor'});continue;}
+ if(band[key].surfaceAnchor!==undefined){
+ const hit=surfaceAnchorPins(bone,band[key].surfaceAnchor,p,maxDistanceMm);
+ if(!hit){unresolved.push({id:band.id,endpoint:key,reason:'invalid-surface-anchor'});continue;}
+ for(const i of hit.vertices)pins.add(i);matched.push({id:band.id,endpoint:key,...hit});continue;
+ }
  let nearest=Infinity,ids=[];for(let i=0;i<bone.vertices.length;i++){const q=bone.vertices[i],d=Math.hypot(...q.map((x,k)=>x-p[k]));if(d<nearest)nearest=d;if(d<=maxDistanceMm)ids.push(i);}
  if(!ids.length){unresolved.push({id:band.id,endpoint:key,reason:'anchor-not-on-vertex',distanceMm:nearest});continue;}
  for(const i of ids)pins.add(i);matched.push({id:band.id,endpoint:key,vertices:ids,distanceMm:nearest});
@@ -37,4 +53,4 @@ function createBoneReview({bone,bands,manifest}){
  function sdf(){return {ok:false,reason:'candidate-field-rebuild-required',plan};}
  return {anchors,plan,reviewers:{skeleton,ligament,sdf}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview};
+if(typeof module!=='undefined'&&module.exports)module.exports={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins};else globalThis.AnatomySculptNative={boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,surfaceAnchorPins};

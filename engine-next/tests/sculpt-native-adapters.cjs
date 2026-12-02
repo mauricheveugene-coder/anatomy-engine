@@ -14,3 +14,30 @@ function tests(boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneRevie
  return {assertions:n,actualManifestRegions:Object.keys(manifest.regions).length,sacral:plan.regions};
 }
 console.log(JSON.stringify(tests(boneSnapshot,ligamentBonePins,sdfInvalidationPlan,createBoneReview,manifest)));
+
+function surfaceTests(fn){
+ const b={revision:'r1',tri:[0,1,2],vertices:[[0,0,0],[2,0,0],[0,2,0]]},a={revision:'r1',face:0,weights:[.5,.25,.25]},p=[.5,.5,0];
+ let n=0;const eq=(x,s)=>{if(!x)throw Error(s);n++};
+ eq(fn(b,a,p,.001)?.vertices.join(',')==='0,1,2','whole face');
+ eq(!fn(b,{...a,revision:'r0'},p,.001),'stale');
+ eq(!fn(b,{...a,face:2},p,.001),'face range');
+ eq(!fn(b,{...a,weights:[.5,.5,.5]},p,.001),'weight sum');
+ eq(!fn(b,{...a,weights:[1,-.1,.1]},p,.001),'negative weight');
+ eq(!fn(b,a,[.5,.5,.02],.001),'off surface');
+ eq(!fn({...b,tri:[0,0,2]},a,p,.001),'duplicate face');
+ eq(!fn({...b,vertices:[[0,0,0],[1,0,0],[2,0,0]]},a,p,.001),'degenerate');
+ eq(!fn(b,a,p,NaN),'bad tolerance');
+ eq(!fn(b,a,[NaN,0,0],.001),'bad point');
+ return n;
+}
+const {surfaceAnchorPins}=require('../studio/sculpt-native-adapters.js');
+console.log('surface helper assertions:',surfaceTests(surfaceAnchorPins));
+const b2={id:'bone:1',boneId:1,revision:'r1',vertices:[[0,0,0],[2,0,0],[0,2,0]],tri:[0,1,2]};
+const a2={id:'surface',bones:[1,0],A:{now:[.5,.5,0],surfaceAnchor:{revision:'r1',face:0,weights:[.5,.25,.25]}}};
+const r2=createBoneReview({bone:b2,bands:[a2],manifest});
+if(!r2.anchors.complete||r2.anchors.pins.join(',')!=='0,1,2')throw Error('surface adapter pins');
+const c2={target:b2.id,sourceRevision:'r1',poseId:'rest',patch:{vertices:b2.vertices.map(p=>p.slice()),tri:b2.tri.slice()}};
+if(!r2.reviewers.ligament(c2).ok)throw Error('unchanged footprint');
+c2.patch.vertices[2][2]=.01;if(r2.reviewers.ligament(c2).ok)throw Error('moving any face vertex must fail');
+a2.A.surfaceAnchor.revision='old';if(ligamentBonePins(b2,[a2]).complete)throw Error('stale face metadata must not fall back');
+console.log('surface integration assertions: 4');
