@@ -841,15 +841,32 @@ const AnatomyLigaments=Object.freeze((()=>{
      }
      return hit;
     }
+    // Secondary local surface fit for oblique/curved insertions. Bound the displacement
+    // and retain the same winding and independent endpoint geometry guards.
+    function nearestSurface(p){
+     const reach=Math.min(4,Math.max(.7,Math.max(b.width,b.depth)*.8));
+     let best=reach*reach,hit=null;
+     const consider=q=>{const d=sub(q,p),d2=dot(d,d);if(d2<best){best=d2;hit=q;}};
+     for(const [a,d,c] of f.surfaceTriangles){
+      if([0,1,2].some(k=>p[k]<Math.min(a[k],d[k],c[k])-reach||p[k]>Math.max(a[k],d[k],c[k])+reach))continue;
+      const ab=sub(d,a),ac=sub(c,a),ap=sub(p,a),aa=dot(ab,ab),bb=dot(ab,ac),cc=dot(ac,ac),det=aa*cc-bb*bb;
+      if(det>1e-12){const u=(cc*dot(ap,ab)-bb*dot(ap,ac))/det,w=(aa*dot(ap,ac)-bb*dot(ap,ab))/det;if(u>=0&&w>=0&&u+w<=1)consider(add(a,add(mul(ab,u),mul(ac,w))));}
+      for(const [x,y] of [[a,d],[d,c],[c,a]]){const e=sub(y,x),l=dot(e,e);if(l>1e-12)consider(add(x,mul(e,Math.max(0,Math.min(1,dot(sub(p,x),e)/l)))));}
+     }
+     return hit;
+    }
     fitted=null;
     const knee=['ACL','PCL','MCL','LCL'].includes(b.id),ratio=b.width/Math.max(.001,b.depth),target=b.id==='MCL'?1.32:b.id==='ACL'||b.id==='PCL'?1.25:knee?1.16:Math.min(1.22,1.05+.035*ratio);
     const short=b.restLength<12,fanTarget=short||b.path||b.nuchalNodes?Math.min(target,1.04):target;
-    for(const fan of [...new Set([fanTarget,Math.min(fanTarget,1.12),1,.85,.7])]){
-     const candidate=cap.map(p=>project(add(o,mul(rotate(sub(p,o)),fan))));
+    for(const mapper of knee?[project]:[project,nearestSurface]){
+    for(const fan of [...new Set([fanTarget,Math.min(fanTarget,1.12),1,.85,.7,...(knee?[]:[.6])])]){
+     const candidate=cap.map(p=>mapper(add(o,mul(rotate(sub(p,o)),fan))));
      if(candidate.some(p=>!p))continue;
      if(candidate.some((p,j)=>length(sub(p,candidate[(j+1)%S]))<.025))continue;
      if(candidate.some((p,j)=>dot(cross(sub(p,o),sub(candidate[(j+1)%S],o)),n)<1e-7))continue;
      fitted=candidate;break;
+    }
+    if(fitted)break;
     }
     if(f.footprintCache.size>=8)f.footprintCache.clear();
     f.footprintCache.set(key,fitted);
