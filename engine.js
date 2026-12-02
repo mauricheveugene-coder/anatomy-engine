@@ -217,7 +217,7 @@ const legacyVisualGroup=['legacy-shoulder','Плечевые связки V6',{b
 const ligamentMaterialProfiles=AnatomyLigaments.fibreMaterialProfiles(ligamentGroups.flatMap(([, ,g])=>[...g.bands,...(g.rings||[])]));
 window.anatomyEnthesisPerformance=()=>AnatomyLigaments.footprintPerformance([...ligamentGroups,legacyVisualGroup]);
 window.anatomySpinalSeamAudit=()=>AnatomyLigaments.spinalSeamAudit(spineLigaments);
-window.anatomyEnthesisCoverage=()=>({version:'C36',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+window.anatomyEnthesisCoverage=()=>({version:'C48',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
 window.anatomyEnthesisDetails=(group=null)=>{const all=[...ligamentGroups,legacyVisualGroup];if(group!==null&&!all.some(([key])=>key===group))throw Error('Unknown ligament group');return AnatomyLigaments.enthesisDetails(all.filter(([key])=>group===null||key===group));};
 window.anatomyLegacyShoulderVisualAudit=()=>legacyVisualBands.map(b=>({id:b.id,side:b.side,registration:b.visualRegistration,registrationMm:b.registrationMm,...AnatomyLigaments.auditTopology(AnatomyLigaments.legacyVisualMesh(b))}));
 window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>AnatomyLigamentScaleAudit.inspect({bones,vertices:v,groups:ligamentGroups,ligaments:AnatomyLigaments,study:AnatomyLigamentStudyV1,heightCm,topology});
@@ -267,8 +267,29 @@ function ligamentPushFor(b,individual=false,packed=null){
  push.individual=individual;push.nearCount=near.length;
  return push;
 }
-function automaticLigamentMesh(b,data,N,S){if(!ligamentAutoContact)return data;const push=ligamentPushFor(b,false,data);return push.nearCount?AnatomyLigaments.autoContactPacked(data,N,S,push):data;}
-window.anatomyLigamentAutoContact=(enabled)=>{if(enabled!==undefined){ligamentAutoContact=!!enabled;jointDirty=true;render();}const count=new Set(shoulderFields.filter(f=>f.id>=0&&f.id<bones.length).map(f=>f.id)).size;return {enabled:ligamentAutoContact,loadedBoneFields:count,totalBones:bones.length,completeFieldCoverage:count===bones.length,clinicalValidated:false};};
+const ligamentContactReports=new WeakMap();let ligamentContactVisible=[];
+let ligamentTemporalHistory=new WeakMap();const ligamentSettleRevision=new WeakMap(),ligamentSettlePending=new Set();let ligamentSettleTimer=null;
+function resetLigamentTemporal(){ligamentTemporalHistory=new WeakMap();ligamentSettlePending.clear();if(ligamentSettleTimer!==null)clearTimeout(ligamentSettleTimer);ligamentSettleTimer=null;}
+function scheduleLigamentSettle(b){
+ ligamentSettlePending.add(b);if(ligamentSettleTimer!==null)clearTimeout(ligamentSettleTimer);
+ ligamentSettleTimer=setTimeout(()=>{ligamentSettleTimer=null;for(const item of ligamentSettlePending){ligamentTemporalHistory.delete(item);ligamentSettleRevision.set(item,(ligamentSettleRevision.get(item)||0)+1);}ligamentSettlePending.clear();jointDirty=true;if(showJoints)render();},180);
+}
+function automaticLigamentMesh(b,data,N,S){
+ if(!ligamentAutoContact)return data;
+ const push=ligamentPushFor(b,false,data),report={poseRevision:c20PoseRevision,fieldRevision:c20FieldRevision,nearFields:push.nearCount,id:b.id||b.name,side:b.side,bones:b.bones?.slice()||[]};
+ let out=data;
+ if(push.nearCount){
+  out=AnatomyLigaments.autoContactPacked(data,N,S,push,report);
+  const now=performance.now();let h=ligamentTemporalHistory.get(b);
+  if(!h||h.fieldRevision!==c20FieldRevision||h.poseRevision!==c20PoseRevision-1||now-h.time>250)h={};
+  if(!report.after?.unknownSamples&&(out!==data||h.previous))out=AnatomyLigaments.stabilizeContactPacked(data,out,N,S,push,h,report);
+  if(h.previous&&!report.after?.unknownSamples){h.fieldRevision=c20FieldRevision;h.poseRevision=c20PoseRevision;h.time=now;ligamentTemporalHistory.set(b,h);}else ligamentTemporalHistory.delete(b);
+  if(report.temporal?.accepted)scheduleLigamentSettle(b);else ligamentSettlePending.delete(b);
+ }else{report.status='no-local-fields';ligamentTemporalHistory.delete(b);ligamentSettlePending.delete(b);}
+ ligamentContactReports.set(b,report);return out;
+}
+window.anatomyLigamentSurfaceReport=()=>{const fields=new Set(shoulderFields.filter(f=>f.id>=0&&f.id<bones.length).map(f=>f.id));const reports=(showJoints&&ligamentAutoContact?ligamentContactVisible:[]).map(({key,b})=>{const r=ligamentContactReports.get(b);return {key,id:b.id||b.name,side:b.side,missingAnchorFields:(b.bones||[]).filter(id=>!fields.has(id)),...(r&&r.poseRevision===c20PoseRevision&&r.fieldRevision===c20FieldRevision?r:{status:'not-currently-audited'})};});return {enabled:ligamentAutoContact,loadedBoneFields:fields.size,totalBones:bones.length,completeFieldCoverage:fields.size===bones.length,remainingModels:reports.filter(r=>r.after?.penetratingSamples>0).length,unknownModels:reports.filter(r=>!r.after||r.after.unknownSamples>0||r.missingAnchorFields.length>0).length,reports,clinicalValidated:false};};
+window.anatomyLigamentAutoContact=(enabled)=>{if(enabled!==undefined){ligamentAutoContact=!!enabled;resetLigamentTemporal();jointDirty=true;render();}const count=new Set(shoulderFields.filter(f=>f.id>=0&&f.id<bones.length).map(f=>f.id)).size;return {enabled:ligamentAutoContact,loadedBoneFields:count,totalBones:bones.length,completeFieldCoverage:count===bones.length,clinicalValidated:false};};
 window.anatomyLigamentCorrection=(group=null)=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  ligamentCorrectionGroup=group;jointDirty=true;render();
@@ -596,7 +617,7 @@ window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCac
 function drawJoints(){
  if(jointDirty){
   if(ligamentAutoContact||ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)prepareSdfContact();
-  const entries=[],fibreSpecs=[],colors=[],levels=[];ligamentStudyCount=0;
+  const entries=[],fibreSpecs=[],colors=[],levels=[];ligamentStudyCount=0;ligamentContactVisible=[];
   const materialProfiles=ligamentMaterialProfiles;
   for(const [key,,g] of ligamentGroups){
    const groupCorrection=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
@@ -605,20 +626,22 @@ function drawJoints(){
     const individual=ligamentIndividualKeys.has(ligamentKey(key,b)),correction=groupCorrection||individual;
     const profile=key==='knee'&&typeof AnatomyLigamentStudyV1!=='undefined'?AnatomyLigamentStudyV1.profiles[b.id]:null;
     const study=!!profile&&!correction&&!mechanics,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
-    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.x.now,q.y.now]),mechanics,individual,study,ligamentAutoContact,(correction||ligamentAutoContact)?c20PoseRevision:null,(correction||ligamentAutoContact)?c20FieldRevision:null]);
+    const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.x.now,q.y.now]),mechanics,individual,study,ligamentAutoContact,ligamentSettleRevision.get(b)||0,(correction||ligamentAutoContact)?c20PoseRevision:null,(correction||ligamentAutoContact)?c20FieldRevision:null]);
+    if(!mechanics)ligamentContactVisible.push({key:ligamentKey(key,b),b});
     entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>{const data=study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics);return mechanics?data:automaticLigamentMesh(b,data,N,S);}});
     fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false,materialProfiles.get(b)]);
     levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push(profile?profile.color:nuchal?'#dfd2bd':key==='spine'&&/-LF-/.test(b.id)?'#d8c38b':'#eee7d9');if(study)ligamentStudyCount++;
    }
    for(const b of g.rings||[]){
     if(!ligamentVisible(key,b))continue;
-    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now,b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentAutoContact?c20PoseRevision:null,ligamentAutoContact?c20FieldRevision:null]),build:()=>automaticLigamentMesh(b,AnatomyLigaments.ringMesh(b),b.path.length-1,10)});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false,materialProfiles.get(b)]);levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push('#eee7d9');
+    ligamentContactVisible.push({key:ligamentKey(key,b),b});
+    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now,b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(b)||0,ligamentAutoContact?c20PoseRevision:null,ligamentAutoContact?c20FieldRevision:null]),build:()=>automaticLigamentMesh(b,AnatomyLigaments.ringMesh(b),b.path.length-1,10)});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false,materialProfiles.get(b)]);levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push('#eee7d9');
    }
   }
   for(const b of v6Bands){
    const key='shoulder:'+b.k+':'+b.name;
    if(ligamentSelections.size&&!ligamentSelections.has(key))continue;
-   const visual=legacyVisualBands[v6Bands.indexOf(b)];entries.push({key,size:208*18,signature:JSON.stringify([visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentAutoContact?c20PoseRevision:null,ligamentAutoContact?c20FieldRevision:null]),build:()=>automaticLigamentMesh(visual,AnatomyLigaments.legacyVisualMesh(visual),12,8)});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(AnatomyLigaments.fibreMaterialLevel(visual));colors.push('#eee7d9');
+   const visual=legacyVisualBands[v6Bands.indexOf(b)];ligamentContactVisible.push({key,b:visual});entries.push({key,size:208*18,signature:JSON.stringify([visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(visual)||0,ligamentAutoContact?c20PoseRevision:null,ligamentAutoContact?c20FieldRevision:null]),build:()=>automaticLigamentMesh(visual,AnatomyLigaments.legacyVisualMesh(visual),12,8)});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(AnatomyLigaments.fibreMaterialLevel(visual));colors.push('#eee7d9');
   }
   const {data,full,ranges,rebuilt,reused}=ligamentPackedCache.update(entries);
   const fibreKey=JSON.stringify(entries.map((x,i)=>[x.key,x.size,fibreSpecs[i]]));
@@ -824,7 +847,7 @@ const bronchOrigin=[0,-105,1279.6],bronchFrame=[bronchOrigin,...[0,1,2].map(k=>b
 airway=AnatomyOrgans.create({gl,frame:organFrame,bronchFrame,swallowState:currentSwallowState,useV13:true,primaryWalls:true,lowerFit:true,airwayV18:true,clearance:lower=>AnatomyOrgans.boneEnvelope(pose,bones,[...cervical,...thoracic.slice(0,5)],lower),larynxDemand:(query,upper,state)=>softTissue.larynxDemand(query,state),bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,status:document.getElementById("organRenderError")});window.anatomyAirway=window.anatomyAirwayCartilage=()=>airway.diagnostics();
 const tissueFrame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(q=>anchor(id,q));
 const softTissue=AnatomySoftTissue.create({gl,mainProgram:p,headFrame:tissueFrame(46),larynxFrame:tissueFrame(47),swallowState:currentSwallowState,larynxOffset:()=>airway.larynxOffset(),restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},render,status:document.getElementById('eyeRenderError')});
-let abdominalV45=null;try{if(typeof AnatomyLymphaticV110!=='undefined'||typeof AnatomyNervousV100!=='undefined'||typeof AnatomyVascularV90!=='undefined'||typeof AnatomyVascularV80!=='undefined'||typeof AnatomyOrgansV70!=='undefined'||typeof AnatomyThoracicV60!=='undefined'||typeof AnatomyAbdominalV50!=='undefined'||typeof AnatomyAbdominalV45!=='undefined'){const abdominalAPI=typeof AnatomyLymphaticV110!=='undefined'?AnatomyLymphaticV110:typeof AnatomyNervousV100!=='undefined'?AnatomyNervousV100:typeof AnatomyVascularV90!=='undefined'?AnatomyVascularV90:typeof AnatomyVascularV80!=='undefined'?AnatomyVascularV80:typeof AnatomyOrgansV70!=='undefined'?AnatomyOrgansV70:typeof AnatomyThoracicV60!=='undefined'?AnatomyThoracicV60:typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:AnatomyAbdominalV45;abdominalV45=abdominalAPI.create({gl,bones,center,lumbar,thoracic,joints,anchor,bonePose:()=>pose,boneIndices:indices,bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,onBreath:value=>{window.anatomyMuscleSyncBreath?.(value);window.anatomyM37Breath?.(value);},button:document.getElementById('abdominalV45Toggle'),status:document.getElementById('abdominalV45Status')});window.anatomyAbdominalV45=window.anatomyAbdominalV50=window.anatomyOrgansV60=window.anatomyOrgansV70=window.anatomyOrgansV80=window.anatomyOrgansV90=window.anatomyOrgansV100=window.anatomyOrgansV110=()=>abdominalV45.diagnostics();window.anatomyOrganAuditV110=()=>abdominalV45.audit?.();window.anatomyOrganAuditV120=options=>abdominalV45.auditSurfaces?.(options);window.anatomyOrganReviewV130=options=>abdominalV45.reviewContacts?.(options);window.anatomyBoneAuditV141=options=>abdominalV45.auditBones?.(options);
+let abdominalV45=null;try{if(typeof AnatomyLymphaticV110!=='undefined'||typeof AnatomyNervousV100!=='undefined'||typeof AnatomyVascularV90!=='undefined'||typeof AnatomyVascularV80!=='undefined'||typeof AnatomyOrgansV70!=='undefined'||typeof AnatomyThoracicV60!=='undefined'||typeof AnatomyAbdominalV50!=='undefined'||typeof AnatomyAbdominalV45!=='undefined'){const abdominalAPI=typeof AnatomyLymphaticV110!=='undefined'?AnatomyLymphaticV110:typeof AnatomyNervousV100!=='undefined'?AnatomyNervousV100:typeof AnatomyVascularV90!=='undefined'?AnatomyVascularV90:typeof AnatomyVascularV80!=='undefined'?AnatomyVascularV80:typeof AnatomyOrgansV70!=='undefined'?AnatomyOrgansV70:typeof AnatomyThoracicV60!=='undefined'?AnatomyThoracicV60:typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:AnatomyAbdominalV45;abdominalV45=abdominalAPI.create({gl,bones,center,lumbar,thoracic,joints,anchor,bonePose:()=>pose,boneIndices:indices,bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,onBreath:value=>{airway?.setBreath?.(value);window.anatomyMuscleSyncBreath?.(value);window.anatomyM37Breath?.(value);},button:document.getElementById('abdominalV45Toggle'),status:document.getElementById('abdominalV45Status')});window.anatomyAbdominalV45=window.anatomyAbdominalV50=window.anatomyOrgansV60=window.anatomyOrgansV70=window.anatomyOrgansV80=window.anatomyOrgansV90=window.anatomyOrgansV100=window.anatomyOrgansV110=()=>abdominalV45.diagnostics();window.anatomyOrganAuditV110=()=>abdominalV45.audit?.();window.anatomyOrganAuditV120=options=>abdominalV45.auditSurfaces?.(options);window.anatomyOrganReviewV130=options=>abdominalV45.reviewContacts?.(options);window.anatomyBoneAuditV141=options=>abdominalV45.auditBones?.(options);
 window.anatomyOrganFitV143=(options={})=>{const f=statureFactor(),r=x=>Math.round(x*10)/10,parts=abdominalV45.fitBounds(),names=new Map(AnatomyOrgansV70.names),extra={falciform:'Серповидная связка печени','round-ligament':'Круглая связка печени',gallbladder:'Жёлчный пузырь','cystic-duct-stump':'Культя пузырного протока'},rows=parts.map(p=>({id:p.id,name:names.get(p.id)||extra[p.id]||p.id,system:p.system,sizeMm:p.hi.map((x,k)=>r((x-p.lo[k])*f)),volumeMl:Number.isFinite(p.geometry.volume)?r(p.geometry.volume*f**3/1000):null,triangles:p.geometry.tri.length/3}));const audit=options.bones===false?null:AnatomyBoneAuditV141.run(parts,bones,pose,indices,{maxWork:3000000});return {heightCm:Number(height.value),referenceStatureMm,scale:f,structures:rows.length,rows,boneAudit:audit,scope:'Thoracic, abdominal and digestive meshes; current pose, all parts regardless of visibility; bounding boxes and mesh volume, not clinical measurements'};};
 const fitButton=document.getElementById('organFitV143'),fitStatus=document.getElementById('organFitV143Status');
 let fitOpen=false;
@@ -939,7 +962,7 @@ bend.addEventListener('pointermove',e=>{if(e.pointerId===bendPointer)pointerBend
 bend.addEventListener('pointerup',e=>{if(e.pointerId===bendPointer){pointerBend(e);bendPointer=null;}});
 for(const type of ['pointercancel','lostpointercapture'])bend.addEventListener(type,()=>{bendPointer=null});
 for(const el of [js,motion,document.getElementById('resetView'),c])el.addEventListener(el===c?'pointerdown':el===js||el===motion?'change':'click',cancelBend,true);
-function resetTPose(){ikTarget=null;ikDrag=null;pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return; joints.forEach((j,i)=>j.m.forEach((m,k)=>m.value=savedPose[i][k]));syncJoint();applyPose()}
+function resetTPose(){resetLigamentTemporal();ikTarget=null;ikDrag=null;pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return; joints.forEach((j,i)=>j.m.forEach((m,k)=>m.value=savedPose[i][k]));syncJoint();applyPose()}
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
 function addIK(id,p,m,twist=null,r=22){ikHandles.push({a:anchor(id,p),m,twist,r});}
 for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null);}

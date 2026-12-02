@@ -1262,7 +1262,25 @@ const AnatomyLigaments=Object.freeze((()=>{
  // range. Preserve C43's output if the new candidate fails any safety guard.
  // C46: recover residual squeeze volume locally, testing each section
  // against the final C45 contact surface. Never re-open a sampled collision.
+ // C48: reuse exact penetration samples across all contact stages in one
+ // geometry build. Never carry cached SDF values into another pose or field.
  function autoContactPacked(data,N,S,push,report=null){
+  if(typeof push?.penetration!=='function')return recoverContactPacked(data,N,S,push,report);
+  const cache=new Map(),limit=8192;let queries=0,hits=0,evictions=0;
+  const local=p=>push(p);
+  local.penetration=p=>{
+   if(!p.every(Number.isFinite)){queries++;return push.penetration(p);}
+   const key=p[0]+','+p[1]+','+p[2];
+   if(cache.has(key)){hits++;return cache.get(key);}
+   const value=push.penetration(p);queries++;
+   if(cache.size>=limit){cache.delete(cache.keys().next().value);evictions++;}
+   cache.set(key,value);return value;
+  };
+  const out=recoverContactPacked(data,N,S,local,report);
+  if(report){report.queries=queries;report.sampleCache={hits,misses:queries,evictions,limit,peakEntries:cache.size};}
+  return out;
+ }
+ function recoverContactPacked(data,N,S,push,report=null){
   const info=report||{},base=residualContactPacked(data,N,S,push,info);
   if(!info.residualCorrection?.accepted||info.after?.unknownSamples||N<3)return base;
   const target=info.volumeRecovery?.targetMm3??bandVolume(data),initial=bandVolume(base);

@@ -32,9 +32,12 @@ function auditMany(a,others,api,{maxPairs=4,maxTriangles=12000,maxWork=30000}={}
 // A conservative final gate for the existing experimental clearance preview.
 function guardBand(before,after,N,S,bonePenalty,volume,{maxVolumeChange=.05,maxShift=2}={}){
  if(before.length!==after.length||before.length!==2*(N+1)*S*18)return {ok:false,reason:'layout'};
+ if(!before.every(Number.isFinite)||!after.every(Number.isFinite))return {ok:false,reason:'nonfinite'};
  const cap=N*S*36,baseVolume=volume(before),nextVolume=volume(after);
  if(!Number.isFinite(baseVolume)||!Number.isFinite(nextVolume)||baseVolume<=0||Math.abs(nextVolume/baseVolume-1)>maxVolumeChange)return {ok:false,reason:'volume',baseVolume,nextVolume};
  for(let i=cap;i<before.length;i++)if(before[i]!==after[i])return {ok:false,reason:'attachment-caps'};
+ // Side triangles also contain attachment rings; require their positions to stay fixed.
+ for(let ring=0;ring<N;ring++)for(let j=0;j<S;j++){const k=(ring*S+j)*36;if(ring===0){for(const off of [0,6,18])for(let q=0;q<3;q++)if(before[k+off+q]!==after[k+off+q])return {ok:false,reason:'attachment-ring'};}if(ring===N-1){for(const off of [12,24,30])for(let q=0;q<3;q++)if(before[k+off+q]!==after[k+off+q])return {ok:false,reason:'attachment-ring'};}}
  let samples=0;
  for(let i=0;i<cap;i+=18){for(let j=0;j<18;j+=6){if(Math.hypot(after[i+j]-before[i+j],after[i+j+1]-before[i+j+1],after[i+j+2]-before[i+j+2])>maxShift+1e-5)return {ok:false,reason:'displacement'};}
  for(const w of [[1,0,0],[0,1,0],[0,0,1],[.5,.5,0],[.5,0,.5],[0,.5,.5],[1/3,1/3,1/3]]){const p=d=>[0,1,2].map(k=>w[0]*d[i+k]+w[1]*d[i+6+k]+w[2]*d[i+12+k]);const x=bonePenalty(p(before)),y=bonePenalty(p(after));samples++;if(!Number.isFinite(x)||!Number.isFinite(y))return {ok:false,reason:'unknown-bone-coverage',samples};if(y>x+1e-6)return {ok:false,reason:'bone-contact',samples};}}

@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.3-modular-v15",
+  "version": "0.2.4-modular-v16",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C47 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C48 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -114,7 +114,9 @@
         "studio/sculpt.html",
         "studio/sculpt-ear.html",
         "studio/sculpt-bronch.html",
-        "studio/version.json"
+        "studio/version.json",
+        "studio/auto-sculpt.html",
+        "studio/surface-fit.js"
       ]
     },
     {
@@ -196,7 +198,9 @@
     "tests/tissue-pair-v14.test.cjs",
     "tests/ligament-contact-c46.test.cjs",
     "tests/tissue-pair-v15.test.cjs",
-    "tests/ligament-contact-c47.test.cjs"
+    "tests/ligament-contact-c47.test.cjs",
+    "tests/ligament-contact-c48.test.cjs",
+    "tests/release-static-v16.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -413,7 +417,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 23,
+    "unitSuites": 25,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -477,7 +481,15 @@
     },
     "tissuePairAudit": "synthetic indexed/packed contact, disjoint bounds, budget and immutability passed",
     "c47": "4/4 circumferential edge-only fixtures passed",
-    "tissueV15": "multi-pair budget and clearance final guard synthetic tests passed"
+    "tissueV15": "multi-pair budget and clearance final guard synthetic tests passed",
+    "c48": "4 exact cache isolation/bounds fixtures passed",
+    "releaseStatic": {
+      "referencedFiles": 108,
+      "scripts": 64,
+      "missing": 0,
+      "offlineCoverage": true,
+      "orderChecked": true
+    }
   },
   "scheduler": {
     "limit": 1,
@@ -508,8 +520,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "5e8cf544377c32321830556e43017d538defa48b",
-    "scope": "C47 circumferential edge contact sampling",
+    "commit": "1f68570745fca58db96aa3b689ee5b9626a8ea05",
+    "scope": "C48 sample cache and merge main into modular branch",
     "rootUnchanged": true
   },
   "routeCore": {
