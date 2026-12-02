@@ -1,2 +1,5 @@
 # Airway motion revision
 Existing V13 geometry retained. Independent illustrative thyroid tilt, cricoid displacement and arytenoid motion; tracheal cartilage components use interpolated orthonormal transforms and soft walls blend toward the T4 frame. Compound rings remain grouped, not individually segmented. No calibrated physiological range, airway seal, seam or collision validation. Tests exercise 15 synthetic frame/phase combinations, not actual clinical motion. No external assets copied.
+
+## 2.3.81 V15 shared curve
+References: https://pubmed.ncbi.nlm.nih.gov/18713918/ and https://pubmed.ncbi.nlm.nih.gov/35616797/ document cervical airway length changes with neck extension. This model uses a cubic centerline with matched endpoint tangents, rigid ring/compound transforms and soft-wall sections sharing the centerline. The 21 synthetic poses test curve continuity and local angular increments. Angles and phase relationships are modeling choices, not patient measurements. Bronchial source fragments and ring/soft-wall surface overlap remain separate issues; no source mesh removed.
