@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine 2.4.6 · C36 / V158 test",
-  "studioVersion": "0.34.3",
+  "studioVersion": "0.35.1",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
   "sourceBytes": 122421011,
@@ -114,7 +114,9 @@
         "studio/sculpt.html",
         "studio/sculpt-ear.html",
         "studio/sculpt-bronch.html",
-        "studio/version.json"
+        "studio/version.json",
+        "studio/auto-sculpt.html",
+        "studio/surface-fit.js"
       ]
     },
     {
