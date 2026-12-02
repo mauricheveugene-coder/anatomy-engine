@@ -109,3 +109,30 @@ const r4=createBoneReview({bone:b4,bands:[{id:'reviewed',bones:[1,0],A:{now:[.25
 if(!r4.anchors.complete||r4.anchors.pins.join(',')!=='0,1,2,3')throw Error('reviewed proposal compatible');
 if(r4.reviewers.sdf().ok)throw Error('proposal cannot bypass SDF');
 console.log('proposal integration assertions: 3');
+
+function transitionTests(transition,preview){
+ const b={revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[2,0,0],[2,1,0],[.1,0,.1],[.2,0,.1],[.1,.1,.1]],tri:[0,1,2,2,1,3,2,3,4,5,6,7]};
+ let n=0;const eq=(x,s)=>{if(!x)throw Error(s);n++};
+ const opts={widthMm:2},a=transition(b,[0],opts),get=(a,i)=>a.weights?.find(x=>x.vertex===i)?.weight;
+ eq(a.ok,'transition valid');eq(get(a,0)===0,'pin fixed');eq(get(a,1)===.5&&get(a,2)===.5,'smooth midpoint');eq(get(a,3)===undefined,'outer boundary');eq(get(a,5)===undefined,'separate shell');
+ eq(get(transition(b,[0,3],opts),3)===0,'multiple pins');eq(get(transition(b,[0,0],opts),0)===0,'duplicate pins');
+ eq(transition(b,[0],{widthMm:2,maxVisited:1}).reason==='transition-budget','budget fail closed');
+ eq(!transition(b,[99],opts).ok,'bad pin');eq(!transition(b,[],opts).ok,'missing pins');eq(!transition(b,[0],{widthMm:0}).ok,'invalid width');
+ eq(!transition({...b,tri:[0,0,1]},[0],opts).ok,'bad face');
+ eq(!transition({...b,vertices:b.vertices.map((p,i)=>i===2?[.5,0,0]:p)},[0],opts).ok,'degenerate face');
+ const patch={sourceRevision:'r1',tri:b.tri.slice(),vertices:b.vertices.map(p=>[p[0],p[1],p[2]+2])},r=preview(b,patch,[0],opts);
+ eq(r.ok&&r.previewOnly,'preview only');eq(r.vertices[0][2]===0,'exact hard pin');eq(r.vertices[1][2]===1,'half displacement');eq(r.vertices[3][2]===2,'unrestricted exterior');eq(r.vertices[5][2]===patch.vertices[5][2],'disconnected unchanged by falloff');
+ eq(patch.vertices[0][2]===2&&b.vertices[0][2]===0,'input untouched');eq(!preview(b,{...patch,sourceRevision:'old'},[0],opts).ok,'stale patch');eq(!preview(b,{...patch,tri:patch.tri.slice().reverse()},[0],opts).ok,'topology mismatch');
+ eq(!preview(b,{...patch,vertices:patch.vertices.map((p,i)=>i===1?[NaN,0,0]:p)},[0],opts).ok,'bad displacement');
+ return n;
+}
+const {attachmentTransition,previewAttachmentTransition}=require('../studio/sculpt-native-adapters.js');
+console.log('transition assertions:',transitionTests(attachmentTransition,previewAttachmentTransition));
+const b5={id:'bone:1',boneId:1,revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0]],tri:[0,1,2,2,1,3]};
+const r5=createBoneReview({bone:b5,bands:[{id:'reviewed',bones:[1,0],A:{now:[.25,.25,0],surfaceAnchor:{revision:'r1',face:0,weights:[.5,.25,.25]}}}],manifest});
+const p5=previewAttachmentTransition(b5,{sourceRevision:'r1',tri:b5.tri.slice(),vertices:b5.vertices.map(p=>[p[0],p[1],1])},r5.anchors.pins,{widthMm:2});
+if(!p5.ok||p5.vertices[3][2]!==.5)throw Error('transition from reviewed pins');
+const c5={target:b5.id,sourceRevision:'r1',poseId:'rest',patch:p5};
+if(!r5.reviewers.ligament(c5).ok||!r5.reviewers.skeleton(c5).ok)throw Error('native reviewers accept protected preview');
+if(r5.reviewers.sdf(c5).ok)throw Error('SDF veto retained');
+console.log('transition integration assertions: 3');
