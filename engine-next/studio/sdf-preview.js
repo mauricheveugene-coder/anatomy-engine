@@ -24,12 +24,12 @@ function rebuildSdfPreview(mesh,F,G,{stepMm=2,quantizationMm=.125,paddingMm=4,ma
    for(let j=0;j<tri.length;j+=3){const a=sub(v[tri[j]],p),b=sub(v[tri[j+1]],p),c=sub(v[tri[j+2]],p),la=Math.hypot(...a),lb=Math.hypot(...b),lc=Math.hypot(...c);
     angle+=2*Math.atan2(dot(a,cross(b,c)),la*lb*lc+dot(a,b)*lc+dot(b,c)*la+dot(c,a)*lb);}
    const w=Math.abs(angle)/(4*Math.PI),n=Math.round(w);
-   if(!Number.isFinite(w)||Math.abs(w-n)>1e-5||n>1)throw Object.assign(Error('Ambiguous winding'),{code:'ambiguous-winding',point:p,winding:Number.isFinite(w)?w:null,signWork});
+   if(!Number.isFinite(w)||Math.abs(w-n)>1e-5||n>1)throw Object.assign(Error('Ambiguous winding'),{code:'ambiguous-winding',point:p,winding:Number.isFinite(w)?w:null,signWork,processedSamples:i+1});
    signed=n===1?-d:d;if(n===1)inside++;else outside++;
   }
   const q=Math.round(signed/quantizationMm);
   if(!Number.isSafeInteger(q)||q<-32767||q>32767)throw Error('Field quantization overflow');
-  if(q===0&&signed!==0)throw Object.assign(Error('Sign lost in quantization; use finer resolution'),{code:'quantization-sign-loss',point:p,distanceMm:signed,signWork});
+  if(q===0&&signed!==0)throw Object.assign(Error('Sign lost in quantization; use finer resolution'),{code:'quantization-sign-loss',point:p,distanceMm:signed,signWork,processedSamples:i+1});
   samples[i]=q;maxQuantizationErrorMm=Math.max(maxQuantizationErrorMm,Math.abs(q*quantizationMm-signed));
  }
  return {ok:true,previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,origin,dims,stepMm,quantizationMm,samples,inside,outside,surface,windingSamples,boundsSkipped,signWork,maxQuantizationErrorMm,selfIntersectionsVerified:false};
@@ -97,7 +97,7 @@ function rebuildQualitySdfPreview(mesh,F,G,{stepMm=2,minStepMm=.25,quantizationM
   if(totalSamples>=maxSamples||totalProbes>=maxProbes||totalSignWork>=maxSignWork)return reject('quality-budget-exhausted');
   let field;
   try{field=rebuildSdfPreview(mesh,F,G,{stepMm:step,quantizationMm,paddingMm,maxSamples:maxSamples-totalSamples,maxSignWork:maxSignWork-totalSignWork});}
-  catch(e){if(e.code==='ambiguous-winding'||e.code==='quantization-sign-loss'){totalSignWork+=e.signWork;return reject(e.code,{stepMm:step,point:e.point,winding:e.winding,distanceMm:e.distanceMm});}throw e;}
+  catch(e){if(e.code==='ambiguous-winding'||e.code==='quantization-sign-loss'){totalSignWork+=e.signWork;totalSamples+=e.processedSamples;return reject(e.code,{stepMm:step,point:e.point,winding:e.winding,distanceMm:e.distanceMm});}throw e;}
   totalSamples+=field.samples.length;totalSignWork+=field.signWork;
   const probes=mesh.vertices.length+2*mesh.tri.length,work=2*(mesh.tri.length/3)**2;
   if(totalProbes+probes>maxProbes||totalSignWork+work>maxSignWork)return reject('quality-budget-exhausted');
