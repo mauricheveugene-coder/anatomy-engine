@@ -1274,8 +1274,21 @@ const AnatomyLigaments=Object.freeze((()=>{
  // against the final C45 contact surface. Never re-open a sampled collision.
  // C48: reuse exact penetration samples across all contact stages in one
  // geometry build. Never carry cached SDF values into another pose or field.
+ // Scoped exact query cache: shared across contact recovery and temporal stabilization.
+ function contactQueryScope(push,limit=8192){
+  const depths=new Map(),vectors=new Map();let hits=0,misses=0,evictions=0,vectorHits=0,vectorMisses=0;
+  const key=p=>p.length===3&&p.every(Number.isFinite)?p.map(x=>Object.is(x,-0)?'-0':String(x)).join(','):null;
+  const query=(cache,k,build)=>{if(k!==null&&cache.has(k)){const v=cache.get(k);cache.delete(k);cache.set(k,v);return v;}const v=build();if(k!==null&&limit>0){if(cache.size>=limit){cache.delete(cache.keys().next().value);evictions++;}cache.set(k,v);}return v;};
+  const local=p=>{const k=key(p);if(k!==null&&vectors.has(k))vectorHits++;else vectorMisses++;const v=query(vectors,k,()=>{const q=push(p);return q==null?q:Array.from(q);});return v==null?v:v.slice();};
+  if(typeof push.penetration==='function')local.penetration=p=>{const k=key(p);if(k!==null&&depths.has(k))hits++;else misses++;return query(depths,k,()=>push.penetration(p));};
+  if(typeof push.attachmentNormal==='function')local.attachmentNormal=(id,p)=>push.attachmentNormal(id,p);
+  local.individual=push.individual;local.nearCount=push.nearCount;
+  local.contactScopeStats=()=>({hits,misses,vectorHits,vectorMisses,evictions,limit,depthEntries:depths.size,vectorEntries:vectors.size});
+  return local;
+ }
  function autoContactPacked(data,N,S,push,report=null){
   if(typeof push?.penetration!=='function')return recoverContactPacked(data,N,S,push,report);
+  if(typeof push.contactScopeStats==='function'){const before=push.contactScopeStats(),out=recoverContactPacked(data,N,S,push,report),after=push.contactScopeStats();if(report){report.queries=after.misses-before.misses;report.sampleCache={hits:after.hits-before.hits,misses:after.misses-before.misses,evictions:after.evictions-before.evictions,limit:after.limit,peakEntries:after.depthEntries};}return out;}
   const cache=new Map(),limit=8192;let queries=0,hits=0,evictions=0;
   const local=p=>push(p);
   local.penetration=p=>{
@@ -2426,6 +2439,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,createFibreLevelCache,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,cachedFootprint,footprintPerformance,footprintSpatialQuery,contactQueryScope,autoContactPacked,stabilizeContactPacked,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreMaterialLevel,createFibreLevelCache,fibreDrawRuns,fibreMaterialProfiles,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
