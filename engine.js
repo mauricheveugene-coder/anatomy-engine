@@ -362,6 +362,8 @@ window.anatomyLigamentAttachmentAudit=({group=null,corrected=false}={})=>{
  const endpoints=reports.flatMap(r=>r.attachments);
  return {models:reports.length,endpoints:endpoints.length,unknownEndpoints:endpoints.filter(a=>a.ownerFieldSampleMm===null).length,softEndpoints:endpoints.filter(a=>a.softTissueEndpoint).length,insideExitEndpoints:endpoints.filter(a=>a.insideSamples>0).length,corrected,reports,clinicalValidated:false};
 };
+// V13.5: group mesh audit failures without changing geometry or weakening checks.
+function ligamentGeometrySummary(reports){const groups={},flagged=[];const keys=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];for(const r of reports){const g=groups[r.group]||(groups[r.group]={models:0,flagged:0,reasons:Object.fromEntries(keys.map(k=>[k,0]))});g.models++;const reasons=keys.filter(k=>r[k]>0);if(!r.closed||reasons.length){g.flagged++;flagged.push({key:r.key,group:r.group,reasons:Object.fromEntries(reasons.map(k=>[k,r[k]]))});for(const k of reasons)g.reasons[k]++;}}return {groups,flagged};}
 window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false}={})=>{
  if(group!==null&&!ligamentGroups.some(([key])=>key===group))throw Error('Unknown ligament group');
  if(corrected)prepareSdfContact();
@@ -373,7 +375,7 @@ window.anatomyLigamentGeometryAudit=({group=null,corrected=false,mechanics=false
    reports.push({key:ligamentKey(key,b),group:key,side:b.side,...AnatomyLigaments.auditTopology(data),registrationMm:b.registrationMm});
   }
  }
- return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
+ return {models:reports.length,closed:reports.filter(r=>r.closed).length,flagged:reports.filter(r=>!r.closed||r.nonUnitNormals||r.reversedNormals).length,reports,summary:ligamentGeometrySummary(reports),corrected,mechanics,legacyShoulderBandsExcluded:true,selfIntersectionsVerified:false,clinicalValidated:false};
 };
 // Read-only measurement of actual corrected geometry; no implied clinical force.
 window.anatomyLigamentTension=({group=null,corrected=false,mechanics=false,individualKeys=[]}={})=>{
