@@ -1,0 +1,3 @@
+const assert=require('node:assert/strict');const {createXPBD}=require('../xpbd-tissue.js');
+const r=[0,0,0,1,0,0,0,1,0,0,0,1],t=[0,1,2,3],w=[0,0,1,1];
+const a=createXPBD(r,t,w);assert(a.step().ok);assert.deepEqual(Array.from(a.positions),r);a.pin(1,[.75,0,0]);for(let i=0;i<60;i++)assert(a.step(1/60,{iterations:24}).ok);assert.equal(a.positions[3],.75);assert.equal(a.positions[0],0);assert(a.diagnostics().maxRelativeVolumeError<.01);assert.equal(a.diagnostics().inverted,0);const bad=createXPBD(r,t,[0,0,0,0]);bad.pin(1,[-1,0,0]);assert(!bad.step().ok);assert(createXPBD(r,[0,1,3,2],w).diagnostics().restVolume>0);console.log('XPBD smoke checks passed');
