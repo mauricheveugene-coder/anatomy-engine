@@ -986,8 +986,8 @@ function drawEars(){
   if(!m.vbo){m.vbo=gl.createBuffer();m.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}
   gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
   const f=frameNow(m.frame),key=f.flat().join(',');
-  if(m.signature!==key){const [o,a,b,c]=f;for(let i=0,j=0;i<m.rest.length;i+=3,j+=6){const x=m.rest[i],y=m.rest[i+1],z=m.rest[i+2],nx=m.norm[i],ny=m.norm[i+1],nz=m.norm[i+2];for(let k=0;k<3;k++){m.out[j+k]=o[k]+a[k]*x+b[k]*y+c[k]*z;m.out[j+3+k]=a[k]*nx+b[k]*ny+c[k]*nz;}const l=Math.hypot(m.out[j+3],m.out[j+4],m.out[j+5])||1;for(let k=3;k<6;k++)m.out[j+k]/=l;}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.signature=key;m.uploads++;earRevision++;}
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);bindOffset(0);gl.uniform3f(tint,.25,.68,.82);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);const stats=c20Stats?.dynamic?.cartilage;if(stats){stats.fullTriangles+=m.tri.length/3;stats.submittedTriangles+=m.tri.length/3;stats.drawCalls++;}
+  if(m.signature!==key){const [o,a,b,c]=f;for(let i=0,j=0;i<m.rest.length;i+=3,j+=6){const x=m.rest[i],y=m.rest[i+1],z=m.rest[i+2],nx=m.norm[i],ny=m.norm[i+1],nz=m.norm[i+2];for(let k=0;k<3;k++){m.out[j+k]=o[k]+a[k]*x+b[k]*y+c[k]*z;m.out[j+3+k]=a[k]*nx+b[k]*ny+c[k]*nz;}const l=Math.hypot(m.out[j+3],m.out[j+4],m.out[j+5])||1;for(let k=3;k<6;k++)m.out[j+k]/=l;}gl.bufferData(gl.ARRAY_BUFFER,m.out,gl.DYNAMIC_DRAW);m.signature=key;m.uploads++;earRevision++;if(typeof AnatomyRenderer.packedBounds==='function')m.cameraBounds=AnatomyRenderer.packedBounds(m.out);}
+  if(typeof AnatomyRenderer.cameraVisible==='function'&&!AnatomyRenderer.cameraVisible(gl,m.cameraBounds,m.tri.length/3))continue;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ebo);bindOffset(0);gl.uniform3f(tint,.25,.68,.82);gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);const stats=c20Stats?.dynamic?.cartilage;if(stats){stats.fullTriangles+=m.tri.length/3;stats.submittedTriangles+=m.tri.length/3;stats.drawCalls++;}
  }}finally{gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
 }
 window.anatomyEarCartilage=()=>({version:'0.6',error:earError,revision:earRevision,meshes:earMeshes.map(m=>({id:m.id,bone:m.bone,vertices:m.rest.length/3,triangles:m.tri.length/3,uploads:m.uploads}))});
@@ -1212,7 +1212,7 @@ const m39Atlas=(function integratedM39(cfg){
    if(!m.visible){hidden++;continue;}
    for(let i=0;i<m.I.length;i+=3){const a=m.I[i]*6,b=m.I[i+1]*6,c=m.I[i+2]*6,x=D[b]-D[a],y=D[b+1]-D[a+1],z=D[b+2]-D[a+2],X=D[c]-D[a],Y=D[c+1]-D[a+1],Z=D[c+2]-D[a+2],N=[y*Z-z*Y,z*X-x*Z,x*Y-y*X];for(const q of [a,b,c])for(let k=0;k<3;k++)D[q+3+k]+=N[k];}
    for(let i=0;i<D.length;i+=6){const n=Math.hypot(D[i+3],D[i+4],D[i+5])||1;for(let k=3;k<6;k++)D[i+k]/=n;}
-   gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,D,gl.DYNAMIC_DRAW);
+   gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,D,gl.DYNAMIC_DRAW);if(typeof AnatomyRenderer.packedBounds==='function')m.cameraBounds=AnatomyRenderer.packedBounds(D);
   }
   stats.hidden=hidden;last=c20PoseRevision;updateLabel();
  }
@@ -1220,7 +1220,7 @@ const m39Atlas=(function integratedM39(cfg){
   update();
   const t=gl.getAttribLocation(p,"tendonMask"),f=gl.getAttribLocation(p,"fibreCoord");if(t>=0){gl.disableVertexAttribArray(t);gl.vertexAttrib1f(t,0);}if(f>=0){gl.disableVertexAttribArray(f);gl.vertexAttrib3f(f,0,0,0);}gl.uniform1f(u("fibreStrength"),0);
   gl.uniform3f(tint,.66,.30,.24);
-  try{for(const m of meshes){if(!m.visible)continue;gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.I.length,gl.UNSIGNED_SHORT,0);}}
+  try{for(const m of meshes){if(!m.visible||(typeof AnatomyRenderer.cameraVisible==='function'&&!AnatomyRenderer.cameraVisible(gl,m.cameraBounds,m.I.length/3)))continue;gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.I.length,gl.UNSIGNED_SHORT,0);}}
   finally{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);}
  }
  const original=document.getElementById("musclePreviewFile"),panel=original?.parentElement,button=document.createElement("button"),local=document.createElement("button"),input=document.createElement("input"),message=document.createElement("small");
