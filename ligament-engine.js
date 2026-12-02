@@ -1042,17 +1042,23 @@ const AnatomyLigaments=Object.freeze((()=>{
  // Pose-independent material coordinates for the exact packed triangle order.
  function fibreCoordinates(segments,sides,width,depth,caps=true,legacy=false){
   const out=new Float32Array((segments*sides*6+(caps?sides*6:0))*3);
-  const cycles=Math.max(4,Math.min(24,Math.round(Math.PI*(width+depth)/1.8)));
+  // Limit circumferential frequencies for low resolution meshes; maintain a
+  // whole number of periods so the longitudinal UV seam does not show.
+  const cycles=Math.max(2,Math.min(24,Math.floor(sides/2),Math.round(Math.PI*(width+depth)/1.8)));
+  const flat=Math.max(0,Math.min(1,(width/Math.max(.001,depth)-1)/3));
   let o=0;
-  function put(i,j){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t);
-   out[o++]=phase+.13*Math.sin(2*Math.PI*t);
-   out[o++]=phase+.11*Math.sin(4*Math.PI*t+.5);
-   out[o++]=.35+.65*Math.max(0,edge);
+  function put(i,j,cap=false){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),h=Math.min(1,Math.min(t,1-t)/.25),blend=h*h*(3-2*h);
+   // x,y are periodic fibre phases. z encodes the attachment-to-bundle
+   // transition, with a gentler surface relief at the bone-owned ends.
+   out[o++]=phase+(.06+.04*flat)*edge*Math.sin(2*Math.PI*t);
+   out[o++]=phase+(.10+.06*flat)*edge*Math.sin(4*Math.PI*t+.5)+.22;
+   out[o++]=cap?0:.18+.82*blend;
   }
   for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
    if(legacy){put(i,j);put(i+1,j);put(i+1,j+1);put(i,j);put(i+1,j+1);put(i,j+1);}
    else{put(i,j);put(i,j+1);put(i+1,j);put(i,j+1);put(i+1,j+1);put(i+1,j);}
   }
+  if(caps)for(let j=0;j<sides;j++){put(0,j,true);put(0,j+1,true);put(0,j,true);put(segments,j,true);put(segments,j,true);put(segments,j+1,true);}
   return out;
  }
  // Closed thin sagittal septum, with a continuous posterior rim and deep edge
