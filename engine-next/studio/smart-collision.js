@@ -22,8 +22,8 @@ function createCollisionGuard(tri,obstacles=[],options={}){
  for(const axis of axes){const l=length(axis);if(!Number.isFinite(l))throw Error('Collision numeric overflow');if(l<=1e-14)continue;const u=axis.map(x=>x/l),pa=a.p.map(p=>dot(sub(p,a.p[0]),u)),pb=b.p.map(p=>dot(sub(p,a.p[0]),u));if(Math.max(...pa)+toleranceMm<Math.min(...pb)||Math.max(...pb)+toleranceMm<Math.min(...pa))return false;}return true;
  }
  const fixed=obstacles.map((o,i)=>({id:i,tree:tree(faces(o.vertices,Array.from(o.tri)))}));
- function check(vertices){
- let testedPairs=0,visitedNodes=0,stop=null;
+ function scan(vertices,collectLimit=null){
+ let testedPairs=0,visitedNodes=0,stop=null,contactPairs=0;const examples=[],marked=new Set();
  const items=faces(vertices,f),self=tree(items.slice());
  function visit(a,node,obstacle){
  if(stop)return;
@@ -33,12 +33,40 @@ function createCollisionGuard(tri,obstacles=[],options={}){
  if(obstacle===null&&(b.id<=a.id||a.ids.some(i=>b.ids.includes(i))))continue;
  if(!overlap(a,b))continue;
  if(testedPairs>=maxPairs){stop={reason:'pair-budget'};return;}testedPairs++;
- if(contact(a,b)){stop={reason:obstacle===null?'nonadjacent-self-contact':'obstacle-surface-contact',face:a.id,otherFace:b.id,obstacle};return;}
+ if(contact(a,b)){const hit={reason:obstacle===null?'nonadjacent-self-contact':'obstacle-surface-contact',face:a.id,otherFace:b.id,obstacle};if(collectLimit===null){stop=hit;return;}contactPairs++;marked.add(a.id);if(obstacle===null)marked.add(b.id);if(examples.length<collectLimit)examples.push(hit);}
  }}else{visit(a,node.left,obstacle);visit(a,node.right,obstacle);}
  }
  for(const a of items){visit(a,self,null);for(const o of fixed){if(stop)break;visit(a,o.tree,o.id);}if(stop)break;}
+ if(collectLimit!==null)return {ok:!stop&&contactPairs===0,reason:stop?.reason||(contactPairs?'surface-contacts':null),complete:!stop,contactPairs,examples,markedFaces:Array.from(marked).sort((a,b)=>a-b),testedPairs,visitedNodes,adjacentOverlapVerified:false,containmentVerified:false,sweptVerified:false};
  return {ok:!stop,...stop,testedPairs,visitedNodes,nonadjacentSurfaceCheckComplete:!stop,adjacentOverlapVerified:false,containmentVerified:false,sweptVerified:false};
  }
- return {check};
+ return {check:vertices=>scan(vertices),audit(vertices,{maxExamples=32}={}){if(!Number.isSafeInteger(maxExamples)||maxExamples<0||maxExamples>4096)throw Error('Invalid audit example limit');return scan(vertices,maxExamples);}};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createCollisionGuard};else globalThis.AnatomySmartCollision={createCollisionGuard};
+// Offline connected-shell report. No topology changes or automatic deletion.
+function auditMeshShells(mesh,G,{maxPairs=500000,maxExamples=32,maxContainmentWork=5000000,toleranceMm=1e-7}={}){
+ if(!mesh||!Array.isArray(mesh.vertices)||!Array.isArray(mesh.tri)||mesh.vertices.length>300000||mesh.tri.length>600000||!Number.isSafeInteger(maxContainmentWork)||maxContainmentWork<1||maxContainmentWork>20000000)throw Error('Invalid shell audit settings');
+ const v=mesh.vertices,t=mesh.tri;G.createGeometryGuard(v,t);
+ const parent=Int32Array.from(v,(_,i)=>i),root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;},union=(i,j)=>{i=root(i);j=root(j);if(i!==j)parent[j]=i;};
+ for(let j=0;j<t.length;j+=3){union(t[j],t[j+1]);union(t[j],t[j+2]);}
+ const groups=new Map(),components=[],faceComponent=new Int32Array(t.length/3);
+ for(let j=0;j<t.length;j+=3){const key=root(t[j]);if(!groups.has(key)){groups.set(key,components.length);components.push({id:components.length,faces:[],vertexIds:new Set()});}const k=groups.get(key),a=components[k];faceComponent[j/3]=k;a.faces.push(j/3);for(let n=0;n<3;n++)a.vertexIds.add(t[j+n]);}
+ const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ for(const c of components){c.vertexIds=Array.from(c.vertexIds);c.lo=[Infinity,Infinity,Infinity];c.hi=[-Infinity,-Infinity,-Infinity];for(const i of c.vertexIds)for(let k=0;k<3;k++){c.lo[k]=Math.min(c.lo[k],v[i][k]);c.hi[k]=Math.max(c.hi[k],v[i][k]);}const origin=v[c.vertexIds[0]];c.signedVolumeMm3=0;for(const f of c.faces){const [a,b,d]=t.slice(f*3,f*3+3).map(i=>sub(v[i],origin));c.signedVolumeMm3+=dot(a,cross(b,d))/6;}}
+ const contacts=createCollisionGuard(t,[],{maxPairs,toleranceMm}).audit(v,{maxExamples});
+ const contactExamples=contacts.examples.map(e=>({...e,component:faceComponent[e.face],otherComponent:faceComponent[e.otherFace]}));
+ let containmentWork=0,containmentPairs=0,containmentComplete=contacts.complete&&contacts.contactPairs===0;
+ const nested=[],ambiguous=[];
+ // Only infer containment candidates after a complete nonadjacent surface scan with no reported contact.
+ // One representative vertex per ordered component pair is a diagnostic, not a proof.
+ if(containmentComplete)outer:for(const a of components)for(const b of components){
+  if(a===b)continue;if(++containmentPairs>maxContainmentWork){containmentComplete=false;break outer;}
+  const p=v[a.vertexIds[0]];if(p.some((x,k)=>x<b.lo[k]||x>b.hi[k]))continue;
+  if(containmentWork+b.faces.length>maxContainmentWork){containmentComplete=false;break outer;}containmentWork+=b.faces.length;
+  let angle=0;for(const f of b.faces){const [x,y,z]=t.slice(f*3,f*3+3).map(i=>sub(v[i],p)),lx=Math.hypot(...x),ly=Math.hypot(...y),lz=Math.hypot(...z);angle+=2*Math.atan2(dot(x,cross(y,z)),lx*ly*lz+dot(x,y)*lz+dot(y,z)*lx+dot(z,x)*ly);}
+  const w=Math.abs(angle)/(4*Math.PI),n=Math.round(w),rec={component:a.id,container:b.id,vertex:a.vertexIds[0],winding:Number.isFinite(w)?w:null,sameOrientation:Math.sign(a.signedVolumeMm3)===Math.sign(b.signedVolumeMm3)};
+  if(!Number.isFinite(w)||Math.abs(w-n)>1e-5||n>1){if(ambiguous.length>=maxExamples){containmentComplete=false;break outer;}ambiguous.push(rec);}else if(n===1){if(nested.length>=maxExamples){containmentComplete=false;break outer;}nested.push(rec);}
+ }
+ const marked=new Set(contacts.markedFaces);for(const e of nested)for(const f of components[e.component].faces)marked.add(f);
+ return {previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,components:components.map(c=>({id:c.id,faceCount:c.faces.length,vertexCount:c.vertexIds.length,lo:c.lo,hi:c.hi,signedVolumeMm3:c.signedVolumeMm3})),contacts:{...contacts,examples:contactExamples},nested,ambiguous,containmentComplete,containmentWork,containmentPairs,markedFaces:Array.from(marked).sort((a,b)=>a-b),selfIntersectionsVerified:false,containmentVerified:false};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={createCollisionGuard,auditMeshShells};else globalThis.AnatomySmartCollision={createCollisionGuard,auditMeshShells};
