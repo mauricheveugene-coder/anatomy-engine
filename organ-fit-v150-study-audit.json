@@ -1,0 +1,820 @@
+{
+  "version": "V150-study",
+  "source": "studio/adrenal-v149-study.json",
+  "trials": [
+    {
+      "id": "right-adrenal",
+      "priorShift": [
+        4,
+        0,
+        0
+      ],
+      "best": {
+        "shift": [
+          4,
+          -4,
+          0
+        ],
+        "contacts": [
+          "liver"
+        ],
+        "unresolved": [],
+        "boneContacts": [],
+        "boneUnresolved": 0
+      },
+      "alternatives": [
+        {
+          "shift": [
+            4,
+            -4,
+            0
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            4
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            -4,
+            4
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            8
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            -4,
+            8
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            8
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            0,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            0
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            4
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            0,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            8
+          ],
+          "contacts": [
+            "right-kidney",
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            0
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            0
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Right twelfth rib"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            4
+          ],
+          "contacts": [
+            "liver"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Right twelfth rib"
+          ],
+          "boneUnresolved": 0
+        }
+      ]
+    },
+    {
+      "id": "left-adrenal",
+      "priorShift": [
+        0,
+        0,
+        0
+      ],
+      "best": {
+        "shift": [
+          0,
+          0,
+          0
+        ],
+        "contacts": [
+          "left-kidney"
+        ],
+        "unresolved": [],
+        "boneContacts": [],
+        "boneUnresolved": 0
+      },
+      "alternatives": [
+        {
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            4
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            8
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            0,
+            4
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            0
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            4
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            -4,
+            0
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            4
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            -4,
+            4
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            4
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            0,
+            8
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            -4,
+            8
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            0,
+            8
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            -4,
+            8
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            4,
+            4,
+            8
+          ],
+          "contacts": [
+            "left-kidney",
+            "atlas-spleen"
+          ],
+          "unresolved": [],
+          "boneContacts": [],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            0,
+            4,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            4
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            0
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            4
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            4
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            0,
+            8
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            -4,
+            8
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        },
+        {
+          "shift": [
+            -4,
+            4,
+            8
+          ],
+          "contacts": [
+            "left-kidney"
+          ],
+          "unresolved": [],
+          "boneContacts": [
+            "Eleventh thoracic vertebra",
+            "Twelfth thoracic vertebra"
+          ],
+          "boneUnresolved": 0
+        }
+      ]
+    }
+  ],
+  "method": "54 full-resolution neutral skeletal surface audits of V149 translation candidates. Prior soft-tissue results reused; no runtime or respiratory tests. Selection prioritizes no bone contact, then fewer organ contacts, then smaller translation."
+}
