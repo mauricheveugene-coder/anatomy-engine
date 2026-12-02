@@ -26,13 +26,13 @@ function createActiveTrial(createXPBD, fixed=false, segments=8){
  function advance(activation){return measure(solver.step(1/60,{iterations:40,damping:.3,activation}))}
  return {mesh,solver,advance,measure};
 }
-function createTendonTrial(createXPBD,fixed=true){
+function createTendonTrial(createXPBD,fixed=true,contact=null){
  const segments=12,mesh=makeMuscle(segments);
  const weights=mesh.invMass.map((_,i)=>{const u=Math.floor(i/4)/segments,z=Math.min(u,1-u);return Math.max(0,Math.min(1,(z-1/6)/(1/6)))});
  for(let i=0;i<weights.length;i++){const j=Math.floor(i/4);if(j<=2||j>=10)weights[i]=0;else if(j>=4&&j<=8)weights[i]=1;}
- mesh.activeWeights=weights;
+ mesh.activeWeights=weights;if(contact)mesh.contact=contact;
  if(!fixed)for(let i=mesh.invMass.length-4;i<mesh.invMass.length;i++)mesh.invMass[i]=1;
- const solver=createXPBD(mesh.rest,mesh.tets,mesh.invMass,{edgeCompliance:.002,passiveCompliance:.0002,activeWeights:weights,fiberAxis:[1,0,0],maxShortening:.25});
+ const solver=createXPBD(mesh.rest,mesh.tets,mesh.invMass,{edgeCompliance:.002,passiveCompliance:.0002,activeWeights:weights,fiberAxis:[1,0,0],maxShortening:.25,...(contact?{sdf:contact.sdf,contactMargin:.01}:{})});
  const mean=(p,i)=>(p[12*i]+p[12*i+3]+p[12*i+6]+p[12*i+9])/4,span=(p,i,j)=>mean(p,j)-mean(p,i),ratio=(i,j)=>span(solver.positions,i,j)/span(mesh.rest,i,j);
  function measure(r=solver.diagnostics()){
  return {...r,lengthRatio:ratio(0,12),tendonLeftRatio:ratio(0,2),tendonRightRatio:ratio(10,12),bellyRatio:ratio(4,8),areaRatio:ringArea(solver.positions,6)/ringArea(mesh.rest,6),volumeRatio:r.currentVolume/r.restVolume};
@@ -40,4 +40,9 @@ function createTendonTrial(createXPBD,fixed=true){
  function advance(activation){return measure(solver.step(1/60,{iterations:60,damping:.3,activation}))}
  return {mesh,solver,advance,measure};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial};
+function createContactTrial(createXPBD,curved=false){
+ const plane=-.95,cy=-2,cz=.6,radius=1.1;
+ const contact=curved?{kind:"cylinder",cy,cz,radius,sdf:(x,y,z)=>Math.hypot(y-cy,z-cz)-radius}:{kind:"plane",plane,sdf:(x,y,z)=>y-plane};
+ return createTendonTrial(createXPBD,false,contact);
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial,createContactTrial};else globalThis.AnatomyXPBDTrial={makeMuscle,ringArea,createTrial,createActiveTrial,createTendonTrial,createContactTrial};

@@ -12,3 +12,6 @@ The target metric contracts along a normalized global rest-space fiber axis by l
 
 ## v0.4: passive tendon zones
 Optional `activeWeights` (one 0–1 weight per vertex) blend the active target metric and numerical edge compliance with `passiveCompliance`. Zero-weight edges retain rest targets; endpoints remain kinematic. A 52-vertex, 72-tetrahedron trial uses passive ends and graded transitions, with 10x lower numerical edge compliance at the passive ends. These are not material moduli or measured tendon strains. No tendon rupture, force calibration or SDF. Run `node tests/xpbd-tendon.cjs`.
+
+## v0.5: sampled SDF contact
+Optional `sdf(x,y,z)` returns finite signed distance in the same units as positions (positive outside). `contactMargin` is a clearance, `contactEpsilon` a finite-difference gradient step, and `contactTolerance` the allowed final clearance deficit. Unilateral vertex projection after each solver iteration; immovable anchors remain unchanged; invalid field samples, impossible final clearance and unsafe volume reject the entire step. Plane and cylinder demos are analytic; the UI obstacle silhouette is schematic. This is discrete vertex contact, NOT triangle/edge collision, CCD, friction, self-collision, or real skeleton SDF integration. Run `node tests/xpbd-contact.cjs`.
