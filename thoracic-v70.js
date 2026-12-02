@@ -36,10 +36,13 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  function geometry(id,L,b){return id==='right-lung'?lung(-1,L,b):id==='left-lung'?lung(1,L,b):id==='heart'?heart(L,b):diaphragm(L,b);}
  function frame(anchor,id){return [[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));}
  function map(f,p){const o=f[0].now,a=f.slice(1).map(x=>sub(x.now,o));return add(o,a.reduce((s,q,i)=>add(s,mul(q,p[i])),[0,0,0]));}
- function create(opts){const {gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render}=opts,L=layout(bones,center,lumbar,thoracic),upper=frame(anchor,L.upperBone),lower=frame(anchor,L.lowerBone),abFrame=frame(anchor,L.abdominalBone),panFrame=frame(anchor,L.pancreasBone);
+ // V149 illustrative respiratory travel in reference mm; no clinical amplitude calibration.
+ function abdominalTravel(id,lumbar,thoracic){return id===thoracic.at(-1)?8:id===lumbar[0]?6:id===lumbar[1]?3:id===lumbar[2]?1.5:0;}
+ function respiratoryAnchor(anchor,id,p,lumbar,thoracic,getBreath,frames){const a=anchor(id,p),amount=abdominalTravel(id,lumbar,thoracic);if(!amount)return a;let f=frames.get(id);if(!f){f=[anchor(id,[0,0,0]),anchor(id,[0,0,1])];frames.set(id,f);}return {rest:a.rest,get now(){return add(a.now,mul(sub(f[1].now,f[0].now),-amount*getBreath()));}};}
+ function create(opts){const {gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render}=opts,L=layout(bones,center,lumbar,thoracic),upper=frame(anchor,L.upperBone),lower=frame(anchor,L.lowerBone);
  let pulse=0,heartRunning=false,heartId=0,heartStart=null,lastHeartTick=-Infinity;let breath=0,visible=false,selection=new Set(),uploads=0,updates=0,drawCalls=0,key='',error='',running=false,animationId=0,start=null;
  const colors={'right-lung':[.68,.37,.38],'left-lung':[.68,.37,.38],heart:[.72,.23,.21],diaphragm:[.60,.31,.29]},parts=thoraxNames.map(([id])=>({id,vbo:null,ebo:null,dirty:true,geometry:null,restVolume:geometry(id,L,0).volume}));
- const abdominal=base.create({...opts,anchor:(id,p)=>{const a=anchor(id,p),f=id===L.abdominalBone?abFrame:id===L.pancreasBone?panFrame:null,amount=id===L.abdominalBone?8:3;if(!f)return a;return {rest:a.rest,get now(){return add(a.now,mul(sub(f[3].now,f[0].now),-amount*breath));}};}});
+ const respiratoryFrames=new Map();const abdominal=base.create({...opts,anchor:(id,p)=>respiratoryAnchor(anchor,id,p,lumbar,thoracic,()=>breath,respiratoryFrames)});
  const dom=typeof document==='undefined'?null:document,button=opts.thoraxButton||dom?.getElementById('thoracicV60Toggle'),slider=opts.breathSlider||dom?.getElementById('thoracicV60Breath'),output=opts.breathOutput||dom?.getElementById('thoracicV60Value'),play=opts.breathPlay||dom?.getElementById('thoracicV60Play'),status=opts.thoraxStatus||dom?.getElementById('thoracicV60Status');
  function sync(){button?.setAttribute('aria-pressed',String(visible));if(slider)slider.value=String(Math.round(breath*100));if(output)output.textContent=Math.round(breath*100)+'%';if(play){play.textContent=running?'■ Остановить дыхание':'▶ Дыхание';play.setAttribute('aria-pressed',String(running));}if(status){status.hidden=!error;status.textContent=error?'V60: '+error:'';}}
  function setBreath(b){if(!Number.isFinite(b))return false;const next=Math.round(clamp(b,0,1)*50)/50;if(next!==breath){breath=next;sync();opts.onBreath?.(breath);render();}return true;}
@@ -60,6 +63,6 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  function auditBounds(){return [...(abdominal.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'thorax'):[])];}
  function fitBounds(){update();return [...abdominal.fitBounds(),...anatomyAuditBoundsV110(parts,true,new Set(),'thorax')];}
  return {draw,auditBounds,fitBounds,setVisible:abdominal.setVisible,setThoraxVisible,setBreath,setPulse,setSelection,diagnostics,stop,stopHeart,getBreath:()=>breath,getPulse:()=>pulse};}
- return {names,thoraxNames,layout,geometry,cardiacDeform,create};
+ return {names,thoraxNames,layout,geometry,cardiacDeform,abdominalTravel,respiratoryAnchor,create};
 })(typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:typeof require==='function'?require('./abdominal-v50.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyThoracicV70;
