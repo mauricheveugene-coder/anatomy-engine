@@ -57,24 +57,30 @@ const AnatomySoftTissue=(()=>{
  // progressively instead of rotating the entire cartilage as a rigid plate.
  // Educational motion, not calibrated swallowing biomechanics.
  // Anatomy: https://pmc.ncbi.nlm.nih.gov/articles/PMC9873719/
+ // Neutral centerline follows the existing loft profiles. Bending the centerline
+ // rather than the anterior edge reduces artificial compression of the leaf.
  function epiglotticPoint(p,state){
   const u=Math.max(0,Math.min(1,state.epiglottis||0)),lift=state.lift||0,closure=state.closure||0;
-  const z=p[2],base=28,knee=47,rad=Math.PI/180,first=65*smooth(u/.65)*rad,second=30*smooth((u-.55)/.45)*rad;
-  // Bend a neutral-axis centerline by integrating its tangent. Preserve
-  // cross-sectional thickness in the local tangent frame.
-  const thetaAt=h=>-first*smooth((h-base)/9)-second*smooth((h-knee)/10);
+  const z=p[2],base=28,knee=45,rad=Math.PI/180,first=65*smooth(u/.65)*rad,second=30*smooth((u-.55)/.45)*rad;
+  const thetaAt=h=>-first*smooth((h-base)/18)-second*smooth((h-knee)/12);
+  const midY=h=>-15+11*smooth((h-base)/28);
+  const midSlope=h=>{const t=(h-base)/28;return t>0&&t<1?66*t*(1-t)/28:0;};
   const h=z-base,steps=Math.max(1,Math.ceil(Math.abs(h)/.5)),ds=h/steps;
   let cy=-15,cz=base;
-  for(let i=0;i<steps;i++){const theta=thetaAt(base+(i+.5)*ds);cy-=Math.sin(theta)*ds;cz+=Math.cos(theta)*ds;}
-  const theta=thetaAt(z),dy=p[1]+15,qy=cy+dy*Math.cos(theta),qz=cz+dy*Math.sin(theta);
+  for(let i=0;i<steps;i++){const h=base+(i+.5)*ds,theta=thetaAt(h),d=midSlope(h);cy+=(d*Math.cos(theta)-Math.sin(theta))*ds;cz+=(d*Math.sin(theta)+Math.cos(theta))*ds;}
+  // Exact rest geometry; remove midpoint quadrature drift before rotation.
+  if(u===0){cy=midY(z);cz=z;}
+  const theta=thetaAt(z),dy=p[1]-midY(z),qy=cy+dy*Math.cos(theta),qz=cz+dy*Math.sin(theta);
   const a=(2*lift+3*closure)*rad,c=Math.cos(a),s=Math.sin(a);
   return [p[0],5+(qy-5)*c-(qz-12)*s,12+(qy-5)*s+(qz-12)*c];
  }
  function cartilagePose(id,p,n,state){if(id==='epiglottis'){
   const q=epiglotticPoint(p,state),e=.01;
-  // Transform normals with the cofactor of the local deformation Jacobian.
-  const J=[0,1,2].map(k=>{const a=p.slice(),b=p.slice();a[k]+=e;b[k]-=e;const A=epiglotticPoint(a,state),B=epiglotticPoint(b,state);return A.map((x,j)=>(x-B[j])/(2*e));});
-  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],cof=[cross(J[1],J[2]),cross(J[2],J[0]),cross(J[0],J[1])],N=[0,1,2].map(k=>cof[0][k]*n[0]+cof[1][k]*n[1]+cof[2][k]*n[2]),l=Math.hypot(...N)||1;
+  // x stays unchanged; only the yz deformation needs differentiation.
+  const a=p.slice(),b=p.slice(),c=p.slice(),d=p.slice();a[1]+=e;b[1]-=e;c[2]+=e;d[2]-=e;
+  const A=epiglotticPoint(a,state),B=epiglotticPoint(b,state),C=epiglotticPoint(c,state),D=epiglotticPoint(d,state);
+  const yy=(A[1]-B[1])/(2*e),zy=(A[2]-B[2])/(2*e),yz=(C[1]-D[1])/(2*e),zz=(C[2]-D[2])/(2*e);
+  const N=[(yy*zz-yz*zy)*n[0],zz*n[1]-zy*n[2],-yz*n[1]+yy*n[2]],l=Math.hypot(...N)||1;
   return {p:q,n:N.map(x=>x/l)};
  }
   if(/arytenoid|corniculate/.test(id)){const sign=id.startsWith('left')?1:-1,a=-sign*12*state.closure*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p[0]-sign*5.1,y=p[1]-7.6;return {p:[sign*(5.1-.65*state.closure)+x*c-y*s,7.6+x*s+y*c,p[2]-2*(state.lift||0)],n:[n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]]};}
