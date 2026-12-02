@@ -1,0 +1,65 @@
+name: Engine Next independent regression
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [engine-next-modular-v3]
+permissions:
+  contents: read
+jobs:
+  next-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: release-static-v16.test.cjs
+        if: always()
+        run: node engine-next/tests/release-static-v16.test.cjs
+      - name: update-guard-next.cjs
+        if: always()
+        run: node engine-next/tests/update-guard-next.cjs
+      - name: update-retry-v17.test.cjs
+        if: always()
+        run: node engine-next/tests/update-retry-v17.test.cjs
+      - name: ligament-anatomy-c49.test.cjs
+        if: always()
+        run: node engine-next/tests/ligament-anatomy-c49.test.cjs
+      - name: fibre-caps-v17.test.cjs
+        if: always()
+        run: node engine-next/tests/fibre-caps-v17.test.cjs
+      - name: muscle-packing.cjs
+        if: always()
+        run: node engine-next/tests/muscle-packing.cjs
+      - name: layer-memory.cjs
+        if: always()
+        run: node engine-next/tests/layer-memory.cjs
+      - name: sdf-cache-memory.cjs
+        if: always()
+        run: node engine-next/tests/sdf-cache-memory.cjs
+      - name: ligament-anatomy-c50-baseline.test.cjs
+        if: always()
+        run: node engine-next/tests/ligament-anatomy-c50-baseline.test.cjs
+      - name: skeleton-transfer.cjs
+        if: always()
+        run: node engine-next/tests/skeleton-transfer.cjs
+      - name: frame-power.cjs
+        if: always()
+        run: node engine-next/tests/frame-power.cjs
+      - name: graphics-calibration.cjs
+        if: always()
+        run: node engine-next/tests/graphics-calibration.cjs
+      - name: camera-cull.cjs
+        if: always()
+        run: node engine-next/tests/camera-cull.cjs
+      - name: camera-ligament-clusters.cjs
+        if: always()
+        run: node engine-next/tests/camera-ligament-clusters.cjs
+      - name: camera-packed-layers.cjs
+        if: always()
+        run: node engine-next/tests/camera-packed-layers.cjs
+      - name: idle-refinement.cjs
+        if: always()
+        run: node engine-next/tests/idle-refinement.cjs
