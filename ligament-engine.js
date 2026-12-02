@@ -587,7 +587,7 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  function packBandRings(rings,s,segments,sides){
   const out=[];for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,A=rings[i][j],B=rings[i+1][j],C=rings[i+1][k],D=rings[i][k];out.push(...A,...D,...B,...D,...C,...B);}
-  for(let j=0;j<sides;j++){const k=(j+1)%sides;const a=[...s.a,...mul(s.u,-1)],z=[...s.z,...s.u],A=[...rings[0][j].slice(0,3),...mul(s.u,-1)],D=[...rings[0][k].slice(0,3),...mul(s.u,-1)],B=[...rings[segments][j].slice(0,3),...s.u],C=[...rings[segments][k].slice(0,3),...s.u];out.push(...a,...D,...A,...z,...B,...C);}
+  for(let j=0;j<sides;j++){const k=(j+1)%sides;const pa=rings[0][j].slice(0,3),pd=rings[0][k].slice(0,3),pb=rings[segments][j].slice(0,3),pc=rings[segments][k].slice(0,3),na=unit(cross(sub(pd,s.a),sub(pa,s.a))),nz=unit(cross(sub(pb,s.z),sub(pc,s.z))),a=[...s.a,...na],z=[...s.z,...nz],A=[...pa,...na],D=[...pd,...na],B=[...pb,...nz],C=[...pc,...nz];out.push(...a,...D,...A,...z,...B,...C);}
   return out;
  }
  // Select only a correction that preserves baseline topology quality.
@@ -782,6 +782,42 @@ const AnatomyLigaments=Object.freeze((()=>{
   }
   return best;
  }
+ // Bone-owned attachment orientation. The existing anatomical seeds remain
+ // unchanged; a nearby surface normal guides the rest footprint only when
+ // compatible with the original band direction. Soft endpoints are excluded.
+ function registerAttachments(groups,bones,vertices,anchor){
+  const frames=new Map();
+  function frame(id){if(!frames.has(id))frames.set(id,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p)));return frames.get(id);}
+  function surface(id,p){let best=Infinity,n=null;for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6){const dx=vertices[i]-p[0],dy=vertices[i+1]-p[1],dz=vertices[i+2]-p[2],d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;n=[vertices[i+3],vertices[i+4],vertices[i+5]];}}return {distance:Math.sqrt(best),normal:n&&length(n)>.5?unit(n):null};}
+  for(const [, ,g] of groups)for(const b of g.bands){
+   if(b.nuchalNodes||!b.A.rest||!b.B.rest||!b.axis.rest)continue;
+   b.attachmentFrames=[b.A,b.B].map((a,i)=>{
+    if(i===1&&(b.softTissueEndpoint||Number.isFinite(b.cartilageWeight)))return null;
+    const id=b.bones[i],q=surface(id,a.rest);if(q.distance>.5)return null;
+    return {frame:frame(id),normal:q.normal,distanceMm:q.distance};
+   });
+  }
+ }
+ function attachmentBasis(b,end,twist=0){
+  const f=b.attachmentFrames?.[end];if(!f||!b.A.rest||!b.B.rest||!b.axis.rest)return null;
+  const r=state({...b,A:{now:b.A.rest},B:{now:b.B.rest},axis:{now:b.axis.rest}}),t=unit(add(r.d,mul(r.v,b.bow*Math.PI*Math.cos(Math.PI*end))));
+  let n=f.normal;if(n&&dot(n,t)<0)n=mul(n,-1);
+  const T=n&&dot(n,t)>.75?unit(add(mul(t,.55),mul(n,.45))):t;
+  const V=unit(sub(r.v,mul(T,dot(r.v,T)))),W=unit(cross(T,V));
+  const X=add(mul(V,Math.cos(twist)),mul(W,Math.sin(twist))),Y=add(mul(W,Math.cos(twist)),mul(V,-Math.sin(twist)));
+  const F=f.frame.map(a=>a.now),rotate=p=>[0,1,2].map(k=>p[0]*(F[1][k]-F[0][k])+p[1]*(F[2][k]-F[0][k])+p[2]*(F[3][k]-F[0][k]));
+  return [unit(rotate(X)),unit(rotate(Y))];
+ }
+ function attachmentAxes(b,t,V,W,twist=0){
+  const end=t<.5?0:1,d=Math.min(t,1-t);if(d>=.18)return [V,W];
+  const fixed=attachmentBasis(b,end,twist);if(!fixed)return [V,W];
+  // Blend near the cap, preserving the existing central route. For nearly
+  // opposite directions keep the original frame to avoid a folded ring.
+  if(dot(fixed[0],V)<-.25||dot(fixed[1],W)<-.25)return [V,W];
+  const h=d/.18,k=1-h*h*(3-2*h),X=unit(add(mul(V,1-k),mul(fixed[0],k))),Y0=add(mul(W,1-k),mul(fixed[1],k)),Y=unit(sub(Y0,mul(X,dot(X,Y0))));
+  return [X,Y];
+ }
+ function elasticScale(q,t){return 1+(q-1)*Math.sin(Math.PI*t)**2;}
  // V2: differentiate broad flat bands from round cords, without expanding the
  // previous envelope or moving the bone attachment rings. Approximate, not measured footprints.
  function visualSection(b,t){
@@ -847,8 +883,8 @@ const AnatomyLigaments=Object.freeze((()=>{
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);
   const s=state(b),q=mechanics?bandMechanics(b).crossSectionScale:Math.max(.65,Math.min(1.3,Math.sqrt(b.restLength/Math.max(s.L,1)))),bow=b.bow*Math.max(.2,Math.min(1.3,1-s.strain)),rings=[];
-  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=(.62+.38*Math.sin(Math.PI*t))*(.92+.08*Math.cos(2*Math.PI*t)),scale=mechanics?1+(q-1)*Math.min(1,t*6,(1-t)*6):q,section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*flare*section.depth;
-   rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(v,depth*x),mul(w,width*y))),normal=unit(add(mul(v,x/depth),mul(w,y/width)));return [...pos,...normal];}));
+  for(let i=0;i<=segments;i++){const t=i/segments,center=add(add(s.a,mul(s.d,t)),mul(s.v,bow*Math.sin(Math.PI*t))),tangent=unit(add(s.d,mul(s.v,bow*Math.PI*Math.cos(Math.PI*t)))),v=unit(sub(s.v,mul(tangent,dot(s.v,tangent)))),w=unit(cross(tangent,v)),flare=.88+.12*Math.sin(Math.PI*t)**2,scale=elasticScale(q,t),section=visualSection(b,t),profile=b.surfaceProfile,profileScale=profile?1+(scale-1)*Math.min(1,t*5,(1-t)*5):scale,profileFlare=profile?(profile.continuous?1:1-.10*Math.sin(Math.PI*t)**2):flare,width=profile?((1-t)*profile.widthA+t*profile.widthB)*profileScale*profileFlare:b.width*scale*flare*section.width,depth=profile?((1-t)*profile.depthA+t*profile.depthB)*profileScale*profileFlare:b.depth*scale*flare*section.depth;
+   const [X,Y]=attachmentAxes(b,t,v,w);rings.push(Array.from({length:sides},(_,j)=>{const a=2*Math.PI*j/sides,x=Math.cos(a),y=Math.sin(a),pos=add(center,add(mul(X,depth*x),mul(Y,width*y))),normal=unit(add(mul(X,x/depth),mul(Y,y/width)));return [...pos,...normal];}));
   }
   const audited=typeof push?.penetration==='function';
   const original=audited?rings.map(r=>r.map(p=>p.slice())):null;
@@ -1255,7 +1291,7 @@ function createAxialEnds(bones,vertices,anchor){
 
 // Stage 10: thoracic bands registered in local rib/vertebral surface regions.
 // No direct bone-to-sternum shortcut: sternocostal bands use blended costal cartilage anchors.
-function createThorax(bones,vertices,anchor,thoracic,cartilageData){
+function createThorax(bones,vertices,anchor,thoracic,cartilageData,cartilageMeshes=[]){
  const bands=[],errors=[],cache=new Map();
  function pts(id){if(!cache.has(id)){const a=[];for(let i=bones[id][6]*6;i<(bones[id+1]?.[6]??vertices.length/6)*6;i+=6)a.push([vertices[i],vertices[i+1],vertices[i+2]]);cache.set(id,a);}return cache.get(id);}
  function nearestPoint(id,p,filter=()=>true){
@@ -1304,14 +1340,14 @@ function createThorax(bones,vertices,anchor,thoracic,cartilageData){
      const id='R'+(n+1)+'-SC-'+(dir<0?'A':'P');
      try{
       if(!m)throw Error('Missing costal cartilage');
-      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.v.slice(i,i+3),w:m.v[i+3]});
+      const cp=[];for(let i=0;i<m.v.length;i+=4)if(m.v[i+3]>=.85)cp.push({p:m.v.slice(i,i+3),w:m.v[i+3],index:i/4});
       if(!cp.length)throw Error('No medial cartilage vertices');
       const mid=cp.reduce((a,q)=>add(a,q.p),[0,0,0]).map(x=>x/cp.length);
       const target=add(mid,[sign*5,dir*5,0]);
       const q=cp.reduce((best,p)=>!best||length(sub(p.p,target))<length(sub(best.p,target))?p:best,null);
       const a=nearestPoint(198,add(q.p,[-sign*5,dir*2,0]));
       const ribA=anchor(rib,q.p),sternA=anchor(198,q.p),w=q.w;
-      const B={rest:q.p.slice(),get now(){return add(mul(ribA.now,1-w),mul(sternA.now,w));}};
+      const mesh=cartilageMeshes.find(x=>x.id===m.id);const B={rest:q.p.slice(),get now(){return mesh?AnatomyCartilage.point(mesh,q.index):add(mul(ribA.now,1-w),mul(sternA.now,w));}};
       addBand(id,dir<0?'Передняя лучистая грудино-рёберная':'Задняя лучистая грудино-рёберная',side,198,rib,a,{point:q.p,distance:length(sub(q.p,target))},3.5,1.05,1,B);
       bands[bands.length-1].cartilageWeight=w;
      }catch(error){errors.push({side,id,message:String(error.message||error)});}
@@ -1536,6 +1572,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
