@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.9-modular-v21",
+  "version": "0.2.10-modular-v22",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -212,7 +212,9 @@
     "sdf-regions.js",
     "tests/layer-memory.cjs",
     "tests/sdf-cache-memory.cjs",
-    "tests/skeleton-transfer.cjs"
+    "tests/skeleton-transfer.cjs",
+    "tests/frame-power.cjs",
+    "tests/graphics-calibration.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -590,6 +592,32 @@
       "syntax": "renderer and engine parsed",
       "browser": "not run",
       "iphone": "not measured"
+    },
+    "v22": {
+      "metrics": {
+        "tests/frame-power.cjs": {
+          "proMotion": 301,
+          "normal": 300,
+          "economy": 151,
+          "baseline120": 600,
+          "adaptiveFactor": 1,
+          "idleDraws": 0,
+          "hiddenDraws": 0
+        },
+        "tests/graphics-calibration.cjs": {
+          "slow": 0.65,
+          "fast": 1.2,
+          "limited": 1,
+          "pose": 1,
+          "normal": 1,
+          "pixelCases": 256,
+          "slowBudget": 422500,
+          "fastBudget": 780000
+        }
+      },
+      "syntax": "renderer and engine parsed",
+      "browser": "not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -606,7 +634,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 baseline execution; GPU dental, MP12–MP14 remaining; root CI and device checks"
+    "C50 baseline execution; GPU dental, MP14 extended culling and idle refinement remaining; root CI and device checks"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
