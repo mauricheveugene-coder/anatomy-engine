@@ -1,0 +1,5 @@
+# Shared Geometry Guard 0.1
+
+Offline shared guard for existing Studio surface-fit, not a second sculptor. The guard checks fixed-topology, closed, consistently oriented meshes and per-component signed volume against the session baseline. It protects explicitly supplied vertex landmark indices and cumulative vertex displacement. Rejected steps do not mutate the accepted session. Default limits: 0.3 mm displacement, 0.5% per-component volume change; experimental engineering defaults, not anatomical tolerances. Supply appropriate limits and registered landmarks for each tissue. No proof of self-intersection absence, collision clearance, anatomical accuracy or topology-changing remeshing. Open surfaces require a different policy. No runtime iPhone integration. No third-party dependencies added.
+
+Run: node engine-next/tests/geometry-guard.cjs and node engine-next/tests/studio-surface-fit.cjs. The original Auto Sculpt port preserves source blobs; kidney source was already in Next. Do not silently import later root changes; audit and test each module before synchronizing. Skeleton 24 not yet loaded or changed by this patch.

@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');const {createGeometryGuard,createSculptSession}=require('../studio/geometry-guard.js');
+const v=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],f=[0,2,1,0,1,3,0,3,2,1,2,3],clone=v=>v.map(p=>p.slice());
+assert(createGeometryGuard(v,f).check(v).ok);
+let c=clone(v);c[0][0]=.01;assert.equal(createGeometryGuard(v,f,{pins:[0]}).check(c).reason,'landmark-moved');
+assert.equal(createGeometryGuard(v,f).check(v.map(p=>[p[0]+.31,p[1],p[2]])).reason,'cumulative-displacement');
+c=clone(v);c[3][2]=.95;assert.equal(createGeometryGuard(v,f).check(c).reason,'component-volume');
+assert(createGeometryGuard(v,f).check(v.map(p=>[p[0]+.1,p[1],p[2]])).ok);
+assert.throws(()=>createGeometryGuard(v,f.slice(3)));
+const fit={step:current=>({ok:true,vertices:current.map(p=>[p[0]+.4,p[1],p[2]]),before:{symmetricRms:2},after:{symmetricRms:1}})};
+const s=createSculptSession(fit,v,f);assert(!s.step().ok);assert.deepEqual(s.vertices,v);
+console.log('PASS 7 geometry guard cases');
