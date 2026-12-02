@@ -1,4 +1,4 @@
-// Engine Sculpt Bridge 0.1.0; original, offline, shared world-space snapshots in mm.
+// Engine Sculpt Bridge 0.2.0; original, offline, shared world-space snapshots in mm.
 function createSculptBridge(snapshot,options={}){
  const {smartRelax=(typeof module!=='undefined'&&module.exports?require('./smart-relax.js').smartRelax:globalThis.AnatomySmartRelax.smartRelax)}=options;
  const kinds=new Set(['skeleton','muscle','tendon','ligament','cartilage','organ','vessel','nerve','lymph','fat']);
@@ -50,6 +50,35 @@ function createSculptBridge(snapshot,options={}){
  // A patch for explicit engine review, never a live mutation.
  return {ok:true,target:payload.target,vertices:payload.vertices.map(p=>p.slice()),tri:payload.tri.slice(),requiresEngineReview:true,requiresContactAndPoseValidation:true};
  }
- return {propose,prepareCommit};
+
+// All supplied engine kinds review a changed world-space snapshot; dependencies
+// are transitively recorded. SDF and pose validation are mandatory for every edit.
+function reviewProposal(proposal,readSnapshot,reviewers){
+ const payload=issued.get(proposal);
+ if(!payload)return {ok:false,reason:'unknown-proposal'};
+ if(typeof readSnapshot!=='function'||!reviewers||typeof reviewers!=='object')return {ok:false,reason:'invalid-review-input'};
+ const read=()=>{try{return prepareCommit(proposal,readSnapshot());}catch(e){return {ok:false,reason:'snapshot-read-failed'};}};
+ const staged=read();if(!staged.ok)return staged;
+ const id=payload.target,visited=new Set([id]),edges=[...baseline.anchors.map(a=>[a.owner,a.target]),...baseline.contacts.map(c=>[c.a,c.b])];
+ let changed=true;while(changed){changed=false;for(const [a,b] of edges){if(visited.has(a)!==visited.has(b)){visited.add(a);visited.add(b);changed=true;}}}
+ const affected=[...visited].sort();
+ const required=[...new Set([...baseline.meshes.values()].map(m=>m.kind).concat(['sdf','pose']))].sort();
+ const missing=required.filter(k=>!Object.prototype.hasOwnProperty.call(reviewers,k)||typeof reviewers[k]!=='function');
+ if(missing.length)return {ok:false,reason:'missing-reviewers',missing,affected};
+ const before=baseline.meshes.get(id).vertices;
+ for(const a of baseline.anchors){const pins=a.target===id?a.vertices:a.owner===id?a.ownerVertices:[];for(const i of pins)if(staged.vertices[i].some((x,k)=>x!==before[i][k]))return {ok:false,reason:'attachment-moved',vertex:i};}
+ const checks=[];
+ // Each reviewer receives private copies, and must return explicit synchronous
+ // approval tied to the exact source revision and pose. No cache is changed here.
+ for(const k of required){
+ const context={engine:k,target:id,sourceRevision:baseline.revision,poseId:baseline.poseId,affected:affected.slice(),patch:{vertices:staged.vertices.map(p=>p.slice()),tri:staged.tri.slice()},snapshot:{units:'mm',space:'world',revision:baseline.revision,poseId:baseline.poseId,meshes:[...baseline.meshes.values()].map(m=>({...m,vertices:m.vertices.map(p=>p.slice()),tri:m.tri.slice()})),attachments:baseline.anchors.map(a=>({...a,vertices:a.vertices.slice(),ownerVertices:a.ownerVertices.slice()})),contacts:baseline.contacts.map(c=>({...c}))}};
+ let r;try{r=reviewers[k](context);}catch(e){return {ok:false,reason:'review-error',engine:k,checks};}
+ if(!r||r.ok!==true||r.sourceRevision!==baseline.revision||r.poseId!==baseline.poseId)return {ok:false,reason:'review-rejected',engine:k,checks};
+ checks.push(k);
+ const fresh=read();if(!fresh.ok)return {...fresh,checks};
+ }
+ return {ok:true,target:id,affected,reviewedEngines:checks,sourceRevision:baseline.revision,poseId:baseline.poseId,patch:{vertices:staged.vertices.map(p=>p.slice()),tri:staged.tri.slice()},requiresAtomicApply:true,requiresCacheRebuild:true,runtimeIntegration:false};
+}
+ return {propose,prepareCommit,reviewProposal};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createSculptBridge};else globalThis.AnatomySculptBridge={createSculptBridge};
