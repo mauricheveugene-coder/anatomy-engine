@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const {create,createRuntime}=require('../anatomy-module-host.js');
+let t=0;const h=create(()=>++t),snap=h.snapshot();assert.equal(snap.modules.length,14);
+for(const m of snap.modules)for(const d of m.dependencies)assert(snap.order.indexOf(d)<snap.order.indexOf(m.id));
+let rev=1;h.provide('poseRevision',()=>rev);assert.equal(h.read('poseRevision'),1);rev++;assert.equal(h.read('poseRevision'),2);
+assert.equal(h.run('muscle',()=>42),42);assert.equal(h.snapshot().modules.find(m=>m.id==='muscle').metrics,null);
+h.configure({profile:true});h.run('muscle',()=>7);assert.throws(()=>h.run('ligament',()=>{throw Error('original');}),/original/);
+assert.equal(h.snapshot().modules.find(m=>m.id==='muscle').metrics.calls,1);assert.equal(h.snapshot().modules.find(m=>m.id==='ligament').metrics.errors,1);
+h.reset();assert(h.snapshot().modules.every(m=>!m.observed));
+assert.throws(()=>createRuntime([['a','A','planned',['b'],[]],['b','B','planned',['a'],[]]]),/cycle/);
+console.log('PASS modular host');
