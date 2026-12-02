@@ -41,3 +41,38 @@ if(!r2.reviewers.ligament(c2).ok)throw Error('unchanged footprint');
 c2.patch.vertices[2][2]=.01;if(r2.reviewers.ligament(c2).ok)throw Error('moving any face vertex must fail');
 a2.A.surfaceAnchor.revision='old';if(ligamentBonePins(b2,[a2]).complete)throw Error('stale face metadata must not fall back');
 console.log('surface integration assertions: 4');
+
+function footprintTests(fn){
+ const b={revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[2,0,0],[3,0,0],[2,1,0],[0,-1,0]],tri:[0,1,2,2,1,3,4,5,6,0,7,1,1,2,3,0,1,7,2,1,7,2,1,0]};
+ const a={revision:'r1',face:0,footprintFaces:[0,1]};let n=0;
+ const eq=(x,label)=>{if(!x)throw Error(label);n++};
+ eq(fn(b,a)?.vertices.join(',')==='0,1,2,3','connected union');
+ eq(fn(b,{...a,footprintFaces:[1,0]})?.faces.join(',')==='0,1','deterministic order');
+ eq(fn(b,{...a,footprintFaces:[0,1,3]})?.vertices.join(',')==='0,1,2,3,7','three faces');
+ eq(!fn(b,{...a,revision:'r0'}),'stale');
+ eq(!fn(b,{...a,footprintFaces:[]}),'empty');
+ eq(!fn(b,{...a,footprintFaces:[1]}),'missing anchor');
+ eq(!fn(b,{...a,footprintFaces:[0,0]}),'duplicate face');
+ eq(!fn(b,{...a,footprintFaces:[0,99]}),'invalid index');
+ eq(!fn(b,{...a,footprintFaces:[0,2]}),'disconnected');
+ eq(!fn(b,{...a,footprintFaces:[0,4]}),'same direction edge');
+ eq(!fn(b,{...a,footprintFaces:[0,1,6]}),'non-manifold edge');
+ eq(!fn(b,{...a,footprintFaces:[0,7]}),'duplicate triangle');
+ eq(!fn({...b,vertices:b.vertices.map((p,i)=>i===3?[.5,.5,0]:p)},a),'degenerate');
+ eq(!fn(b,{...a,footprintFaces:Array(4097).fill(0)}),'size cap');
+ eq(!fn(b,{...a,footprintFaces:[0,5]}),'bad winding');
+ eq(fn(b,{...a,footprintFaces:[0]})?.vertices.length===3,'single face supported');
+ return n;
+}
+const {attachmentFootprintPins}=require('../studio/sculpt-native-adapters.js');
+console.log('footprint helper assertions:',footprintTests(attachmentFootprintPins));
+const b3={id:'bone:1',boneId:1,revision:'r1',vertices:[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[2,2,0]],tri:[0,1,2,2,1,3]};
+const a3={id:'footprint',bones:[1,0],A:{now:[.25,.25,0],surfaceAnchor:{revision:'r1',face:0,weights:[.5,.25,.25],footprintFaces:[0,1]}}};
+const r3=createBoneReview({bone:b3,bands:[a3],manifest});
+if(!r3.anchors.complete||r3.anchors.pins.join(',')!=='0,1,2,3')throw Error('footprint adapter union');
+const c3={target:b3.id,sourceRevision:'r1',poseId:'rest',patch:{vertices:b3.vertices.map(p=>p.slice()),tri:b3.tri.slice()}};
+c3.patch.vertices[4][2]=.01;if(!r3.reviewers.ligament(c3).ok)throw Error('outside footprint remains editable');
+c3.patch.vertices[3][2]=.01;if(r3.reviewers.ligament(c3).ok)throw Error('adjacent footprint vertex blocked');
+a3.A.surfaceAnchor.footprintFaces=[1];if(ligamentBonePins(b3,[a3]).complete)throw Error('invalid explicit footprint no fallback');
+if(r3.reviewers.sdf(c3).ok)throw Error('SDF gate preserved');
+console.log('footprint integration assertions: 5');
