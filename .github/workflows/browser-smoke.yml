@@ -45,3 +45,4 @@ jobs:
           node engine-next/tests/graphics-calibration.cjs
           node engine-next/tests/camera-cull.cjs
           node engine-next/tests/camera-ligament-clusters.cjs
+          node engine-next/tests/camera-packed-layers.cjs

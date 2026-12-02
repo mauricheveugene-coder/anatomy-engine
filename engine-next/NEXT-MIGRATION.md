@@ -86,3 +86,6 @@ Adapt MP12 demand-driven scheduler and MP13 bounded automatic graphics calibrati
 
 ## 0.2.11 — Modular V23
 MP14 partial: conservative projected bounds for seven vascular, nervous, lymphatic and abdominal/thoracic modules before buffer allocation/upload; existing route caches retained, geometry and physics still computed. Ligament triangle hierarchy and material-range clipping, invalidated on memory eviction. Extended dynamic culling at all zoom levels. Query cameraCull=0 disables the new paths (existing c20 remains). Synthetic checks: 1000 objects, 890 rejected, reentry/indexed/rigid bounds and material ranges passed; dirty cluster refit, reentry and invalid-bound fail-open passed. Browser/device validation pending, no publication. Other MP14 paths not yet ported.
+
+## 0.2.12 — Modular V24
+MP14 extension: atlas and preview muscles, jaw and face, skin, soft tissue (eyes/cartilage), ear, airway indexed subparts and digestive route geometry. Existing CPU deformation, contact and organ routing retained; most new paths suppress draw calls only, digestive gate precedes upload. Existing CPU dental cache and dynamic culling retained; GPU dental not ported. 40 synthetic packed/indexed bounds, reentry and fail-open cases passed; seven runtime files parsed. Browser/device validation and publication pending; PR reported nonmergeable at start.
