@@ -1,3 +1,4 @@
+const DentalCore=typeof module!=='undefined'?require('./dental-core.js'):AnatomyDentalCore;
 // Rigid dentition, attached to native jaw frames. Source geometry: BodyParts3D, CC BY 4.0.
 const AnatomyDental=Object.freeze({
  create(data,anchor){const frames=new Map(),groups=new Map(),fields=[],teeth=[];
@@ -15,6 +16,9 @@ const AnatomyDental=Object.freeze({
  }
  return {fields,teeth,groups,vertexCount:teeth.reduce((n,t)=>n+t.rest.length/6,0)};
  },
- transform(frame,p,normal=false){const o=frame[0].now,u=frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k]));return [0,1,2].map(k=>(normal?0:o[k])+p[0]*u[0][k]+p[1]*u[1][k]+p[2]*u[2][k]);},
- vertices(state){const out=new Float32Array(state.vertexCount*6);let off=0;for(const group of state.groups.values()){const frame=group[0].frame,o=frame[0].now,u=frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k]));for(const t of group){const a=t.rest;for(let i=0;i<a.length;i+=6){for(let k=0;k<3;k++){out[off+k]=o[k]+u[0][k]*a[i]+u[1][k]*a[i+1]+u[2][k]*a[i+2];out[off+3+k]=u[0][k]*a[i+3]+u[1][k]*a[i+4]+u[2][k]*a[i+5];}off+=6;}}}return out;}
+ transform: DentalCore.transform,
+ createCache: DentalCore.createCache,
+ vertices(state){return DentalCore.createCache(state).update().data;}
 });
+
+if(typeof module!=='undefined')module.exports=AnatomyDental;
