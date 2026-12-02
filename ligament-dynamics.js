@@ -1,0 +1,41 @@
+// Original experimental ligament dynamics. Relative indices, not forces or clinical limits.
+'use strict';
+function createSolver(){
+ const state=new Map();let previousTime=null;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const toe=e=>e<=0?0:e<.06?e*e/.12:e-.03;
+ function step({keys,lengths,time,elasticity=1}){
+  if(keys.length*2!==lengths.length||!Number.isFinite(time))throw Error('Invalid ligament snapshot');
+  const dt=previousTime===null?0:clamp((time-previousTime)/1000,0,.25);
+  previousTime=time;const active=new Set(keys),values=new Float32Array(keys.length*5);
+  for(const key of state.keys())if(!active.has(key))state.delete(key);
+  for(let i=0;i<keys.length;i++){
+   const L=lengths[2*i],R=lengths[2*i+1],j=i*5;
+   if(!(Number.isFinite(L)&&Number.isFinite(R)&&L>0&&R>0)){values[j+3]=1;state.delete(keys[i]);continue;}
+   const e=L/R-1,eq=toe(e),old=state.get(keys[i]),relaxed=old&&dt>0?eq+(old.relaxed-eq)*Math.exp(-dt/.18):eq;
+   const rate=old&&dt>0?clamp((e-old.e)/dt,-10,10):0;
+   const tension=e>0?Math.max(0,elasticity*(eq+.65*(eq-relaxed))):0;
+   state.set(keys[i],{e,relaxed});
+   values[j]=e;values[j+1]=tension;values[j+2]=rate;values[j+3]=clamp(Math.sqrt(R/L),.65,1.3);values[j+4]=Math.round(4*clamp(tension/.09,0,1));
+  }return values;
+ }
+ return {step,reset(){state.clear();previousTime=null;}};
+}
+function sampleLength(b){
+ const path=b.path||b.nuchalNodes||[b.A,b.B];
+ const sum=k=>{let total=0;for(let i=1;i<path.length;i++){const a=path[i-1]?.[k],z=path[i]?.[k];if(!a||!z)return NaN;total+=Math.hypot(z[0]-a[0],z[1]-a[1],z[2]-a[2]);}return total;};
+ return [sum('now'),sum('rest')];
+}
+function createClient(onResult,onError){
+ let worker=null,enabled=false,pending=null,inFlight=false,timer=null,last=-Infinity,generation=0,sequence=0,submitted=0,completed=0,coalesced=0,latest=null;
+ function stop(){generation++;if(timer!==null)clearTimeout(timer);timer=null;worker?.terminate();worker=null;pending=null;inFlight=false;latest=null;last=-Infinity;}
+ function fail(e){stop();enabled=false;onError?.(String(e?.message||e));}
+ function pump(){if(!enabled||!pending||inFlight)return;const delay=Math.max(0,33-(performance.now()-last));if(delay>0){if(timer===null)timer=setTimeout(()=>{timer=null;pump();},delay);return;}
+  if(!worker){try{worker=new Worker('./ligament-dynamics.js');const epoch=generation;worker.onmessage=e=>{if(epoch!==generation)return;inFlight=false;const result=e.data;if(result.error){fail(result.error);return;}completed++;latest=result;onResult?.(result);pump();};worker.onerror=fail;}catch(e){fail(e);return;}}
+  const job=pending;pending=null;inFlight=true;last=performance.now();submitted++;try{worker.postMessage(job,[job.lengths.buffer]);}catch(e){fail(e);}
+ }
+ return {setEnabled(value){stop();enabled=!!value;},submit(keys,lengths,elasticity){if(!enabled)return;if(pending)coalesced++;pending={keys,lengths,elasticity,time:performance.now(),sequence:++sequence};pump();},stats(){return {enabled,active:!!worker,inFlight,submitted,completed,coalesced,latest};}};
+}
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){const solver=createSolver();self.onmessage=e=>{try{const {keys,sequence}=e.data,values=solver.step(e.data);self.postMessage({keys,sequence,values},[values.buffer]);}catch(e){self.postMessage({error:String(e.message||e)});}};}
+else if(typeof window!=='undefined')window.AnatomyLigamentDynamics=Object.freeze({createClient,sampleLength});
+if(typeof module!=='undefined')module.exports={createSolver,sampleLength};
