@@ -145,3 +145,23 @@ async function sparseAttachmentTests(){
  console.log('PASS sparse worker transfer, dense equivalence, incident-face counts, guard equivalence, invalid input, latest-only queue and legacy compatibility');
 }
 sparseAttachmentTests().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function protectedBrushTests(){
+ const {createProtectedBrushPreview,protectedBrushFixture}=require('../studio/protected-brush.js');
+ const {bone,pins}=protectedBrushFixture(),ctl=createAttachmentWorkerController(factory);let frame,frames=0;
+ assert((await ctl.init({bone,pins,options:{widthMm:6}})).ok);
+ const bridge=createProtectedBrushPreview(bone,ctl,v=>{frame=v;frames++;});
+ const brush=(x,z=.4)=>({center:[x,0,0],radiusMm:5,displacement:[0,0,z]});
+ try{
+  const a=await bridge.brush(brush(-12));assert(a.ok&&a.checkedFaces>0);const left=bone.vertices.findIndex(p=>p[0]===-12&&p[1]===0);assert(frame[left][2]>0);
+  const b=await bridge.brush(brush(12));assert(b.ok);assert.deepEqual(frame[left],bone.vertices[left]);const right=bone.vertices.findIndex(p=>p[0]===12&&p[1]===0);assert(frame[right][2]>0);
+  const pin=await bridge.brush(brush(0));assert(pin.ok);for(const j of pins)assert.deepEqual(frame[j],bone.vertices[j]);
+  const pending=bridge.brush(brush(12));bridge.reset();assert.deepEqual(frame,bone.vertices);assert.equal((await pending).reason,'superseded');assert.deepEqual(frame,bone.vertices);
+  const p1=bridge.brush(brush(-12)),p2=bridge.brush(brush(12));assert.equal((await p1).reason,'superseded');assert((await p2).ok);assert.deepEqual(frame[left],bone.vertices[left]);
+  assert.equal((await bridge.brush({radiusMm:-1})).reason,'invalid-brush');assert.deepEqual(frame,bone.vertices);
+  const pending2=bridge.brush(brush(12));bridge.close();assert.equal((await pending2).reason,'superseded');assert.deepEqual(frame,bone.vertices);
+  assert.equal((await bridge.brush(brush(12))).reason,'brush-closed');
+ }finally{bridge.close();}
+ console.log('PASS protected brush fixture, local restoration, fixed pins, latest-only, reset and close; frames='+frames);
+}
+protectedBrushTests().catch(e=>{console.error(e);process.exitCode=1;});
