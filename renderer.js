@@ -20,6 +20,20 @@ chooseBoneLod(levels,pixelsPerMm,span,mag,selected,previous=0){if(!levels||selec
 // must be sorted, disjoint and aligned to the packed triangle stride.
 uploadPlan(length,previousLength,ranges){if(!Array.isArray(ranges)||length!==previousLength)return null;const merged=[];let total=0,last=0;for(const range of ranges){const {start,end}=range;if(!Number.isInteger(start)||!Number.isInteger(end)||start<last||start>=end||end>length||start%18||end%18)return null;total+=end-start;const prior=merged[merged.length-1];if(prior&&prior.end===start)prior.end=end;else merged.push({start,end});last=end;}return total>length*.60||merged.length>32?null:merged;},
 uploadPacked(gl,data,previousLength,ranges){const plan=this.uploadPlan(data.length,previousLength,ranges);if(plan===null){gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);return {bytes:data.byteLength,calls:1,full:true};}let bytes=0;for(const {start,end} of plan){const part=data.subarray(start,end);gl.bufferSubData(gl.ARRAY_BUFFER,start*data.BYTES_PER_ELEMENT,part);bytes+=part.byteLength;}return {bytes,calls:plan.length,full:false,plan};},
+// Indexed bone vertices are six floats each, not packed triangles.
+uploadBonePose(gl,pose,bones,previous,current,forceFull=false){
+ const ranges=[];let total=0;
+ if(!forceFull)for(let i=0;i<bones.length;i++){
+  if(!previous[i]&&!current[i])continue;
+  const start=bones[i][6]*6,end=i+1<bones.length?bones[i+1][6]*6:pose.length;
+  if(end<=start)continue;
+  total+=end-start;const prior=ranges[ranges.length-1];
+  if(prior&&prior.end===start)prior.end=end;else ranges.push({start,end});
+ }
+ if(forceFull||total>pose.length*.6||ranges.length>32){gl.bufferSubData(gl.ARRAY_BUFFER,0,pose);return {bytes:pose.byteLength,calls:1,full:true};}
+ for(const {start,end} of ranges)gl.bufferSubData(gl.ARRAY_BUFFER,start*pose.BYTES_PER_ELEMENT,pose.subarray(start,end));
+ return {bytes:total*pose.BYTES_PER_ELEMENT,calls:ranges.length,full:false};
+},
 // Conservative contiguous triangle clusters for dynamic render buffers.
 refitLeaf(data,c){const {lo,hi}=c;lo.fill(Infinity);hi.fill(-Infinity);c.finite=true;for(let i=c.first*6;i<(c.first+c.count)*6;i+=6)for(let k=0;k<3;k++){const x=data[i+k];if(!Number.isFinite(x)){c.finite=false;continue;}if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}},
 refitGroup(clusters,g){const {lo,hi}=g;lo.fill(Infinity);hi.fill(-Infinity);g.finite=true;for(let i=g.start;i<g.end;i++){const c=clusters[i];g.finite=g.finite&&c.finite;for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],c.lo[k]);hi[k]=Math.max(hi[k],c.hi[k]);}}},
