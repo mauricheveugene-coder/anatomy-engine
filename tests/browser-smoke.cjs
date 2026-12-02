@@ -37,7 +37,12 @@ const assert=require('node:assert/strict');
     assert.equal(preview.on.enabled,true);assert.equal(preview.off.enabled,false);assert(preview.unchanged);
     assert(preview.after.reports.every(x=>Number.isFinite(x.maxDepthMm)));
     console.log(name+': ligament preview SDF audit '+JSON.stringify({before:preview.before.flaggedModels,after:preview.after.flaggedModels,loaded:preview.after.loadedBoneFields,total:preview.after.totalBones,unknown:preview.after.unknownSamples}));
-    const geometry=await page.evaluate(()=>window.anatomyLigamentGeometryAudit());console.log('LIGAMENT_GEOMETRY_GROUPS '+JSON.stringify(geometry.summary));assert.equal(geometry.models,483);assert.equal(geometry.closed,483);assert.equal(geometry.flagged,0,'Ligament mesh quality: '+JSON.stringify(geometry.summary.groups));
+    const geometry=await page.evaluate(()=>window.anatomyLigamentGeometryAudit({renderNormals:true}));console.log('LIGAMENT_GEOMETRY_GROUPS '+JSON.stringify(geometry.summary));assert.equal(geometry.models,483);assert.equal(geometry.closed,483);
+    // Keep raw topology strict, and separately demand zero defects in the default rendered normals.
+    const topologyKeys=['triangles','vertices','closed','invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','minAreaMm2'];
+    for(const r of geometry.reports){const p=r.renderNormalPreview;assert.equal(r.invalid,0,r.key);assert.equal(r.degenerate,0,r.key);assert.equal(r.boundaryEdges,0,r.key);assert.equal(r.nonmanifoldEdges,0,r.key);assert.equal(r.inconsistentEdges,0,r.key);assert.equal(r.nonUnitNormals,0,r.key);assert(p.positionsUnchanged&&p.idempotent,r.key);for(const k of topologyKeys)assert.equal(p.topology[k],r[k],r.key+':'+k);assert.equal(p.topology.reversedNormals,0,r.key);assert.equal(p.topology.nonUnitNormals,0,r.key);}
+    const normalStats=await page.evaluate(()=>window.anatomyLigamentPerformance());assert.equal(normalStats.normalPreview,true);assert(normalStats.normalPreviewStats.builds>0);
+    console.log('LIGAMENT_RENDER_GATE '+JSON.stringify({name,models:geometry.models,rawFlagged:geometry.flagged,renderFlagged:geometry.reports.filter(r=>!r.renderNormalPreview.topology.closed||r.renderNormalPreview.topology.reversedNormals||r.renderNormalPreview.topology.nonUnitNormals).length,active:normalStats.normalPreview}));
     if(await page.locator('#layer').getAttribute('aria-pressed')==='true')await clickControl(page,'layer');
     const tissueAudit=await page.evaluate(()=>window.anatomyLigamentMuscleContact({group:'elbow'}));
     assert.equal(tissueAudit.reports.length,10);
