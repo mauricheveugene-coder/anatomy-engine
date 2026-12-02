@@ -7,16 +7,19 @@ function rebuildSdfPreview(mesh,F,G,{stepMm=2,quantizationMm=.125,paddingMm=4,ma
  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
  for(const p of v)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);}
  const origin=lo.map(x=>Math.floor((x-paddingMm)/stepMm)*stepMm),dims=hi.map((x,k)=>Math.ceil((x+paddingMm-origin[k])/stepMm)+1),count=dims.reduce((a,b)=>a*b,1);
- if(!origin.every(Number.isFinite)||!dims.every(x=>Number.isSafeInteger(x)&&x>=3)||!Number.isSafeInteger(count)||count>maxSamples||count*(tri.length/3)>maxSignWork)throw Error('Field work budget exceeded');
+ if(!origin.every(Number.isFinite)||!dims.every(x=>Number.isSafeInteger(x)&&x>=3)||!Number.isSafeInteger(count)||count>maxSamples)throw Error('Field work budget exceeded');
  const fit=F.createSurfaceFit(v,tri),samples=new Int16Array(count);
  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sub=(a,b)=>a.map((x,k)=>x-b[k]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
- let inside=0,outside=0,surface=0,maxQuantizationErrorMm=0;
+ let inside=0,outside=0,surface=0,maxQuantizationErrorMm=0,windingSamples=0,boundsSkipped=0,signWork=0;
  for(let z=0,i=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++,i++){
   const p=[origin[0]+x*stepMm,origin[1]+y*stepMm,origin[2]+z*stepMm],d=fit.nearest(p).distance;
   if(!Number.isFinite(d))throw Error('Invalid distance');
   let signed=0;
   if(d<=1e-9)surface++;
+  else if(p.some((x,k)=>x<lo[k]||x>hi[k])){signed=d;outside++;boundsSkipped++;}
   else{
+   if(signWork+tri.length/3>maxSignWork)throw Error('Field sign work budget exceeded');
+   signWork+=tri.length/3;windingSamples++;
    let angle=0;
    for(let j=0;j<tri.length;j+=3){const a=sub(v[tri[j]],p),b=sub(v[tri[j+1]],p),c=sub(v[tri[j+2]],p),la=Math.hypot(...a),lb=Math.hypot(...b),lc=Math.hypot(...c);
     angle+=2*Math.atan2(dot(a,cross(b,c)),la*lb*lc+dot(a,b)*lc+dot(b,c)*la+dot(c,a)*lb);}
@@ -29,6 +32,6 @@ function rebuildSdfPreview(mesh,F,G,{stepMm=2,quantizationMm=.125,paddingMm=4,ma
   if(q===0&&signed!==0)throw Error('Sign lost in quantization; use finer resolution');
   samples[i]=q;maxQuantizationErrorMm=Math.max(maxQuantizationErrorMm,Math.abs(q*quantizationMm-signed));
  }
- return {ok:true,previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,origin,dims,stepMm,quantizationMm,samples,inside,outside,surface,maxQuantizationErrorMm,selfIntersectionsVerified:false};
+ return {ok:true,previewOnly:true,readyForCommit:false,sourceRevision:mesh.revision,origin,dims,stepMm,quantizationMm,samples,inside,outside,surface,windingSamples,boundsSkipped,signWork,maxQuantizationErrorMm,selfIntersectionsVerified:false};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={rebuildSdfPreview};else globalThis.AnatomySdfPreview={rebuildSdfPreview};
