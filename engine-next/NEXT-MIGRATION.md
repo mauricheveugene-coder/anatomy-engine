@@ -74,3 +74,6 @@ Port MP9 exact fibre/tendon caches and selected MP graphics profiles, pixel budg
 
 ## 0.2.7 — Modular V19 (partial)
 Port MP10 exact post-contact muscle packing and partial GPU transfer from upstream, preserving Next muscle audit. Synthetic CPU/mock GPU regression: {"frames":80,"checks":6696000,"packed":97,"reused":1143,"reusePercent":92.1774193548387,"totalBytes":26784000,"uploadedBytes":2095200,"savedPercent":92.1774193548387}. C50 adds a five-pose attachment geometry regression; copied but not run. No new collision algorithm in C50. SDF memory and skeleton transfer remain pending. No new assets, no root deployment, no device FPS measurement.
+
+## 0.2.8 — Modular V20
+MP11 lazy muscle/tendon render arrays and delayed (8 s) release of hidden muscle and ligament derived CPU/GPU buffers. Next tissue audit snapshot is invalidated on ligament release; source geometry, collision fields and posed meshes retained. SDF region loader prevalidates sizes and rejects stale generations before decode, with LRU telemetry. Synthetic tests in JS sandbox: {"mp11":{"releasedBytes":12288,"releases":2,"canceled":1,"ligamentRestoreExact":true},"sdf":{"exactLRU":true,"hits":2,"fetches":4,"evictions":2,"peakBytes":32,"rejectedInvalidPayloads":2,"staleDecodes":0,"joined":1}}. No browser/device validation, C50 test not run. No new external assets; production unchanged.

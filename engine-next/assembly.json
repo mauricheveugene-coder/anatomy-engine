@@ -1,6 +1,6 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.7-modular-v19",
+  "version": "0.2.8-modular-v20",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
   "sourceEngine": "Anatomy Engine C49 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
@@ -208,7 +208,10 @@
     "tests/fibre-caps-v17.test.cjs",
     "tests/fibre-tendon-cache.cjs",
     "tests/muscle-packing.cjs",
-    "tests/ligament-anatomy-c50-baseline.test.cjs"
+    "tests/ligament-anatomy-c50-baseline.test.cjs",
+    "sdf-regions.js",
+    "tests/layer-memory.cjs",
+    "tests/sdf-cache-memory.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -550,6 +553,27 @@
       "c50": "upstream test ported, not executed",
       "browser": "not run",
       "iphone": "not measured"
+    },
+    "v20": {
+      "mp11": {
+        "releasedBytes": 12288,
+        "releases": 2,
+        "canceled": 1,
+        "ligamentRestoreExact": true
+      },
+      "sdf": {
+        "exactLRU": true,
+        "hits": 2,
+        "fetches": 4,
+        "evictions": 2,
+        "peakBytes": 32,
+        "rejectedInvalidPayloads": 2,
+        "staleDecodes": 0,
+        "joined": 1
+      },
+      "syntax": "four JS files parsed",
+      "browser": "not run",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -566,7 +590,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "C50 baseline execution; MP1–MP8 SDF/GPU/transfer, MP11+ remaining; reconcile root CI and branch conflicts"
+    "C50 baseline execution; skeleton partial transfer, GPU dental, remaining MP optimizations; root CI and device checks"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

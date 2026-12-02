@@ -35,3 +35,8 @@ jobs:
           node engine-next/tests/ligament-anatomy-c49.test.cjs
 
           node engine-next/tests/fibre-caps-v17.test.cjs
+
+          node engine-next/tests/muscle-packing.cjs
+          node engine-next/tests/layer-memory.cjs
+          node engine-next/tests/sdf-cache-memory.cjs
+          node engine-next/tests/ligament-anatomy-c50-baseline.test.cjs
