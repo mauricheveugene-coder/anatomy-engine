@@ -142,7 +142,13 @@
         "tests/sculpt-native-adapters.cjs",
         "studio/SCULPT-NATIVE-ADAPTERS.md",
         "studio/protected-brush.js",
-        "studio/protected-brush.html"
+        "studio/protected-brush.html",
+        "studio/sculpt-skeleton-adapter.js",
+        "tests/sculpt-skeleton-adapter.cjs",
+        "studio/SCULPT-SKELETON-ADAPTER.md",
+        "studio/knee-brush.js",
+        "studio/knee-brush.html",
+        "tests/sculpt-knee-brush.cjs"
       ]
     },
     {
@@ -208,13 +214,15 @@
       "runtimeIntegration": false,
       "engineAdaptersImplemented": false,
       "nativeAdapters": {
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "experimental",
         "scope": "protected attachment footprints, transition, guarded worker, sparse preview and isolated synthetic brush laboratory",
         "runtimeIntegration": false,
         "fieldRebuildImplemented": false,
         "brushLab": "studio/protected-brush.html",
-        "brushLabSynthetic": true
+        "brushLabSynthetic": true,
+        "kneeBrushLab": "studio/knee-brush.html",
+        "kneeBrushScope": "legacy rest knee endpoints only; read-only preview"
       }
     }
   }
