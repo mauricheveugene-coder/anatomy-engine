@@ -127,7 +127,10 @@
         "studio/sculpt-worker-client.js",
         "tests/sculpt-workers.cjs",
         "studio/smart-remesh.js",
-        "tests/smart-remesh.cjs"
+        "tests/smart-remesh.cjs",
+        "studio/smart-relax.js",
+        "studio/SMART-RELAX.md",
+        "tests/smart-relax.cjs"
       ]
     },
     {
@@ -170,6 +173,13 @@
       "status": "experimental",
       "scope": "adaptive edge flips, BVH local nonadjacent contact veto, fixed vertex coordinates",
       "workerCommand": "remesh"
+    },
+    "relax": {
+      "version": "0.1.0",
+      "status": "experimental",
+      "scope": "fixed topology tangential relaxation, guarded displacement and volume, pin neighborhoods, optional external veto",
+      "runtimeIntegration": false,
+      "selfIntersectionsVerified": false
     }
   }
 }
