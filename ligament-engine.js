@@ -956,7 +956,9 @@ const AnatomyLigaments=Object.freeze((()=>{
    // A longer feather distributes high rotations; a shorter one preserves clearance.
    f.lastTransitionRings=0;f.lastDisplacementMm=Math.max(...delta.map(length));
    const face=(a,d,c)=>cross(sub(d,a),sub(c,a));
-   for(const span of [...new Set([preferred,Math.min(maxSpan,preferred+2),Math.min(maxSpan,preferred+1),Math.max(1,preferred-1),1])]){
+   // C50: exhaust the remaining bounded spans only after the original candidates fail.
+   // Keep the original order and all face validity / rollback guards.
+   for(const span of [...new Set([preferred,Math.min(maxSpan,preferred+2),Math.min(maxSpan,preferred+1),Math.max(1,preferred-1),1,...Array.from({length:maxSpan},(_,i)=>i+1)])]){
     const before=new Map();
     for(let i=0;i<span;i++){const k=1-smooth(i/span),row=end?N-i:i;
      for(let j=0;j<S;j++){const h=row*S+j;before.set(h,points[h]);points[h]=add(points[h],mul(delta[j],k));}
