@@ -37,7 +37,7 @@ const assert=require('node:assert/strict');
     assert.equal(preview.on.enabled,true);assert.equal(preview.off.enabled,false);assert(preview.unchanged);
     assert(preview.after.reports.every(x=>Number.isFinite(x.maxDepthMm)));
     console.log(name+': ligament preview SDF audit '+JSON.stringify({before:preview.before.flaggedModels,after:preview.after.flaggedModels,loaded:preview.after.loadedBoneFields,total:preview.after.totalBones,unknown:preview.after.unknownSamples}));
-    const geometry=await page.evaluate(()=>window.anatomyLigamentGeometryAudit());assert.equal(geometry.models,483);assert.equal(geometry.closed,483);assert.equal(geometry.flagged,0);
+    const geometry=await page.evaluate(()=>window.anatomyLigamentGeometryAudit());console.log('LIGAMENT_GEOMETRY_GROUPS '+JSON.stringify(geometry.summary));assert.equal(geometry.models,483);assert.equal(geometry.closed,483);assert.equal(geometry.flagged,0,'Ligament mesh quality: '+JSON.stringify(geometry.summary.groups));
     if(await page.locator('#layer').getAttribute('aria-pressed')==='true')await clickControl(page,'layer');
     const tissueAudit=await page.evaluate(()=>window.anatomyLigamentMuscleContact({group:'elbow'}));
     assert.equal(tissueAudit.reports.length,10);
