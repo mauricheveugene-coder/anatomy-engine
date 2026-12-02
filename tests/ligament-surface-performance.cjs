@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),A=require('../ligament-engine.js');
+const N=12,S=10,b={id:'synthetic',side:'left',A:{now:[0,0,0]},B:{now:[0,0,35]},axis:{now:[10,0,0]},restLength:35,width:3,depth:1,bow:2};
+const mesh=A.mesh(b),moved=mesh.slice();for(let i=2*S*18;i<2*(N-1)*S*18;i+=6)moved[i]+=2;
+const sample=p=>p[0]-1;let q=A.auditSurfacePair(mesh,mesh,N,S,sample);assert(q.nonRegression);assert.equal(q.before.sampled,2*(N-2)*S*7);assert.equal(q.improved,0);assert.equal(q.worsened,0);
+q=A.auditSurfacePair(mesh,moved,N,S,sample);assert(q.nonRegression);assert(q.improved>0);assert.equal(q.newlyPenetrating,0);assert(q.anchorsUnchanged);
+q=A.auditSurfacePair(moved,mesh,N,S,sample);assert(!q.nonRegression);assert(q.worsened>0);
+q=A.auditSurfacePair(mesh,mesh,N,S,()=>null);assert(!q.nonRegression);assert.equal(q.unknownPairs,1400);
+const bad=mesh.slice();bad[bad.length-6]+=.1;assert(!A.auditSurfacePair(mesh,bad,N,S,sample).anchorsUnchanged);
+const center=mesh.slice(2*S*18,2*S*18+18),p=[0,1,2].map(k=>(center[k]+center[k+6]+center[k+12])/3);
+q=A.auditSurfacePair(mesh,mesh,N,S,x=>Math.hypot(...x.map((v,k)=>v-p[k]))<1e-7?-2:1);assert(q.before.interiorHits>0);assert.equal(q.before.vertexHits,0);
+console.log('LIGAMENT_SURFACE_V13_8 '+JSON.stringify({samples:1400,interiorOnlyDetected:true,unknownRejected:true,anchorChangeRejected:true,regressionRejected:true}));
