@@ -14,7 +14,8 @@ function createSculptBridge(snapshot,options={}){
  }
  const anchors=s.attachments.map(a=>{
  if(!a||!meshes.has(a.owner)||!meshes.has(a.target)||a.owner===a.target||!Array.isArray(a.vertices)||!a.vertices.length||!a.vertices.every(i=>Number.isInteger(i)&&i>=0&&i<meshes.get(a.target).vertices.length))throw Error('Invalid attachment');
- return {owner:a.owner,target:a.target,vertices:[...new Set(a.vertices)]};
+ if(!Array.isArray(a.ownerVertices)||!a.ownerVertices.length||!a.ownerVertices.every(i=>Number.isInteger(i)&&i>=0&&i<meshes.get(a.owner).vertices.length))throw Error('Missing or invalid owner attachment vertices');
+ return {owner:a.owner,target:a.target,vertices:[...new Set(a.vertices)],ownerVertices:[...new Set(a.ownerVertices)]};
  });
  const contacts=s.contacts.map(c=>{
  if(!c||!meshes.has(c.a)||!meshes.has(c.b)||c.a===c.b||!['attachment','articular','nested','other'].includes(c.kind))throw Error('Invalid anatomical contact');
@@ -28,7 +29,7 @@ function createSculptBridge(snapshot,options={}){
  const signature=fingerprint(baseline),issued=new WeakMap();
  function propose(id,settings={}){
  const mesh=baseline.meshes.get(id);if(!mesh)throw Error('Unknown sculpt target');
- const pins=[...new Set([...baseline.anchors.filter(a=>a.target===id).flatMap(a=>a.vertices),...(settings.pins||[])])];
+ const pins=[...new Set([...baseline.anchors.filter(a=>a.target===id).flatMap(a=>a.vertices),...baseline.anchors.filter(a=>a.owner===id).flatMap(a=>a.ownerVertices),...(settings.pins||[])])];
  const others=[...baseline.meshes.values()].filter(m=>m.id!==id),related=baseline.contacts.filter(c=>c.a===id||c.b===id);
  // Contact semantics are recorded, not used as collision exemptions: no depth proof yet.
  const {passes,strength,protectRings,maxVertexMoveMm,maxVolumeChangeFraction,collisionOptions}=settings;
@@ -39,7 +40,7 @@ function createSculptBridge(snapshot,options={}){
  catch(e){return {ok:false,reason:String(e.message||e),target:id,declaredContacts:related.map(c=>({...c})),runtimeIntegration:false};}
  if(!result.acceptedSteps)return {ok:false,reason:'no-safe-improvement',target:id,declaredContacts:related.map(c=>({...c})),runtimeIntegration:false};
  const proposal={ok:true,target:id,kind:mesh.kind,sourceRevision:baseline.revision,poseId:baseline.poseId,pinnedVertices:pins.slice(),affectedEngines:[...new Set([mesh.kind,...baseline.anchors.filter(a=>a.target===id||a.owner===id).map(a=>baseline.meshes.get(a.target===id?a.owner:a.target).kind),...related.map(c=>baseline.meshes.get(c.a===id?c.b:c.a).kind)])],declaredContacts:related.map(c=>({...c})),report:{before:result.before,after:result.after,maxMoveMm:result.maxMoveMm,maxVolumeChangeFraction:result.maxVolumeChangeFraction,containmentVerified:false,sweptVerified:false},runtimeIntegration:false};
- issued.set(proposal,{vertices:result.vertices.map(p=>p.slice()),tri:result.tri.slice()});
+ issued.set(proposal,{target:id,vertices:result.vertices.map(p=>p.slice()),tri:result.tri.slice()});
  return proposal;
  }
  function prepareCommit(proposal,current){
@@ -47,7 +48,7 @@ function createSculptBridge(snapshot,options={}){
  let fresh;try{fresh=normalize(current);}catch(e){return {ok:false,reason:'invalid-current-snapshot'};}
  if(fingerprint(fresh)!==signature)return {ok:false,reason:'stale-snapshot'};
  // A patch for explicit engine review, never a live mutation.
- return {ok:true,target:proposal.target,vertices:payload.vertices.map(p=>p.slice()),tri:payload.tri.slice(),requiresEngineReview:true,requiresContactAndPoseValidation:true};
+ return {ok:true,target:payload.target,vertices:payload.vertices.map(p=>p.slice()),tri:payload.tri.slice(),requiresEngineReview:true,requiresContactAndPoseValidation:true};
  }
  return {propose,prepareCommit};
 }
