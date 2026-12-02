@@ -166,9 +166,9 @@
     "scope": "fixed topology closed mesh; guarded fit; background worker; bounded independent parallel batch",
     "tests": "node engine-next/tests/geometry-guard.cjs",
     "remesh": {
-      "version": "0.1.0",
+      "version": "0.2.0",
       "status": "experimental",
-      "scope": "near-coplanar edge flips only, fixed vertex coordinates, closed consistently oriented mesh",
+      "scope": "adaptive edge flips, BVH local nonadjacent contact veto, fixed vertex coordinates",
       "workerCommand": "remesh"
     }
   }
