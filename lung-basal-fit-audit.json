@@ -1,0 +1,103 @@
+{
+  "version": "V144.1",
+  "sourceSkeleton": "8ed8f1ee66778338b8d73b1b50e0656c168e70a4",
+  "sourceThorax": "72bcd35c12be203c5d6e73f4be063e390537b128",
+  "method": "Actual source neutral bone triangles, five respiratory phases, identity skeletal frames. Compared lung meshes with heart, diaphragm, liver, stomach, spleen, pancreas, kidneys and adrenals at each phase; accessory meshes and full movement not tested. Surface contact only; containment not evaluated.",
+  "samples": [
+    {
+      "breath": 0,
+      "beforeMl": [
+        603,
+        602
+      ],
+      "afterMl": [
+        888,
+        910
+      ],
+      "boneChecked": 44,
+      "boneContacts": [],
+      "boneUnresolved": [],
+      "softContacts": [
+        "diaphragm/right-lung",
+        "diaphragm/left-lung"
+      ],
+      "quality": "Both closed oriented meshes; zero nonfinite, invalid, degenerate, duplicate, boundary, nonmanifold or winding errors"
+    },
+    {
+      "breath": 0.24,
+      "beforeMl": [
+        610,
+        608
+      ],
+      "afterMl": [
+        898,
+        920
+      ],
+      "boneChecked": 44,
+      "boneContacts": [],
+      "boneUnresolved": [],
+      "softContacts": [
+        "diaphragm/right-lung",
+        "diaphragm/left-lung"
+      ],
+      "quality": "Both closed oriented meshes; zero nonfinite, invalid, degenerate, duplicate, boundary, nonmanifold or winding errors"
+    },
+    {
+      "breath": 0.5,
+      "beforeMl": [
+        617,
+        614
+      ],
+      "afterMl": [
+        908,
+        930
+      ],
+      "boneChecked": 44,
+      "boneContacts": [],
+      "boneUnresolved": [],
+      "softContacts": [
+        "diaphragm/right-lung",
+        "diaphragm/left-lung"
+      ],
+      "quality": "Both closed oriented meshes; zero nonfinite, invalid, degenerate, duplicate, boundary, nonmanifold or winding errors"
+    },
+    {
+      "breath": 0.74,
+      "beforeMl": [
+        623,
+        621
+      ],
+      "afterMl": [
+        918,
+        939
+      ],
+      "boneChecked": 44,
+      "boneContacts": [],
+      "boneUnresolved": [],
+      "softContacts": [
+        "diaphragm/right-lung",
+        "diaphragm/left-lung"
+      ],
+      "quality": "Both closed oriented meshes; zero nonfinite, invalid, degenerate, duplicate, boundary, nonmanifold or winding errors"
+    },
+    {
+      "breath": 1,
+      "beforeMl": [
+        631,
+        627
+      ],
+      "afterMl": [
+        929,
+        949
+      ],
+      "boneChecked": 44,
+      "boneContacts": [],
+      "boneUnresolved": [],
+      "softContacts": [
+        "diaphragm/right-lung",
+        "diaphragm/left-lung"
+      ],
+      "quality": "Both closed oriented meshes; zero nonfinite, invalid, degenerate, duplicate, boundary, nonmanifold or winding errors"
+    }
+  ]
+}
