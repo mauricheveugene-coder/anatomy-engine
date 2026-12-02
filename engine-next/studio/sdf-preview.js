@@ -48,4 +48,43 @@ function rebuildAdaptiveSdfPreview(mesh,F,G,{stepMm=2,minStepMm=.25,minInside=1,
   step=Math.max(minStepMm,step/2);
  }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={rebuildSdfPreview,rebuildAdaptiveSdfPreview};else globalThis.AnatomySdfPreview={rebuildSdfPreview,rebuildAdaptiveSdfPreview};
+// Offline interpolation audit: surface residuals and exact signed off-grid probes.
+// A finite set of probes cannot certify topology, holes, or collision clearance.
+function auditSdfInterpolation(mesh,field,F,G,{probeOffsetMm=.2,maxProbes=100000,maxSignWork=5000000,signToleranceMm=.001}={}){
+ if(!mesh||!Array.isArray(mesh.vertices)||!Array.isArray(mesh.tri)||!mesh.tri.length||mesh.tri.length%3||mesh.tri.length>600000||!mesh.vertices.length||mesh.vertices.length>300000)throw Error('Invalid audit mesh');
+ if(!field||field.ok!==true||field.sourceRevision!==mesh.revision||!(field.samples instanceof Int16Array)||!Array.isArray(field.origin)||field.origin.length!==3||!field.origin.every(Number.isFinite)||!Array.isArray(field.dims)||field.dims.length!==3||!field.dims.every(n=>Number.isSafeInteger(n)&&n>=2)||field.dims.reduce((a,b)=>a*b,1)!==field.samples.length||!Number.isFinite(field.stepMm)||field.stepMm<=0||!Number.isFinite(field.quantizationMm)||field.quantizationMm<=0)throw Error('Invalid audit field');
+ if(!Number.isFinite(probeOffsetMm)||probeOffsetMm<=0||!Number.isFinite(signToleranceMm)||signToleranceMm<0||!Number.isSafeInteger(maxProbes)||maxProbes<1||maxProbes>1000000||!Number.isSafeInteger(maxSignWork)||maxSignWork<1||maxSignWork>20000000)throw Error('Invalid audit settings');
+ const v=mesh.vertices.map(p=>Array.from(p)),tri=mesh.tri.slice(),faces=tri.length/3;
+ if(v.length+6*faces>maxProbes||2*faces*faces>maxSignWork)throw Error('Audit work budget exceeded');
+ G.createGeometryGuard(v,tri);
+ const fit=F.createSurfaceFit(v,tri),[nx,ny,nz]=field.dims,h=field.stepMm,q=field.quantizationMm;
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sub=(a,b)=>a.map((x,k)=>x-b[k]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ let probes=0,surfaceProbes=0,signedProbes=0,signMismatches=0,signWork=0,maxSurfaceErrorMm=0,maxSignedErrorMm=0,sumSquared=0,nearSurfaceProbes=0;
+ function sample(p){
+  const u=p.map((x,k)=>(x-field.origin[k])/h);
+  if(u.some((x,k)=>!Number.isFinite(x)||x<0||x>field.dims[k]-1))throw Error('Audit probe outside field');
+  const i=u.map((x,k)=>Math.min(Math.floor(x),field.dims[k]-2)),t=u.map((x,k)=>x-i[k]);let d=0;
+  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++)d+=field.samples[(i[0]+x)+nx*((i[1]+y)+ny*(i[2]+z))]*q*(x?t[0]:1-t[0])*(y?t[1]:1-t[1])*(z?t[2]:1-t[2]);
+  return d;
+ }
+ function exact(p){
+  const d=fit.nearest(p).distance;if(!Number.isFinite(d))throw Error('Invalid audit distance');if(d<=1e-9)return 0;
+  signWork+=faces;let angle=0;
+  for(let j=0;j<tri.length;j+=3){const a=sub(v[tri[j]],p),b=sub(v[tri[j+1]],p),c=sub(v[tri[j+2]],p),la=Math.hypot(...a),lb=Math.hypot(...b),lc=Math.hypot(...c);
+   angle+=2*Math.atan2(dot(a,cross(b,c)),la*lb*lc+dot(a,b)*lc+dot(b,c)*la+dot(c,a)*lb);}
+  const w=Math.abs(angle)/(4*Math.PI),n=Math.round(w);if(!Number.isFinite(w)||Math.abs(w-n)>1e-5||n>1)throw Error('Ambiguous audit winding');return n===1?-d:d;
+ }
+ function surface(p){const e=Math.abs(sample(p));probes++;surfaceProbes++;maxSurfaceErrorMm=Math.max(maxSurfaceErrorMm,e);}
+ function signed(p){const d=exact(p),s=sample(p),e=Math.abs(s-d);probes++;signedProbes++;maxSignedErrorMm=Math.max(maxSignedErrorMm,e);sumSquared+=e*e;
+  if(Math.abs(d)<=signToleranceMm)nearSurfaceProbes++;else if(d*s<=0)signMismatches++;
+ }
+ const midpoint=(a,b)=>a.map((x,k)=>(x+b[k])/2);
+ for(const p of v)surface(p);
+ for(let j=0;j<tri.length;j+=3){const a=v[tri[j]],b=v[tri[j+1]],c=v[tri[j+2]],center=a.map((x,k)=>(x+b[k]+c[k])/3),normal=cross(sub(b,a),sub(c,a)),length=Math.hypot(...normal);
+  if(!Number.isFinite(length)||length<=0)throw Error('Invalid audit face');
+  surface(center);surface(midpoint(a,b));surface(midpoint(b,c));surface(midpoint(c,a));
+  for(const sign of [-1,1])signed(center.map((x,k)=>x+sign*probeOffsetMm*normal[k]/length));
+ }
+ return {ok:true,previewOnly:true,readyForCommit:false,coverageVerified:false,sourceRevision:mesh.revision,stepMm:h,probeOffsetMm,signToleranceMm,probes,surfaceProbes,signedProbes,nearSurfaceProbes,signMismatches,signWork,maxSurfaceErrorMm,maxSignedErrorMm,rmsSignedErrorMm:Math.sqrt(sumSquared/signedProbes)};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={rebuildSdfPreview,rebuildAdaptiveSdfPreview,auditSdfInterpolation};else globalThis.AnatomySdfPreview={rebuildSdfPreview,rebuildAdaptiveSdfPreview,auditSdfInterpolation};
