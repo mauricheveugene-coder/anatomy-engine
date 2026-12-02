@@ -689,21 +689,23 @@ window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5,safe=false,app
  if(applyPreview&&(!safe||!['knee','elbow','jaw'].includes(group)))throw Error('Safe preview supports knee, elbow and jaw only');
  const g=ligamentGroups.find(([key])=>key===group)?.[2];if(!g)throw Error('Unknown ligament group');
  prepareSdfContact();const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length),ids=new Set(fields.map(f=>f.id)),complete=ids.size===bones.length;
- const reports=[],approved=new Map();
+ const reports=[],approved=new Map(),sampleStats={calls:0,hits:0,misses:0,bypassed:0,peakEntries:0};
  for(const model of g.bands){
   const before=AnatomyLigaments.mesh(model,12,10),candidate=AnatomyLigaments.mesh(model,12,10,ligamentPushFor(model));
   // Cull fields only if their conservative world bounds cannot contain any sampled point.
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const data of [before,candidate])for(let i=0;i<data.length;i+=6)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],data[i+k]);hi[k]=Math.max(hi[k],data[i+k]);}
   const near=fields.filter(f=>!f.worldBounds||f.worldBounds.every(([a,b],k)=>b>=lo[k]&&a<=hi[k]));
   const sample=p=>{let best=Infinity,boneId=null;for(const f of near){if(!sdfContainsWorld(f,...p))continue;const q=p.map((x,k)=>x-f.contactOrigin[k]),d=sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));if(Number.isFinite(d)&&d<best){best=d;boneId=f.id;}}return Number.isFinite(best)?{distanceMm:best,boneId}:complete?100:null;};
-  const review=AnatomyLigaments.auditSurfacePair(before,candidate,12,10,sample,toleranceMm),raw=AnatomyLigaments.auditTopology(before),next=AnatomyLigaments.auditTopology(candidate),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
+  const memo=AnatomyLigaments.createSurfaceSampleCache(sample),cachedSample=memo.sample;
+  const review=AnatomyLigaments.auditSurfacePair(before,candidate,12,10,cachedSample,toleranceMm),raw=AnatomyLigaments.auditTopology(before),next=AnatomyLigaments.auditTopology(candidate),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
   const topologyNonRegression=quality.every(k=>next[k]<=raw[k]),accepted=complete&&review.nonRegression&&topologyNonRegression&&review.improved>0;
-  const key=ligamentKey(group,model),selection=safe&&complete?AnatomyLigaments.selectSafeSurface(before,candidate,12,10,sample,toleranceMm):null;
+  const key=ligamentKey(group,model),selection=safe&&complete?AnatomyLigaments.selectSafeSurface(before,candidate,12,10,cachedSample,toleranceMm):null;
+  const stats=memo.stats();for(const k of ['calls','hits','misses','bypassed'])sampleStats[k]+=stats[k];sampleStats.peakEntries=Math.max(sampleStats.peakEntries,stats.entries);
   if(selection?.accepted)approved.set(key,selection.data);
   reports.push({key,...review,topologyNonRegression,accepted,nearFields:near.length,...(safe?{safeSelection:selection?{accepted:selection.accepted,amount:selection.amount,attempts:selection.attempts,rejected:selection.rejected,review:selection.review}:{accepted:false,reason:'incomplete-fields'}}:{})});
  }
  if(applyPreview){ligamentSafePreview=complete?{group,pose:c20PoseRevision,fields:c20FieldRevision,data:approved}:null;jointDirty=true;render();}
- return {group,models:reports.length,excludedRings:g.rings?.length||0,loadedBoneFields:ids.size,totalBones:bones.length,completeFieldCoverage:complete,accepted:reports.filter(r=>r.accepted).length,safeAccepted:approved.size,previewApplied:applyPreview&&complete,reports,previewOnly:true,clinicalValidated:false};
+ return {group,models:reports.length,excludedRings:g.rings?.length||0,loadedBoneFields:ids.size,totalBones:bones.length,completeFieldCoverage:complete,accepted:reports.filter(r=>r.accepted).length,safeAccepted:approved.size,previewApplied:applyPreview&&complete,sampleStats,reports,previewOnly:true,clinicalValidated:false};
 };
 window.anatomyLigamentSafePreview=()=>{const p=currentSafePreview();return {active:!!p,group:p?.group??null,keys:p?[...p.data.keys()]:[],stale:!!ligamentSafePreview&&!p,standardResolution:true};};
 window.anatomyLigamentClearSafePreview=()=>{ligamentSafePreview=null;jointDirty=true;render();};
