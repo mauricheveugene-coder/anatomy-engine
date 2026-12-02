@@ -1,0 +1,7 @@
+# Shared Sculpt Engine Bridge 0.1.0
+
+Experimental offline contract. All supplied meshes must share a world-space pose in millimetres. Each mesh carries a stable id, tissue kind, revision, vertices and triangle indices. Snapshot carries poseId and revision, attachments and contacts arrays. Attachments require owner, target, vertices (target indices), ownerVertices (owner indices). Both ends are pinned; protectRings expands protection. Contact declarations {a,b,kind} are metadata only; no collision exemptions. All other supplied meshes are static obstacles. Caller must supply all relevant meshes; completeness is not independently known.
+
+`createSculptBridge(snapshot).propose(id,settings)` produces a staged candidate with affected attachment/contact engine kinds. `prepareCommit(proposal,currentSnapshot)` requires exact captured snapshot geometry and metadata; returns a copied patch for explicit engine review, not a live mutation. No automatic update of bone frames, SDF, IK, ligament rest lengths, muscle paths, cartilage loads or organ geometry. Engine adapters are not implemented. Future integration must rebuild dependent caches and validate pose/contact before committing. Existing contact may block valid anatomy: no penetration-depth or containment/swept check yet. Full snapshot comparison has memory cost; profile before mobile use.
+
+16 synthetic assertions executed against six supplied tissue meshes; CI configured. Original dependency-free code.
