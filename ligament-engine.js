@@ -941,6 +941,36 @@ const AnatomyLigaments=Object.freeze((()=>{
    }
   }return {seams:reports.length,maxGapMm:reports.reduce((a,q)=>Math.max(a,q.maxGapMm),0),reports,clinicalValidated:false};
  }
+ // C26: display-only legacy shoulder migration; mechanical anchors stay intact.
+ function createLegacyVisualBands(legacy,bones,vertices,anchor,indices){
+  const bands=[];
+  for(const src of legacy){
+   const originals=[src.A,src.B],registration=originals.map((a,i)=>{
+    try{const q=nearest(bones,vertices,src.bones[i],a.rest);return q.distance<=8?{...q,accepted:true}:{point:a.rest.slice(),distance:q.distance,accepted:false};}
+    catch{return {point:a.rest.slice(),distance:null,accepted:false};}
+   });
+   const originalLength=length(sub(src.B.rest,src.A.rest));
+   let L=length(sub(registration[1].point,registration[0].point));
+   if(L<2||Math.abs(L-originalLength)>Math.max(3,originalLength*.25)){
+    for(let i=0;i<2;i++){registration[i].point=originals[i].rest.slice();registration[i].accepted=false;}
+    L=originalLength;
+   }
+   const A=anchor(src.bones[0],registration[0].point),B=anchor(src.bones[1],registration[1].point);
+   const T=unit(sub(B.rest,A.rest)),ref=Math.abs(T[2])<.9?[0,0,1]:[0,1,0],V=unit(cross(T,ref)),axis=anchor(src.bones[0],add(A.rest,mul(V,10)));
+   const target=Math.max(L,src.slack*1000),bow=Math.min(L*.3,Math.sqrt(Math.max(0,target*target-L*L))/Math.PI);
+   bands.push({id:src.name,name:src.name,side:src.k===0?'left':'right',A,B,axis,bones:src.bones.slice(),width:1.6,depth:1.6,bow,restLength:Math.max(2,L),registrationMm:registration.map(q=>q.distance),visualRegistration:registration.map(q=>q.accepted)});
+  }
+  registerAttachments([['legacy-shoulder','Legacy shoulder',{bands}]],bones,vertices,anchor,indices);
+  return bands;
+ }
+ // At extreme twist, keep smooth normals when they agree with the actual
+ // face, otherwise use the face normal. Geometry and winding are unchanged.
+ function legacyVisualMesh(b){
+  const data=mesh(b,12,8);
+  for(let i=0;i<data.length;i+=18){const a=data.slice(i,i+3),d=data.slice(i+6,i+9),c=data.slice(i+12,i+15),face=cross(sub(d,a),sub(c,a));if(length(face)<1e-8)continue;const n=unit(face);
+   for(const k of [3,9,15])if(dot(n,data.slice(i+k,i+k+3))<0)for(let j=0;j<3;j++)data[i+k+j]=n[j];
+  }return data;
+ }
  function enthesisDetails(groups){
   return groups.flatMap(([group,,g])=>[...g.bands,...(g.rings||[])].map(b=>({group,id:b.id,side:b.side,bones:b.bones.slice(),ends:[0,1].map(i=>{
    const f=b.attachmentFrames?.[i];
@@ -1777,6 +1807,6 @@ function auditTopology(data){
  for(const e of edges.values()){if(e.n===1)boundaryEdges++;if(e.n>2)nonmanifoldEdges++;if(e.n===2&&e.dir!==0)inconsistentEdges++;}
  return {triangles:data.length/18,vertices:vertices.size,invalid,degenerate,nonUnitNormals,reversedNormals,normalSamples,boundaryEdges,nonmanifoldEdges,inconsistentEdges,minAreaMm2,closed:boundaryEdges===0&&nonmanifoldEdges===0&&inconsistentEdges===0&&invalid===0&&degenerate===0};
 }
- return {registerAttachments,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
+ return {registerAttachments,createLegacyVisualBands,legacyVisualMesh,enthesisCoverage,enthesisDetails,spinalSeamAudit,conformStudyFootprints,attachmentAxes,elasticScale,visualSection,fibreCoordinates,kneeGeometryPose,kneeGeometryProfiles,kneeCoupledTransform,kneeSurfaceIndex,kneeSurfaceProximity,kneeCoupledEvidence,kneeCoupledReference,kneeCoupledPreview,graphPclRoute,pclPackedAudit,pclAuditNonRegression,refinePclDenseRoute,createReviewedPclCandidates,pclTibialSurfaceReview,pclFemoralSurfaceReview,createPclCandidates,kneeRotationEvidence,kneeRotationPreview,kneeLengthEvidence,kneeEvidenceComparison,stabilizeMotion,motionSnapshot,motionDelta,createTissueIndexCache,tissueClearance,pointTriangleDistance,triangleProximityIndex,bandVolume,volumeMechanics,meshPath,measuredMechanics,auditAttachment,auditTopology,createPackedCache,ringMesh,proximityIndex,bandProximity,validateLimit,limitState,tensionLaw,bandMechanics,auditBand,create,vertices,diagnostics,mesh,createElbows,elbowVertices,elbowDiagnostics,createJaw,createHips,createAnkles,createHands,createShoulders,createSpine,createAxialEnds,createThorax};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyLigaments;
