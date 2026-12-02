@@ -24,4 +24,5 @@ jobs:
           done
           node tests/gpu-rigid-math.cjs
           node tests/unified-upload.cjs
+          node tests/unified-layout.cjs
           node tests/ligament-study.test.cjs

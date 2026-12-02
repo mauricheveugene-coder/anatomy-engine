@@ -14,7 +14,7 @@ const AnatomyDiscs=Object.freeze({
     entry={sig,packed:this.computeVertices([m])};discPoseCache.set(m,entry);
    }
    out.set(entry.packed,offset);
-   if(ranges){if(!previous||previous[i]!==entry)ranges.push({start:offset,end:offset+entry.packed.length});next.push(entry);}
+   if(ranges){if(!previous||previous[i]?.entry!==entry||previous[i]?.offset!==offset)ranges.push({start:offset,end:offset+entry.packed.length});next.push({entry,offset});}
    offset+=entry.packed.length;
   }
   if(ranges){if(previous&&previous.length!==next.length){ranges.length=0;if(out.length)ranges.push({start:0,end:out.length});}discBatchCache.set(meshes,next);}
