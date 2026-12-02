@@ -4,7 +4,7 @@ const decode=s=>Uint8Array.from(Buffer.from(s,'base64')).buffer;
 const packed=new Int16Array(decode(raw)),positions=new Float32Array(packed.length*2);
 for(let i=0;i<packed.length/3;i++)for(let j=0;j<3;j++)positions[i*6+j]=packed[i*3+j]/10;
 const indices=new Uint16Array(decode(ix)),ligaments=require('../ligament-engine.js');
-const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview,createBrushIndex}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
+const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{kneeBrushModels}=require('../studio/knee-brush.js'),{createProtectedBrushPreview,createBrushIndex,createBrushRenderCache}=require('../studio/protected-brush.js'),{createSculptWorkerClient,createAttachmentWorkerController}=require('../studio/sculpt-worker-client.js');
 (async()=>{
  const {adapter,audit,models}=kneeBrushModels(bones,positions,indices,ligaments,createSkeletonAdapter,'next-knee-rest-fixture');
  assert.equal(models.length,6);assert.equal(audit.rows.length,16);
@@ -16,10 +16,17 @@ const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{k
    const found=index.query(center,radius);assert.deepEqual(found.ids,expected);assert(found.visited<=bone.vertices.length);
   }
   const before=JSON.stringify(bone),ctl=createAttachmentWorkerController(()=>createSculptWorkerClient(new Worker(path.join(root,'studio/sculpt-worker.js'))));
-  let frame,bridge;
+  let frame=bone.vertices.map(p=>p.slice()),bridge,deltaCount=0;
   try{
    assert((await ctl.init({bone,pins,options:{widthMm:6}})).ok,'real bone init '+bone.name);
-   bridge=createProtectedBrushPreview(bone,ctl,v=>frame=v);
+   const project=([x,y,z])=>[x,-z,y],cache=createBrushRenderCache(bone,project);
+   bridge=createProtectedBrushPreview(bone,ctl,delta=>{
+    const stats=cache.apply(delta);deltaCount++;assert(stats.vertices<=bone.vertices.length);assert(stats.faces<=bone.tri.length/3);
+    for(let k=0;k<delta.indices.length;k++)frame[delta.indices[k]]=Array.from(delta.xyz.subarray(k*3,k*3+3));
+    const projected=frame.map(project);assert.deepEqual(cache.p,projected);
+    const faces=[];for(let i=0;i<bone.tri.length;i+=3){const ids=bone.tri.slice(i,i+3);faces.push({id:i/3,ids,depth:ids.reduce((s,j)=>s+projected[j][2],0),changed:ids.some(j=>frame[j].some((x,k)=>x!==bone.vertices[j][k]))});}
+    faces.sort((a,b)=>a.depth-b.depth||a.id-b.id);assert.deepEqual(cache.orderedFaces(),faces);
+   },{sparseFrames:true});
    // Select an unpinned vertex well away from every audited endpoint, using actual mesh coordinates.
    let free=-1,best=-1;for(let i=0;i<bone.vertices.length;i++){const p=bone.vertices[i],d=Math.min(...pins.map(j=>Math.hypot(...p.map((x,k)=>x-bone.vertices[j][k]))));if(d>best){best=d;free=i;}}
    assert(best>6);
@@ -28,7 +35,7 @@ const {createSkeletonAdapter}=require('../studio/sculpt-skeleton-adapter.js'),{k
    assert(adapter.reviewPatch(bone.boneId,{vertices:frame,tri:bone.tri},audit).ok);
    const p=await bridge.brush({center:bone.vertices[pins[0]],radiusMm:4,displacement:[0,0,.001]});
    assert(p.ok,'endpoint preview '+bone.name+': '+p.reason);for(const j of pins)assert.deepEqual(frame[j],bone.vertices[j]);
-   assert.deepEqual(frame[free],bone.vertices[free]);bridge.reset();assert.deepEqual(frame,bone.vertices);assert.equal(JSON.stringify(bone),before);
+   assert.deepEqual(frame[free],bone.vertices[free]);bridge.reset();assert.deepEqual(frame,bone.vertices);assert.equal(JSON.stringify(bone),before);assert.equal(deltaCount,3);
    report.push({id:bone.boneId,name:bone.name,vertices:bone.vertices.length,faces:bone.tri.length/3,pins:pins.length,checkedFaces:r.checkedFaces});
   }finally{bridge?.close();ctl.close();}
  }
