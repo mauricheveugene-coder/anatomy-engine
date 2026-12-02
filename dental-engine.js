@@ -16,5 +16,6 @@ const AnatomyDental=Object.freeze({
  return {fields,teeth,groups,vertexCount:teeth.reduce((n,t)=>n+t.rest.length/6,0)};
  },
  transform(frame,p,normal=false){const o=frame[0].now,u=frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k]));return [0,1,2].map(k=>(normal?0:o[k])+p[0]*u[0][k]+p[1]*u[1][k]+p[2]*u[2][k]);},
+ rigidBatch(state){const packed=new Float32Array(state.vertexCount*6),ranges=[];let offset=0;for(const [parent,group] of state.groups){const first=offset/6;for(const tooth of group){packed.set(tooth.rest,offset);offset+=tooth.rest.length;}ranges.push({parent,frame:group[0].frame,first,count:offset/6-first});}return {packed,ranges};},
  vertices(state){const out=new Float32Array(state.vertexCount*6);let off=0;for(const group of state.groups.values()){const frame=group[0].frame,o=frame[0].now,u=frame.slice(1).map(a=>a.now.map((v,k)=>v-o[k]));for(const t of group){const a=t.rest;for(let i=0;i<a.length;i+=6){for(let k=0;k<3;k++){out[off+k]=o[k]+u[0][k]*a[i]+u[1][k]*a[i+1]+u[2][k]*a[i+2];out[off+3+k]=u[0][k]*a[i+3]+u[1][k]*a[i+4]+u[2][k]*a[i+5];}off+=6;}}}return out;}
 });
