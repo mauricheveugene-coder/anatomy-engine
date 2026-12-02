@@ -69,3 +69,7 @@ Reuse surface-fit BVH nearest triangle distance and Geometry Guard topology vali
 ## 1.8 — isolated SDF worker transport
 
 Add sdf-preview command to the existing browser/Node worker protocol. Transfer the Int16 result buffer and use a separate worker per SDF job with termination on cancellation, timeout or completion. Validate revision, grid metadata, sample type/count, sign totals, quantization bound and preview-only flags on receipt. Six isolated mocked response/cleanup checks passed. Actual worker parity, cancellation and rejection tests added to CI, pending. Sign computation remains full face scan; no real-bone field validation, device performance measurements, runtime field format or production integration. No external dependencies.
+
+## 1.9 — exact exterior bounds shortcut
+
+For validated closed oriented meshes, points strictly outside the mesh AABB have zero winding; keep BVH distance and bypass triangle solid-angle summation there. Surface and interior/boundary tests retain existing semantics. Meter actual triangle sign work and reject over-budget fields without publishing partial output. Nine synthetic cube grids (13,563 samples) match 1.8 bit-for-bit; default cube skips 316 winding samples, reducing actual solid-angle triangle evaluations from 3,804 to 12. This is not a wall-clock or FPS result. Full sign scan remains inside bounds; no real-bone validation, runtime integration or self-intersection proof. CI extended, pending. No new dependencies.
