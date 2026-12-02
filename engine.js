@@ -940,7 +940,7 @@ function articularVertices(){const profile=window.anatomyC20Profile===true?{star
  prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f])),frames=new Map([...articularFrames].map(([id,f])=>[id,frameNow(f)]));
  const signatures=new Map([...frames].map(([id,f])=>[id,f.flat().join(',')+':'+fields.has(id)]));
  const toWorld=(id,p)=>{const f=frames.get(id);return f[0].map((x,k)=>x+f[1][k]*p[0]+f[2][k]*p[1]+f[3][k]*p[2]);};
- const sample=(id,p)=>{const f=fields.get(id);if(!f)return null;if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));};
+ const sample=(id,p)=>{const f=fields.get(id);if(!f)return null;const x=p[0],y=p[1],z=p[2];if(!sdfContainsWorld(f,x,y,z))return 100;const o=f.contactOrigin,u=f.contactAxes,rx=x-o[0],ry=y-o[1],rz=z-o[2],a=u[0],b=u[1],c=u[2];return sdfSample(f,((0+a[0]*rx)+a[1]*ry)+a[2]*rz,((0+b[0]*rx)+b[1]*ry)+b[2]*rz,((0+c[0]*rx)+c[1]*ry)+c[2]*rz);};
  if(profile)profile.setupMs=performance.now()-profile.start;const finish=()=>{if(profile){profile.totalMs=performance.now()-profile.start;const samples=window.anatomyC20Samples||(window.anatomyC20Samples=[]);samples.push(profile);if(samples.length>200)samples.shift();}};
  const layoutDirty=articularFilterDirty,updated=new Set();let active=false,changed=layoutDirty;articularFilterDirty=false;
  const visible=articularMeshes.filter(e=>cartilageHas(e.state.mesh.joint));
