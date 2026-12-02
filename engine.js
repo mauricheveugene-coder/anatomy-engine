@@ -711,7 +711,9 @@ for(const m of anatomyMeshes){const p=m.points,n=p.length/4;let lo=[0,0,0],hi=[0
 // Bone-local fitted ellipsoid proxies, segmented along the longest bounding axis.
 let collisionVisualDirty=true;
 const mp23SdfIndex=typeof createSdfBroadPhase==='function'?createSdfBroadPhase():null;const mp23Enabled=c20Enabled&&!!mp23SdfIndex&&new URLSearchParams(location.search).get('sdfTree')!=='0';window.anatomySdfBroadPhase=()=>({enabled:mp23Enabled,...mp23SdfIndex?.stats()});function sdfCandidates(pos){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],pos[i+k]);hi[k]=Math.max(hi[k],pos[i+k]);}return mp23Enabled?mp23SdfIndex.query(lo,hi,12):shoulderFields.filter(f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=lo[k]-12&&a<=hi[k]+12));}
-const shoulderFields=[...shoulderFieldData,...forearmFieldData,...lowerBodyFieldData].map(([id,o,n,data])=>({id,o,n,d:new Int16Array(AnatomyRenderer.decodeBase64(data).buffer),frame:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))}));
+const mp33LazySdf=typeof AnatomyRenderer.lazySdfFields==='function'?AnatomyRenderer.lazySdfFields([...shoulderFieldData,...forearmFieldData,...lowerBodyFieldData],anchor,x=>AnatomyRenderer.decodeBase64(x),c20Enabled&&!c20TestMode&&new URLSearchParams(location.search).get('lazySdf')!=='0'):null;
+const shoulderFields=mp33LazySdf?mp33LazySdf.fields:[...shoulderFieldData,...forearmFieldData,...lowerBodyFieldData].map(([id,o,n,data])=>({id,o,n,d:new Int16Array(AnatomyRenderer.decodeBase64(data).buffer),frame:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p))}));
+window.anatomyStartupSdf=()=>mp33LazySdf?.stats()||null;
 
 // Register lightweight pose frames before the first pose, without decoding regional grids.
 shoulderFields.push(...dental.fields);
