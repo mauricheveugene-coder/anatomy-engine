@@ -218,7 +218,7 @@ AnatomyLigaments.registerAttachments(ligamentGroups,bones,v,anchor,indices);
 const legacyVisualBands=AnatomyLigaments.createLegacyVisualBands(v6Bands,bones,v,anchor,indices);
 const legacyVisualGroup=['legacy-shoulder','Плечевые связки V6',{bands:legacyVisualBands}];
 window.anatomySpinalSeamAudit=()=>AnatomyLigaments.spinalSeamAudit(spineLigaments);
-window.anatomyEnthesisCoverage=()=>({version:'C29',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
+window.anatomyEnthesisCoverage=()=>({version:'C30',groups:AnatomyLigaments.enthesisCoverage([...ligamentGroups,legacyVisualGroup]),legacyShoulderBands:v6Bands.length,clinicalValidated:false});
 window.anatomyEnthesisDetails=(group=null)=>{const all=[...ligamentGroups,legacyVisualGroup];if(group!==null&&!all.some(([key])=>key===group))throw Error('Unknown ligament group');return AnatomyLigaments.enthesisDetails(all.filter(([key])=>group===null||key===group));};
 window.anatomyLegacyShoulderVisualAudit=()=>legacyVisualBands.map(b=>({id:b.id,side:b.side,registration:b.visualRegistration,registrationMm:b.registrationMm,...AnatomyLigaments.auditTopology(AnatomyLigaments.legacyVisualMesh(b))}));
 window.anatomyLigamentScaleAudit=(heightCm=Number(height.value),topology=true)=>AnatomyLigamentScaleAudit.inspect({bones,vertices:v,groups:ligamentGroups,ligaments:AnatomyLigaments,study:AnatomyLigamentStudyV1,heightCm,topology});
@@ -589,11 +589,12 @@ const ligamentPackedCache=AnatomyLigaments.createPackedCache();
 const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
 let ligamentGpuReady=false;
 const ligamentFibreBuf=gl.createBuffer(),ligamentFibreLoc=gl.getAttribLocation(p,'fibreCoord'),ligamentFibreStrength=u('fibreStrength'),ligamentMaterial=u('ligamentMaterial'),ligamentStrain=u('ligamentStrain');let ligamentFibreKey='',ligamentFibreCount=0,ligamentDrawRuns=[],ligamentStrainRuns=[],ligamentStudyCount=0;
-window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),triangles:jointCount/3,fibreVertices:ligamentFibreCount,material:'collagen-v5',overviewDrawRuns:ligamentDrawRuns.length,detailDrawRuns:ligamentStrainRuns.length,studyModels:ligamentStudyCount});
+window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),triangles:jointCount/3,fibreVertices:ligamentFibreCount,material:'collagen-v6',overviewDrawRuns:ligamentDrawRuns.length,detailDrawRuns:ligamentStrainRuns.length,studyModels:ligamentStudyCount});
 function drawJoints(){
  if(jointDirty){
   if(ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)prepareSdfContact();
   const entries=[],fibreSpecs=[],colors=[],levels=[];ligamentStudyCount=0;
+  const materialProfiles=AnatomyLigaments.fibreMaterialProfiles(ligamentGroups.flatMap(([, ,g])=>[...g.bands,...(g.rings||[])]));
   for(const [key,,g] of ligamentGroups){
    const groupCorrection=key===ligamentCorrectionGroup,mechanics=key===ligamentMechanicsGroup;
    for(const b of g.bands){
@@ -603,12 +604,12 @@ function drawJoints(){
     const study=!!profile&&!correction&&!mechanics,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
     const signature=JSON.stringify([b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.x.now,q.y.now]),mechanics,individual,study,correction?c20PoseRevision:null,correction?c20FieldRevision:null]);
     entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics)});
-    fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false]);
+    fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false,materialProfiles.get(b)]);
     levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push(profile?profile.color:nuchal?'#dfd2bd':key==='spine'&&/-LF-/.test(b.id)?'#d8c38b':'#eee7d9');if(study)ligamentStudyCount++;
    }
    for(const b of g.rings||[]){
     if(!ligamentVisible(key,b))continue;
-    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now]),build:()=>AnatomyLigaments.ringMesh(b)});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false]);levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push('#eee7d9');
+    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:JSON.stringify([b.path.map(a=>a.now),b.axis.now,b.origin.now]),build:()=>AnatomyLigaments.ringMesh(b)});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false,materialProfiles.get(b)]);levels.push(AnatomyLigaments.fibreMaterialLevel(b));colors.push('#eee7d9');
    }
   }
   for(const b of v6Bands){
@@ -617,7 +618,7 @@ function drawJoints(){
    const visual=legacyVisualBands[v6Bands.indexOf(b)];entries.push({key,size:208*18,signature:JSON.stringify([visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now))]),build:()=>AnatomyLigaments.legacyVisualMesh(visual)});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(AnatomyLigaments.fibreMaterialLevel(visual));colors.push('#eee7d9');
   }
   const {data,full,ranges,rebuilt,reused}=ligamentPackedCache.update(entries);
-  const fibreKey=JSON.stringify(entries.map(x=>[x.key,x.size]));
+  const fibreKey=JSON.stringify(entries.map((x,i)=>[x.key,x.size,fibreSpecs[i]]));
   if(fibreKey!==ligamentFibreKey){
    const coords=new Float32Array(data.length/2);let offset=0;
    for(const spec of fibreSpecs){const part=AnatomyLigaments.fibreCoordinates(...spec);coords.set(part,offset);offset+=part.length;}
