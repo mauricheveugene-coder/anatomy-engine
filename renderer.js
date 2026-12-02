@@ -99,6 +99,21 @@ adaptiveZoomScale(state,mag){if(!Number.isFinite(mag))return [.75,.875,1][state.
  // Session-local calibration: only continuous camera motion is sampled.
  graphicsCalibration(){return {factor:1,last:null,ema:0,cadence:0,samples:0,slow:0,fast:0,changes:0,changedAt:-Infinity};},
  calibrateGraphics(state,now,cpuMs,continuous){if(!continuous||!Number.isFinite(now)||!Number.isFinite(cpuMs)||cpuMs<0){state.last=null;state.samples=state.slow=state.fast=0;return state.factor;}const dt=state.last===null?0:now-state.last;state.last=now;if(dt<4||dt>100){state.samples=state.slow=state.fast=0;return state.factor;}state.ema=state.samples?state.ema*.85+cpuMs*.15:cpuMs;state.cadence=state.samples?state.cadence*.85+dt*.15:dt;state.samples++;if(state.samples<12)return state.factor;if(state.ema>14){state.slow++;state.fast=0;}else if(state.ema<7&&state.cadence<19){state.fast++;state.slow=0;}else{state.slow=state.fast=0;}let next=state.factor;if(state.slow>=12&&now-state.changedAt>=1000)next=Math.max(.65,Math.round((state.factor-.10)*100)/100);else if(state.fast>=90&&now-state.changedAt>=3000)next=Math.min(1.2,Math.round((state.factor+.05)*100)/100);if(next!==state.factor){state.factor=next;state.changes++;state.changedAt=now;state.slow=state.fast=0;}return state.factor;},
+ // MP32: sustained performance pressure, not a temperature measurement.
+ sustainedLoadState(){return {level:0,last:null,cap:null,cpu:0,cadence:0,slowMs:0,fastMs:0,changes:0,changedAt:-Infinity,samples:0};},
+ sustainedLoadUpdate(state,now,cpuMs,cap=60){
+  if(!Number.isFinite(now)||!Number.isFinite(cpuMs)||cpuMs<0||!Number.isFinite(cap)||cap<=0){state.last=null;state.slowMs=state.fastMs=state.samples=0;return state.level;}
+  if(state.cap!==cap){state.cap=cap;state.last=null;state.slowMs=state.fastMs=state.samples=0;}
+  const dt=state.last===null?0:now-state.last;state.last=now;const interval=1000/cap;
+  if(dt<4||dt>Math.max(100,interval*3)){state.slowMs=state.fastMs=state.samples=0;return state.level;}
+  const a=state.samples?Math.min(1,dt/500):1;state.cpu+=(cpuMs-state.cpu)*a;state.cadence+=(dt-state.cadence)*a;state.samples++;
+  const slow=state.cpu>interval*.84||state.cadence>interval*1.25,fast=state.cpu<Math.min(9,interval*.45)&&state.cadence<interval*1.10;
+  state.slowMs=slow?state.slowMs+dt:0;state.fastMs=fast?state.fastMs+dt:0;
+  let next=state.level;if(state.slowMs>=3000&&now-state.changedAt>=4000)next=Math.min(2,state.level+1);else if(state.fastMs>=12000&&now-state.changedAt>=12000)next=Math.max(0,state.level-1);
+  if(next!==state.level){state.level=next;state.changes++;state.changedAt=now;state.slowMs=state.fastMs=0;state.samples=0;}
+  return state.level;
+ },
+ sustainedLoadProfile(base,calibrated,state){const factor=[1,.80,.65][state.level]||1;if(!state.level)return calibrated;return {...calibrated,active:Math.min(calibrated.active,Math.round(base.active*factor)),zoom:Math.min(calibrated.zoom,Math.round(base.zoom*factor)),idle:Math.min(calibrated.idle,Math.round(base.idle*factor))};},
  calibratedProfile(profile,state){return {...profile,active:Math.round(profile.active*state.factor),zoom:Math.round(profile.zoom*state.factor),idle:profile.idle};},
  profilePixelQuality(w,h,d,quality,zoomQuality,idle,profile){if(![w,h,d,quality,zoomQuality].every(Number.isFinite)||w<=0||h<=0||d<=0)return quality;const budget=idle?profile.idle:zoomQuality>=1?profile.zoom:profile.active;return Math.min(quality,Math.sqrt(budget/(w*h*d*d)));},
  mobilePixelQuality(w,h,d,quality,zoomQuality,idle=false){if(idle||![w,h,d,quality,zoomQuality].every(Number.isFinite)||w<=0||h<=0||d<=0)return quality;const budget=zoomQuality>=1?900000:650000;return Math.min(quality,Math.max(.55,Math.sqrt(budget/(w*h*d*d))));},
