@@ -51,3 +51,7 @@ Shared SDF sampling used by ligament and five cartilage paths without changing l
 
 ## 0.2.1 — Modular V13
 Shared contact adapter integrated into legacy arm muscle collision selection, jaw muscles and facial skin distance sampling. 1000 exact synthetic comparisons, unchanged correction weights and attachment rules. C45 synchronized and 24 original fixture checks passed. Not full tissue-to-tissue physics or M39 migration. Browser/iPhone performance and branch merge pending.
+
+
+## 0.2.2 — Modular V14
+Bounded on-demand surface audit of one current rendered ligament and one current legacy/M39 muscle. No correction, no containment or clinical classification; geometry read-only. C46 residual volume recovery synchronized and 24 fixtures passed. Browser/iPhone and full cross-tissue physics pending.

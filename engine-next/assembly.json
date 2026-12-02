@@ -1,8 +1,8 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.2.1-modular-v13",
+  "version": "0.2.2-modular-v14",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine C45 / airway V31 / V158 test",
+  "sourceEngine": "Anatomy Engine C46 / airway V31 / V158 test",
   "studioVersion": "0.35.2",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
@@ -191,7 +191,10 @@
     "tests/ligament-contact-c44.test.cjs",
     "jaw-muscles.js",
     "tests/shared-contact-v13.test.cjs",
-    "tests/ligament-contact-c45.test.cjs"
+    "tests/ligament-contact-c45.test.cjs",
+    "anatomy-tissue-audit.js",
+    "tests/tissue-pair-v14.test.cjs",
+    "tests/ligament-contact-c46.test.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -221,7 +224,8 @@
       "files": [
         "anatomy-shared-engines.js",
         "colliders.js",
-        "sdf-regions.js"
+        "sdf-regions.js",
+        "anatomy-tissue-audit.js"
       ]
     },
     {
@@ -407,7 +411,7 @@
     "PR #82 at e6a78fec6ebdee4ad65908da4cabd91bda00cf54"
   ],
   "validation": {
-    "unitSuites": 19,
+    "unitSuites": 21,
     "syntax": "passed",
     "browser": "not run",
     "iphone": "not measured",
@@ -457,7 +461,19 @@
       "accepted": 12,
       "samples": 0
     },
-    "muscleContact": "1000 exact strongest-push comparisons and legacy sampling passed"
+    "muscleContact": "1000 exact strongest-push comparisons and legacy sampling passed",
+    "c46": {
+      "cases": 24,
+      "remaining": 0,
+      "pruned": 66,
+      "rejected": 1248,
+      "accepted": 12,
+      "samples": 0,
+      "recovered": 10,
+      "volumeErrorBefore": 104.5473669035996,
+      "volumeErrorAfter": 27.57362785388773
+    },
+    "tissuePairAudit": "synthetic indexed/packed contact, disjoint bounds, budget and immutability passed"
   },
   "scheduler": {
     "limit": 1,
@@ -488,8 +504,8 @@
     "equivalenceCasesV7": 720
   },
   "upstreamSync": {
-    "commit": "ddc71ef89f972707a80b9398aafbbc2af8b3f866",
-    "scope": "C45 inter-ring pressure axis correction",
+    "commit": "53561a8103dbac636aee08c481cbcb974e45554a",
+    "scope": "C46 guarded residual volume recovery",
     "rootUnchanged": true
   },
   "routeCore": {
@@ -516,6 +532,12 @@
       "jaw muscle",
       "facial skin"
     ],
-    "liveCrossTissueSolver": false
+    "liveCrossTissueSolver": false,
+    "pairAudit": {
+      "scope": "selected rendered ligament and one legacy/M39 muscle pair",
+      "readOnly": true,
+      "maxTriangles": 12000,
+      "maxWork": 30000
+    }
   }
 }

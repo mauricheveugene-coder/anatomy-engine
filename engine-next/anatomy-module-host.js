@@ -25,7 +25,8 @@ const catalog=[
   [
    "anatomy-shared-engines.js",
    "colliders.js",
-   "sdf-regions.js"
+   "sdf-regions.js",
+   "anatomy-tissue-audit.js"
   ]
  ],
  [

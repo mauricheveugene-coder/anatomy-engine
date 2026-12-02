@@ -1260,7 +1260,66 @@ const AnatomyLigaments=Object.freeze((()=>{
  }
  // C44: residual-only directional squeeze with a wider, explicitly bounded
  // range. Preserve C43's output if the new candidate fails any safety guard.
+ // C46: recover residual squeeze volume locally, testing each section
+ // against the final C45 contact surface. Never re-open a sampled collision.
  function autoContactPacked(data,N,S,push,report=null){
+  const info=report||{},base=residualContactPacked(data,N,S,push,info);
+  if(!info.residualCorrection?.accepted||info.after?.unknownSamples||N<3)return base;
+  const target=info.volumeRecovery?.targetMm3??bandVolume(data),initial=bandVolume(base);
+  if(!Number.isFinite(target)||!Number.isFinite(initial)||initial<1e-8||target-initial<target*.002)return base;
+  const unpack=d=>Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
+   const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(d.slice(k,k+3));
+  }));
+  const rings=unpack(base),chosen=rings.slice(),centers=rings.map(r=>mul(r.reduce((a,p)=>add(a,p),[0,0,0]),1/S));
+  let queries=0;const sample=p=>{queries++;return push.penetration(p);};
+  const ring=r=>r.map(sample),span=(a,b)=>{const d=[],mid=(p,q)=>mul(add(p,q),.5),cent=(p,q,r)=>mul(add(add(p,q),r),1/3);
+   for(let j=0;j<S;j++){const k=(j+1)%S,A=a[j],D=a[k],B=b[j],C=b[k];d.push(sample(mid(A,B)),sample(mid(D,B)),sample(cent(A,D,B)),sample(cent(D,C,B)));}return d;};
+  const safe=(a,b)=>b.every((v,i)=>Number.isFinite(v)&&Number.isFinite(a[i])&&Math.max(0,v)<=Math.max(0,a[i])+1e-6);
+  const rr=rings.map((r,i)=>i===0||i===N?[]:ring(r)),ss=Array.from({length:N},(_,i)=>span(rings[i],rings[i+1]));
+  const factors=Array(N+1).fill(1);
+  // A bounded 12% radial expansion is attempted only on free sections.
+  // Local tests permit a free neighbor to expand even when another is blocked.
+  for(let i=1;i<N;i++){
+   if(rr[i].some(d=>!Number.isFinite(d)||d>1e-8))continue;
+   const taper=Math.min(1,i/2,(N-i)/2);
+   for(const f of [1.12,1.08,1.04]){
+    const g=1+(f-1)*taper,candidate=rings[i].map(p=>add(centers[i],mul(sub(p,centers[i]),g)));
+    if(!safe(rr[i],ring(candidate))||!safe(ss[i-1],span(chosen[i-1],candidate))||!safe(ss[i],span(candidate,chosen[i+1])))continue;
+    chosen[i]=candidate;factors[i]=g;break;
+   }
+  }
+  info.queries=(info.queries||0)+queries;info.residualVolumeRecovery={accepted:false,targetMm3:target,beforeMm3:initial,finalMm3:initial};
+  if(factors.every(f=>f===1))return base;
+  const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals],q0=quality(auditTopology(base));
+  let best=base,bestVolume=initial,bestError=target-initial;
+  const startQueries=queries;
+  for(const amount of [1,.75,.5,.25,.125]){
+   const candidate=rings.map((r,i)=>factors[i]===1?r:r.map((p,j)=>add(p,mul(sub(chosen[i][j],p),amount))));
+   const packed=base.slice();let ok=true;
+   for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
+    if(factors[i]===1&&factors[i+1]===1)continue;
+    const k=(j+1)%S,pts=[candidate[i][j],candidate[i][k],candidate[i+1][j],candidate[i][k],candidate[i+1][k],candidate[i+1][j]],start=(i*S+j)*36;
+    for(let t=0;t<6;t+=3){
+     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
+     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    }
+   }
+   if(!ok)continue;
+   const vol=bandVolume(packed),err=target-vol;
+   if(!Number.isFinite(vol)||err<0||err>=bestError-1e-8)continue;
+   const actual=unpack(packed),rs=rr.slice(),st=ss.slice();
+   for(let i=1;i<N&&ok;i++)if(factors[i]!==1){rs[i]=ring(actual[i]);ok=safe(rr[i],rs[i]);}
+   for(let i=0;i<N&&ok;i++)if(factors[i]!==1||factors[i+1]!==1){st[i]=span(actual[i],actual[i+1]);ok=safe(ss[i],st[i]);}
+   if(!ok||!quality(auditTopology(packed)).every((v,i)=>v<=q0[i]))continue;
+   const d=[...rs,...st].flat();best=packed;bestVolume=vol;bestError=err;
+   info.after={maxDepthMm:d.reduce((m,x)=>Math.max(m,x),0),penetratingSamples:d.filter(x=>x>1e-8).length,unknownSamples:0};
+  }
+  info.queries+=queries-startQueries;info.residualVolumeRecovery.finalMm3=bestVolume;info.residualVolumeRecovery.accepted=best!==base;
+  if(best!==base&&info.volumeRecovery)info.volumeRecovery.finalMm3=bestVolume;
+  return best;
+ }
+ function residualContactPacked(data,N,S,push,report=null){
   const info=report||{},base=smoothContactPacked(data,N,S,push,info);
   if(!info.after?.penetratingSamples||info.after.unknownSamples||N<3)return base;
   const unpack=d=>Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
