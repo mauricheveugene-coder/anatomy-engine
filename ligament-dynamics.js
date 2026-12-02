@@ -26,6 +26,26 @@ function sampleLength(b){
  const sum=k=>{let total=0;for(let i=1;i<path.length;i++){const a=path[i-1]?.[k],z=path[i]?.[k];if(!a||!z)return NaN;total+=Math.hypot(z[0]-a[0],z[1]-a[1],z[2]-a[2]);}return total;};
  return [sum('now'),sum('rest')];
 }
+function packedLength(data,N,S){
+ if(N<2||S<3||data.length!==2*(N+1)*S*18)return NaN;
+ let total=0,x=0,y=0,z=0;
+ for(let i=0;i<=N;i++){let a=0,b=0,c=0;for(let j=0;j<S;j++){const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;a+=data[k];b+=data[k+1];c+=data[k+2];}
+ a/=S;b/=S;c/=S;if(i)total+=Math.hypot(a-x,b-y,c-z);x=a;y=b;z=c;}
+ return total;
+}
+function createGeometry(api,study){
+ const counters={built:0,contact:0,volumeAttempts:0,volumeAccepted:0};
+ return {build(b,N,S,{kind='band',correction=null,mechanics=false,autoContact=true,contactFor=null,elasticVolume=false}={}){
+  counters.built++;
+  let data=kind==='study'?study.packed(b,N,S):kind==='ring'?api.ringMesh(b):kind==='legacy'?api.legacyVisualMesh(b):api.mesh(b,N,S,correction,mechanics);
+  if(!mechanics&&autoContact&&contactFor){const push=contactFor(b,data);if(push?.nearCount){data=api.autoContactPacked(data,N,S,push);counters.contact++;
+   // Only the ordinary open band has a compatible reference-volume model.
+   // Preserve the original footprint and reject worse sampled contact/topology.
+   if(elasticVolume&&kind==='band'&&!b.nuchalNodes&&!b.sharedSeams?.length&&!b.surfaceProfile?.continuous){counters.volumeAttempts++;const next=api.refineRoutedVolume(b,data,push,N,S);if(next!==data){counters.volumeAccepted++;data=next;}}
+  }}
+  return data;
+ },stats:()=>({...counters})};
+}
 function createClient(onResult,onError){
  let worker=null,enabled=false,pending=null,inFlight=false,timer=null,last=-Infinity,generation=0,sequence=0,submitted=0,completed=0,coalesced=0,latest=null;
  function stop(){generation++;if(timer!==null)clearTimeout(timer);timer=null;worker?.terminate();worker=null;pending=null;inFlight=false;latest=null;last=-Infinity;}
@@ -37,5 +57,5 @@ function createClient(onResult,onError){
  return {setEnabled(value){stop();enabled=!!value;},submit(keys,lengths,elasticity){if(!enabled)return;if(pending)coalesced++;pending={keys,lengths,elasticity,time:performance.now(),sequence:++sequence};pump();},stats(){return {enabled,active:!!worker,inFlight,submitted,completed,coalesced,latest};}};
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){const solver=createSolver();self.onmessage=e=>{try{const {keys,sequence}=e.data,values=solver.step(e.data);self.postMessage({keys,sequence,values},[values.buffer]);}catch(e){self.postMessage({error:String(e.message||e)});}};}
-else if(typeof window!=='undefined')window.AnatomyLigamentDynamics=Object.freeze({createClient,sampleLength});
-if(typeof module!=='undefined')module.exports={createSolver,sampleLength};
+else if(typeof window!=='undefined')window.AnatomyLigamentDynamics=Object.freeze({createClient,sampleLength,packedLength,createGeometry});
+if(typeof module!=='undefined')module.exports={createSolver,sampleLength,packedLength,createGeometry};
