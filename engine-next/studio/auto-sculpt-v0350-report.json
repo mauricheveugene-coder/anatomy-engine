@@ -1,0 +1,68 @@
+{
+  "reference": "right-kidney-v147-study.json",
+  "sourceLicense": "CC BY-SA 2.1 Japan; BodyParts3D, Copyright 2008 Life Science Integrated Database Center. Mirror Kevin-Mattheus-Moerman/BodyParts3D. Adaptation: vertex welding, coordinate rounding and translation.",
+  "method": "Synthetic distortion; vertex-to-triangle nearest distances in mm in both directions, symmetric RMS. No self-intersection/organ placement certification.",
+  "vertices": 6199,
+  "triangles": 12394,
+  "first": {
+    "rms": 1.2194593394694213,
+    "symmetricRms": 1.2279901617565059,
+    "p95": 2.0742767069808146,
+    "max": 2.3481699513406147,
+    "reverseMax": 2.3816887335438173
+  },
+  "steps": [
+    {
+      "ok": true,
+      "rms": 1.1293657436829962,
+      "max": 2.223169951340615,
+      "reverseMax": 2.2575831417320726,
+      "p95": 1.9492767069808141,
+      "move": 0.12500000000000358,
+      "scale": 0.25
+    },
+    {
+      "ok": true,
+      "rms": 1.0336001607351462,
+      "max": 2.0981699513406156,
+      "reverseMax": 2.1334389221109378,
+      "p95": 1.8242767069808141,
+      "move": 0.1250000000000035,
+      "scale": 0.25
+    },
+    {
+      "ok": true,
+      "rms": 0.8492900542719809,
+      "max": 1.8481699513406116,
+      "reverseMax": 1.8850625365768745,
+      "p95": 1.5742767069808148,
+      "move": 0.2500000000000036,
+      "scale": 0.5
+    },
+    {
+      "ok": true,
+      "rms": 0.6821235298241088,
+      "max": 1.598169951340611,
+      "reverseMax": 1.6366038886546814,
+      "p95": 1.3242767069808155,
+      "move": 0.2500000000000038,
+      "scale": 0.5
+    },
+    {
+      "ok": true,
+      "rms": 0.5342837668868052,
+      "max": 1.3481699513406091,
+      "reverseMax": 1.3893315345736037,
+      "p95": 1.0742767069808161,
+      "move": 0.25000000000000316,
+      "scale": 0.5
+    }
+  ],
+  "final": {
+    "rms": 0.5208658459990192,
+    "symmetricRms": 0.5342837668868052,
+    "p95": 1.0742767069808161,
+    "max": 1.3481699513406091,
+    "reverseMax": 1.3893315345736037
+  }
+}

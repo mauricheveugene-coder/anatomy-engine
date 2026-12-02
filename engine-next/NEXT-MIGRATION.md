@@ -17,3 +17,7 @@ Bounded optional compute dispatcher with one concurrent job, latest pending task
 
 ## 0.1.3 — modular V5
 Extracted the existing musclePhysics numerical solver and adaptive/independent tendon functions into muscle-core.js and tendon-core.js. The renderer uses them synchronously with identical inputs and history. 360 comparisons against the previous source produced identical serialized state; reduced intermediate fascicle arrays from 11 to 1 per solve, no measured FPS gain. Tests cover synthetic strain bounds, axial volume proxy, endpoint invariance. Existing geometry, collision and XPBD paths unchanged. Worker scheduling for muscle/tendon not connected yet. Root C37 and airway V28 updates identified, not ported. PR currently has upstream merge conflicts, no automatic merge. Browser and iPhone tests outstanding.
+
+
+## 0.1.4 — Modular V6
+Port root C37, airway V28 and Studio 0.35.0 from 3dbe5a48c4c945aad046dcf06e5af472a718d3a3. Preserve Next draft DB namespaces and navigation. C37 reports are integrated into geometry core; optional volume-adjusted surfaces explicitly marked not fully audited. No full-browser, iPhone, or clinical validation. No new external assets; no root changes. Worker migration of muscle/tendon remains pending.

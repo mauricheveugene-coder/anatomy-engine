@@ -1197,13 +1197,18 @@ const AnatomyLigaments=Object.freeze((()=>{
  // C35: conservative default contact pass for any packed ring mesh,
  // including high-resolution study, annular and nuchal surfaces.
  // Move full cross sections, preserve all cap coordinates and reject regression.
- function autoContactPacked(data,N,S,push){
+ function autoContactPacked(data,N,S,push,report=null){
   if(typeof push?.penetration!=='function'||N<2||data.length!==2*(N+1)*S*18)return data;
   const rings=Array.from({length:N+1},(_,i)=>Array.from({length:S},(_,j)=>{
    const k=i===N?((i-1)*S+j)*36+12:(i*S+j)*36;return Array.from(data.slice(k,k+6));
   }));
   const offsets=Array.from({length:N+1},()=>[0,0,0]);
-  const depths=(i,o)=>rings[i].map(p=>push.penetration(add(p.slice(0,3),o)));
+  // C37: bounded exact-state memoization, local to one geometry build.
+  const ringCache=Array.from({length:N+1},()=>new Map()),spanCache=Array.from({length:N},()=>new Map());
+  let queries=0,reused=0;
+  const memo=(cache,key,build)=>{if(cache.has(key)){reused++;return cache.get(key);}const value=build();if(cache.size>=6)cache.delete(cache.keys().next().value);cache.set(key,value);return value;};
+  const sample=p=>{queries++;return push.penetration(p);};
+  const depths=(i,o)=>memo(ringCache[i],o.join(','),()=>rings[i].map(p=>sample(add(p.slice(0,3),o))));
   const score=d=>d.every(Number.isFinite)?d.reduce((a,x)=>a+Math.max(0,x)**2,0):Infinity;
   for(let i=1;i<N;i++){
    const base=depths(i,offsets[i]);let best=score(base);if(!Number.isFinite(best)||best<1e-10)continue;
@@ -1230,31 +1235,36 @@ const AnatomyLigaments=Object.freeze((()=>{
     out.push(mid(A,B),mid(D,B),cent(A,D,B),cent(D,C,B));
    }return out;
   };
-  const zero=Array.from({length:N+1},()=>[0,0,0]),spanBase=Array.from({length:N},(_,i)=>spanPoints(i,zero).map(push.penetration));
+  const spanDepths=(i,o)=>memo(spanCache[i],o[i].join(',')+';'+o[i+1].join(','),()=>spanPoints(i,o).map(sample));
+  const zero=Array.from({length:N+1},()=>[0,0,0]),spanBase=Array.from({length:N},(_,i)=>spanDepths(i,zero));
+  const ringBase=Array.from({length:N-1},(_,i)=>depths(i+1,zero[i+1]));
+  const summarize=(rs,ss)=>{let max=0,count=0,unknown=0;for(const ds of [...rs,...ss])for(const d of ds){if(!Number.isFinite(d)){unknown++;continue;}if(d>1e-8){max=Math.max(max,d);count++;}}return {maxDepthMm:max,penetratingSamples:count,unknownSamples:unknown};};
+  const finish=(out,o,status)=>{if(report)Object.assign(report,{status,queries,reused,before:summarize(ringBase,spanBase),after:o===zero?summarize(ringBase,spanBase):summarize(ringBase.map((_,i)=>depths(i+1,o[i+1])),spanBase.map((_,i)=>spanDepths(i,o)))});if(report){report.queries=queries;report.reused=reused;}return out;};
+  if(!offsets.some(o=>length(o)>1e-8)&&[...ringBase,...spanBase].every(d=>score(d)<1e-10))return finish(data,zero,'clear');
   const nonRegression=(before,after)=>after.every((v,j)=>Number.isFinite(v)&&Number.isFinite(before[j])&&Math.max(0,v)<=Math.max(0,before[j])+1e-6);
   // Try coherent translations of the two neighboring sections. End sections
   // remain pinned. Audit adjacent spans because they share the moved vertices.
   for(let pass=0;pass<2;pass++){
    let changed=false;
    for(let i=0;i<N;i++){
-    const pts=spanPoints(i,offsets),d=pts.map(push.penetration);
+    const d=spanDepths(i,offsets);
     if(!d.every(Number.isFinite)||score(d)<1e-10)continue;
-    let force=null,mag=0;
+    const pts=spanPoints(i,offsets);let force=null,mag=0;
     for(let j=0;j<pts.length;j++)if(d[j]>1e-8){const v=push(pts[j]);if(v?.length===3&&v.every(Number.isFinite)&&length(v)>mag){force=v;mag=length(v);}}
     if(!force||mag<1e-6)continue;
     const ids=[i,i+1].filter(k=>k>0&&k<N),affected=[...new Set(ids.flatMap(k=>[k-1,k]))];
-    const before=affected.reduce((n,k)=>n+score(spanPoints(k,offsets).map(push.penetration)),0)+ids.reduce((n,k)=>n+score(depths(k,offsets[k])),0);
+    const before=affected.reduce((n,k)=>n+score(spanDepths(k,offsets)),0)+ids.reduce((n,k)=>n+score(depths(k,offsets[k])),0);
     for(const step of [1,.5,.25]){
      const candidate=offsets.slice();
      for(const k of ids){const limit=6*Math.min(1,k/2,(N-k)/2),o=add(offsets[k],mul(force,Math.min(step,2*step/mag))),m=length(o);candidate[k]=m>limit?mul(o,limit/m):o;}
-     const ds=affected.map(k=>spanPoints(k,candidate).map(push.penetration)),rs=ids.map(k=>depths(k,candidate[k]));
+     const ds=affected.map(k=>spanDepths(k,candidate)),rs=ids.map(k=>depths(k,candidate[k]));
      if(!ds.every((v,j)=>nonRegression(spanBase[affected[j]],v))||!rs.every((v,j)=>nonRegression(depths(ids[j],zero[ids[j]]),v)))continue;
      const after=ds.reduce((n,v)=>n+score(v),0)+rs.reduce((n,v)=>n+score(v),0);
      if(after<before-1e-9){for(const k of ids)offsets[k]=candidate[k];changed=true;break;}
     }
    }if(!changed)break;
   }
-  if(!offsets.some(o=>length(o)>1e-8))return data;
+  if(!offsets.some(o=>length(o)>1e-8))return finish(data,zero,'blocked');
   const quality=q=>[q.invalid,q.degenerate,q.boundaryEdges,q.nonmanifoldEdges,q.inconsistentEdges,q.nonUnitNormals,q.reversedNormals];
   const baseline=quality(auditTopology(data));
   for(const amount of [1,.5,.25]){
@@ -1262,7 +1272,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    let ok=true;for(let i=1;i<N&&ok;i++){const base=depths(i,[0,0,0]),next=depths(i,mul(offsets[i],amount));ok=next.every((v,j)=>Number.isFinite(v)&&Math.max(0,v)<=Math.max(0,base[j])+1e-6);}
    if(!ok)continue;
    const scaled=offsets.map(o=>mul(o,amount));
-   if(!spanBase.every((d,i)=>nonRegression(d,spanPoints(i,scaled).map(push.penetration))))continue;
+   if(!spanBase.every((d,i)=>nonRegression(d,spanDepths(i,scaled))))continue;
    for(let i=0;i<N&&ok;i++)for(let j=0;j<S&&ok;j++){
     if(length(offsets[i])+length(offsets[i+1])<1e-8)continue;
     const k=(j+1)%S,pts=[map(i,j),map(i,k),map(i+1,j),map(i,k),map(i+1,k),map(i+1,j)],start=(i*S+j)*36;
@@ -1272,8 +1282,8 @@ const AnatomyLigaments=Object.freeze((()=>{
      const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
     }
    }
-   if(ok&&quality(auditTopology(out)).every((v,i)=>v<=baseline[i]))return out;
-  }return data;
+   if(ok&&quality(auditTopology(out)).every((v,i)=>v<=baseline[i]))return finish(out,scaled,'corrected');
+  }return finish(data,zero,'blocked');
  }
  function mesh(b,segments=12,sides=10,push=null,mechanics=false){
   if(b.nuchalNodes)return nuchalMesh(b,segments,sides);

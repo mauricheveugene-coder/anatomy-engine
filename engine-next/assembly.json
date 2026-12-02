@@ -1,9 +1,9 @@
 {
   "format": "anatomy-engine-next-v1",
-  "version": "0.1.3-modular-v5",
+  "version": "0.1.4-modular-v6",
   "sourceCommit": "5ded99d69b602382bdca67fe2333f23a243d196d",
-  "sourceEngine": "Anatomy Engine 2.4.6 · C36 / V158 test",
-  "studioVersion": "0.34.3",
+  "sourceEngine": "Anatomy Engine 2.4.7 · C37 / airway V28 / V158 test",
+  "studioVersion": "0.35.0",
   "xpbdVersion": "0.6",
   "sourceFiles": 298,
   "sourceBytes": 122421011,
@@ -155,7 +155,16 @@
     "tests/anatomy-mobile-scheduler.test.cjs",
     "muscle-core.js",
     "tendon-core.js",
-    "tests/muscle-tendon-core.test.cjs"
+    "tests/muscle-tendon-core.test.cjs",
+    "AIRWAY-KINEMATICS.md",
+    "organ-engine.js",
+    "studio/AUTO-SCULPT.md",
+    "studio/auto-sculpt-v0350-report.json",
+    "studio/auto-sculpt.html",
+    "studio/surface-fit.js",
+    "studio/version.json",
+    "tests/airway-v13.cjs",
+    "tests/studio-surface-fit.cjs"
   ],
   "excluded": [
     ".github (repository workflows remain at root)"
@@ -378,10 +387,7 @@
     "mode": "optional jobs; not a shared worker pool",
     "workerTimeoutMs": 3000
   },
-  "pendingUpstream": [
-    "Studio 0.35.0 — root commit a098d85362c2b141a6e4cf5cddc5c0042064ebec; not yet ported to Next",
-    "Root C37 ligament contact telemetry and airway V28 exterior geometry at 3dbe5a48c4c945aad046dcf06e5af472a718d3a3; not ported yet."
-  ],
+  "pendingUpstream": [],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",
     "geometry": "unchanged",
@@ -391,5 +397,10 @@
       "before": 11,
       "after": 1
     }
+  },
+  "upstreamSync": {
+    "commit": "3dbe5a48c4c945aad046dcf06e5af472a718d3a3",
+    "scope": "C37/V28 and Studio 0.35.0 changed files",
+    "rootUnchanged": true
   }
 }
