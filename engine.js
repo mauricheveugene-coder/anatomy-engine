@@ -685,7 +685,7 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
 };
 // Explicit, read-only paired surface review. Never runs in the frame loop.
-window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5,safe=false,applyPreview=false}={})=>{
+window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5,safe=false,applyPreview=false,localFallback=false}={})=>{
  if(applyPreview&&(!safe||!['knee','elbow','jaw'].includes(group)))throw Error('Safe preview supports knee, elbow and jaw only');
  const g=ligamentGroups.find(([key])=>key===group)?.[2];if(!g)throw Error('Unknown ligament group');
  prepareSdfContact();const fields=shoulderFields.filter(f=>Number.isInteger(f.id)&&f.id>=0&&f.id<bones.length),ids=new Set(fields.map(f=>f.id)),complete=ids.size===bones.length;
@@ -699,10 +699,10 @@ window.anatomyLigamentSurfaceReview=({group='knee',toleranceMm=.5,safe=false,app
   const memo=AnatomyLigaments.createSurfaceSampleCache(sample),cachedSample=memo.sample;
   const review=AnatomyLigaments.auditSurfacePair(before,candidate,12,10,cachedSample,toleranceMm),raw=AnatomyLigaments.auditTopology(before),next=AnatomyLigaments.auditTopology(candidate),quality=['invalid','degenerate','boundaryEdges','nonmanifoldEdges','inconsistentEdges','nonUnitNormals','reversedNormals'];
   const topologyNonRegression=quality.every(k=>next[k]<=raw[k]),accepted=complete&&review.nonRegression&&topologyNonRegression&&review.improved>0;
-  const key=ligamentKey(group,model),selection=safe&&complete?AnatomyLigaments.selectSafeSurface(before,candidate,12,10,cachedSample,toleranceMm):null;
+  const key=ligamentKey(group,model),selection=safe&&complete?AnatomyLigaments.selectSafeSurface(before,candidate,12,10,cachedSample,toleranceMm,localFallback):null;
   const stats=memo.stats();for(const k of ['calls','hits','misses','bypassed'])sampleStats[k]+=stats[k];sampleStats.peakEntries=Math.max(sampleStats.peakEntries,stats.entries);
   if(selection?.accepted)approved.set(key,selection.data);
-  reports.push({key,...review,topologyNonRegression,accepted,nearFields:near.length,...(safe?{safeSelection:selection?{accepted:selection.accepted,amount:selection.amount,attempts:selection.attempts,rejected:selection.rejected,review:selection.review}:{accepted:false,reason:'incomplete-fields'}}:{})});
+  reports.push({key,...review,topologyNonRegression,accepted,nearFields:near.length,...(safe?{safeSelection:selection?{accepted:selection.accepted,amount:selection.amount,attempts:selection.attempts,rejected:selection.rejected,localWindow:selection.localWindow??null,review:selection.review}:{accepted:false,reason:'incomplete-fields'}}:{})});
  }
  if(applyPreview){ligamentSafePreview=complete?{group,pose:c20PoseRevision,fields:c20FieldRevision,revision:++ligamentSafePreviewRevision,data:approved}:null;jointDirty=true;render();}
  return {group,models:reports.length,excludedRings:g.rings?.length||0,loadedBoneFields:ids.size,totalBones:bones.length,completeFieldCoverage:complete,accepted:reports.filter(r=>r.accepted).length,safeAccepted:approved.size,previewApplied:applyPreview&&complete,sampleStats,reports,previewOnly:true,clinicalValidated:false};
