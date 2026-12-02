@@ -11,6 +11,8 @@ on:
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
+      - 'engine-next/tests/sculpt-native-adapters.cjs'
+      - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
   push:
     branches: [main]
@@ -24,6 +26,8 @@ on:
       - 'engine-next/tests/smart-collision.cjs'
       - 'engine-next/tests/sculpt-engine-bridge.cjs'
       - 'engine-next/tests/sculpt-engine-review.cjs'
+      - 'engine-next/tests/sculpt-native-adapters.cjs'
+      - 'engine-next/sdf-regions/manifest.json'
       - '.github/workflows/next-sculpt-guard.yml'
 permissions:
   contents: read
@@ -43,3 +47,4 @@ jobs:
       - run: node engine-next/tests/smart-collision.cjs
       - run: node engine-next/tests/sculpt-engine-bridge.cjs
       - run: node engine-next/tests/sculpt-engine-review.cjs
+      - run: node engine-next/tests/sculpt-native-adapters.cjs
