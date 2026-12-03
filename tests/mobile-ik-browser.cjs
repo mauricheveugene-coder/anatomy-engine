@@ -121,7 +121,10 @@ async function testIK(name,browser){
   await page.mouse.up();
   await page.waitForFunction(old=>Math.hypot(...window.anatomyJaw().condyles[0].reference.map((v,k)=>v-old[k]))>1,rest.jaw.condyles[0].reference);
   await angle(0);
-  assert(distance((await overlay()).dot,before.dot)>1);
+  await page.waitForFunction(({x,y})=>{
+    const dot=window.ikOverlay.dot;
+    return Math.hypot(dot.x-x,dot.y-y)>1;
+  },before.dot);
   assert((await readPose()).jaw.condyles.every(c=>Math.hypot(...c.delta)<.01));
 
   if(cdp){
@@ -149,9 +152,11 @@ async function testIK(name,browser){
     await page.evaluate(()=>document.getElementById('c').addEventListener('pointerdown',e=>{window.ikActivePointer=e.pointerId;},{once:true}));
     await page.mouse.move(dot.x,dot.y);
     await page.mouse.down();
+    await page.mouse.move(dot.x+2,dot.y);
     await page.evaluate(()=>document.getElementById('c').releasePointerCapture(window.ikActivePointer));
     await page.mouse.move(dot.x,dot.y+20);
     await page.mouse.up();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await angle(0);
   }
   await drag((await overlay()).dot,90);
