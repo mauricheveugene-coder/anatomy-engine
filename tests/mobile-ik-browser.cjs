@@ -198,8 +198,13 @@ async function testIK(name,browser){
     const state=async()=> (await distalState()).find(h=>h.kind===kind&&h.side===side);
     const handle=(await overlay()).rings[index],original=await state();
     const otherBefore=(await distalState()).filter(h=>h.kind!==kind||h.side!==side);
-    const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,handle);
-    assert.equal(target,'c',kind+' '+side+' center must reach canvas '+JSON.stringify(handle));
+    const hit=await page.evaluate(({x,y})=>{
+      const el=document.elementFromPoint(x,y),rect=id=>{const r=document.getElementById(id)?.getBoundingClientRect();return r?{x:r.x,y:r.y,w:r.width,h:r.height}:null;};
+      return {id:el?.id,tag:el?.tagName,cls:el?.getAttribute('class'),canvas:rect('c'),overlay:rect('r'),stage:document.querySelector('.stage').getBoundingClientRect().toJSON(),stack:document.elementsFromPoint(x,y).slice(0,5).map(e=>[e.tagName,e.id,e.getAttribute('class')])};
+    },handle);
+    const target=hit.id;
+    assert.equal(target,'c',kind+' '+side+' center must reach canvas '+JSON.stringify({handle,hit}));
+    assert.deepEqual(hit.canvas,hit.overlay,'canvas and overlay must share identical CSS bounds');
     await drag(handle,44,false);await settled();
     const closed=await state();
     console.log('DISTAL_GRIP '+JSON.stringify({name,kind,side,handle,target,original,closed}));
