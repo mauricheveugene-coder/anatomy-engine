@@ -10,9 +10,9 @@ async function inspectOverlay(page){
     const proto=CanvasRenderingContext2D.prototype;
     const {clearRect,arc,fill,stroke}=proto;
     let lastArc=null;
-    window.ikOverlay={rings:[],dot:null};
+    window.ikOverlay={rings:[],dots:[],dot:null};
     proto.clearRect=function(...args){
-      if(this.canvas.id==='r'){window.ikOverlay={rings:[],dot:null};lastArc=null;}
+      if(this.canvas.id==='r'){window.ikOverlay={rings:[],dots:[],dot:null};lastArc=null;}
       return clearRect.apply(this,args);
     };
     proto.arc=function(x,y,r,start,end,...args){
@@ -31,6 +31,7 @@ async function inspectOverlay(page){
       if(this.canvas.id==='r'&&lastArc){
         window.ikOverlay.rings.pop();
         window.ikOverlay.dot={...lastArc,color:this.fillStyle};
+        window.ikOverlay.dots.push(window.ikOverlay.dot);
         lastArc=null;
       }
       return fill.apply(this,args);
@@ -59,7 +60,15 @@ async function testIK(name,browser){
   const before=await overlay();
   assert.equal(before.rings.length,11);
   assert(Math.abs(before.rings[0].r-22*10/6)<1e-8);
-  assert(Math.abs(before.rings[8].r-25*10/6)<1e-8);
+  assert(Math.abs(before.rings[4].r-25*10/6)<1e-8);
+  assert.equal(before.dots.length,5);
+  assert(before.dots.every(d=>d.r===6));
+  assert(before.rings.slice(7).every(r=>r.r===15));
+  const controls=await page.evaluate(()=>window.anatomyDistalIK());
+  assert.equal(controls.filter(h=>h.kind==='point').length,4);
+  assert.equal(controls.filter(h=>h.kind==='hand').length,2);
+  assert.equal(controls.filter(h=>h.kind==='foot').length,2);
+  assert(controls.filter(h=>h.curl).every(h=>h.curl.length===5));
   assert.equal(before.dot.r,6);
   assert.equal(await page.locator('#opacityTrack').getAttribute('aria-valuenow'),'6');
   await clickControl(page,'opacityBtn');
@@ -113,7 +122,7 @@ async function testIK(name,browser){
   await page.waitForFunction(y=>Math.abs(window.ikOverlay.dot.y-y)<.01,before.dot.y);
 
   // The head and chin hit areas overlap. A pointer nearer the head must move it.
-  const head=before.rings[8],nearHead={x:head.x+(before.dot.x-head.x)*.35,y:head.y+(before.dot.y-head.y)*.35};
+  const head=before.rings[4],nearHead={x:head.x+(before.dot.x-head.x)*.35,y:head.y+(before.dot.y-head.y)*.35};
   assert(distance(nearHead,before.dot)<22);
   await page.mouse.move(nearHead.x,nearHead.y);
   await page.mouse.down();
@@ -136,11 +145,11 @@ async function testIK(name,browser){
     await touch('touchStart',p,q);
     await touch('touchMove',{...p,x:p.x-16,y:p.y-20},{...q,x:q.x+16,y:q.y+20});
     await touch('touchEnd');
-    const spacing=distance(prior.dot,prior.rings[8]);
+    const spacing=distance(prior.dot,prior.rings[4]);
     await page.waitForFunction(([initial,headIndex])=>{
       const {dot,rings}=window.ikOverlay,head=rings[headIndex];
       return Math.hypot(dot.x-head.x,dot.y-head.y)>initial*1.3;
-    },[spacing,8]);
+    },[spacing,4]);
     await angle(0);
     const dot=(await overlay()).dot;
     await touch('touchStart',{x:dot.x,y:dot.y,id:1});
@@ -170,11 +179,22 @@ async function testIK(name,browser){
   for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
   assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
-  const pelvis=(await overlay()).rings[9];await drag(pelvis,8);
+  const pelvis=(await overlay()).rings[5];await drag(pelvis,8);
   await page.waitForFunction(n=>window.anatomyPelvisIK().solves>n,pelvisBefore.solves);
   const pelvisAfter=await page.evaluate(()=>window.anatomyPelvisIK());
   assert(pelvisAfter.feet.every(f=>f.errorMm===null||f.errorMm<5));
   console.log('PELVIS_PROBE_AUDIT '+JSON.stringify({name,totalAnchors:pelvisAfter.totalAnchors,audit,dragProbes:pelvisAfter.probes-pelvisBefore.probes}));
+  await clickControl(page,'resetView');
+  // Exercise an actual center drag, with the original wrist and ankle handles still present.
+  for(const [index,kind] of [[7,'hand'],[8,'foot']]){
+    const handle=(await overlay()).rings[index];
+    const state=()=>page.evaluate(k=>window.anatomyDistalIK().find(h=>h.kind===k&&h.side==='left'),kind);
+    await drag(handle,44,false);
+    await page.waitForFunction(k=>window.anatomyDistalIK().find(h=>h.kind===k&&h.side==='left').curl.every(v=>v>20),kind);
+    assert((await state()).curl.every(v=>v>20));
+    await drag((await overlay()).rings[index],-44,false);
+    await page.waitForFunction(k=>window.anatomyDistalIK().find(h=>h.kind===k&&h.side==='left').curl.every(v=>Math.abs(v)<1),kind);
+  }
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
   assert(pointerEvents.some(e=>e.type==='lostpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
