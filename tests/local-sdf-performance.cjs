@@ -1,1 +1,18 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');const api=new Function(fs.readFileSync('colliders.js','utf8')+'\nreturn {refreshSdfFrame,sdfWorldBounds,sdfContainsWorld,sdfPush};')();const manifest=JSON.parse(fs.readFileSync('sdf-regions/manifest.json','utf8')),raw=JSON.parse(fs.readFileSync('sdf-regions/ossicles.json','utf8')),decode=s=>Uint8Array.from(Buffer.from(s,'base64'));console.log('LOCAL_SDF_EXACT '+JSON.stringify(new Function('api','manifest','raw','decode','eq',"const {refreshSdfFrame,sdfWorldBounds,sdfContainsWorld,sdfPush}=api;\nconst meta=Object.entries(manifest.regions).flatMap(([region,r])=>r.ids.map(id=>({region,id})));\nconst fields=meta.map(({id,region},i)=>{const a=raw.find(x=>x[0]===id);const o=a?a[1].slice():[-4,-4,-4],n=a?a[2].slice():[5,5,5],step=a?(a[4]||2):2,quant=a?(a[5]||.125):.125,d=a?new Int16Array(decode(a[3]).buffer):Int16Array.from({length:125},(_,j)=>j%13-6);return {id,region,o,n,step,quant,d,frame:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>({rest:[p[0]+i*14,p[1],p[2]],now:[p[0]+i*14,p[1],p[2]]}))};});\nconst clone=f=>({...f,o:f.o.slice(),n:f.n.slice(),frame:f.frame.map(a=>({rest:a.rest.slice(),now:a.now.slice()}))});\nlet fast=fields.map(clone),slow=fields.map(clone),cache=new WeakMap(),updates=0,reuses=0,checks=0,baseline=0;\nfor(let frame=0;frame<64;frame++){\n const region=meta[(frame*7)%meta.length].region;\n for(const list of [slow,fast])for(const f of list){if(frame===32||frame===63){for(const a of f.frame)a.now=a.rest.slice();}else if(frame%4!==0&&f.region===region){const t=frame*.013,co=Math.cos(t),si=Math.sin(t);for(const a of f.frame){const [x,y,z]=a.rest;a.now[0]=co*x-si*y;a.now[1]=si*x+co*y;a.now[2]=z+frame*.1;}}}\n // Metadata changes, new field identity, and forced refresh must invalidate.\n if(frame===20)for(const list of [slow,fast])list[0].step=2.5;\n if(frame===21)for(const list of [slow,fast])list[1].o[0]-=.25;\n if(frame===22){slow[2]=clone(slow[2]);fast[2]=clone(fast[2]);}\n for(let i=0;i<fast.length;i++){const a=slow[i],b=fast[i];a.contactOrigin=a.frame[0].now;a.contactAxes=a.frame.slice(1).map(x=>x.now.map((v,k)=>v-a.contactOrigin[k]));a.worldBounds=sdfWorldBounds(a);baseline++;if(refreshSdfFrame(b,cache,frame===40))updates++;else reuses++;eq(a.contactOrigin,b.contactOrigin);eq(a.contactAxes,b.contactAxes);eq(a.worldBounds,b.worldBounds);\n const points=[a.contactOrigin,a.worldBounds.map(x=>(x[0]+x[1])/2),a.worldBounds.map(x=>x[1]+1)];for(const p of points){eq(sdfContainsWorld(a,...p),sdfContainsWorld(b,...p));eq(sdfPush(a,...p),sdfPush(b,...p));checks++;}\n }\n}\nif(!reuses||updates>=baseline)throw Error('no cache reuse');\nreturn {fields:fast.length,realOssicleFields:raw.length,frames:64,baselineBounds:baseline,updatedBounds:updates,reusedBounds:reuses,contactChecks:checks};")(api,manifest,raw,decode,assert.deepEqual)));
+
+// A pose update can replace each anchor array without moving the collider.
+{
+ const cache=new WeakMap();
+ const field={o:[-1,-1,-1],n:[3,3,3],step:1,frame:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(now=>({now}))};
+ assert.equal(api.refreshSdfFrame(field,cache),true);
+ const bounds=field.worldBounds,axes=field.contactAxes;
+ for(const anchor of field.frame)anchor.now=anchor.now.slice();
+ assert.equal(api.refreshSdfFrame(field,cache),false);
+ assert.equal(field.contactOrigin,field.frame[0].now);
+ assert.equal(field.worldBounds,bounds);
+ assert.equal(field.contactAxes,axes);
+ field.frame[1].now[1]=0.1;
+ assert.equal(api.refreshSdfFrame(field,cache),true);
+ assert.notEqual(field.worldBounds,bounds);
+ assert.deepEqual(field.worldBounds,api.sdfWorldBounds(field));
+}
