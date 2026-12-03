@@ -1,6 +1,6 @@
 # IK / производительность — MP81
 
-Дата снимка: 2026-12-03. PR [#133](https://github.com/mauricheveugene-coder/anatomy-engine/pull/133), ветка perf/all-ik-scoped-frame-budget, head `393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3`, база `6afb35d714d862e08c59c19f9c8bffc939e871b0`. Не слит. CI на момент записи: skipped: 4, in_progress: 1, success: 12.
+Дата снимка: 2026-12-03. PR [#133](https://github.com/mauricheveugene-coder/anatomy-engine/pull/133), ветка perf/all-ik-scoped-frame-budget, head `393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3`, база `6afb35d714d862e08c59c19f9c8bffc939e871b0`. Не слит. CI на момент записи: skipped: 4, success: 13.
 
 ## Уже выполнено
 - PR #130: точные пробы двух опор стоп, фиксация стоп и оптимизация таза. Merge b810c07d6fe607c5e815531701bc8d83c12b7222, 12/12 активных PR-проверок.
@@ -11,3 +11,6 @@
 
 ## Следующий шаг
 Проверить незавершённые CI текущего head, особенно [browser run 47044869417](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47044869417) и ligand audit. Извлечь CHEST_RENDER_PROFILE, CHEST_IK_FRAME_REPORT, CHEST_GPU_WORK, ALL_IK_PROBE_AUDIT, PELVIS_PROBE_AUDIT из журналов. Сравнить draw calls, stagesMs, mean/p95 pose/IK/render и реальную частоту кадров, не смешивать метрики. При ошибках исправлять их причины, не ослаблять проверки. Синхронизировать с PR #135 (изменения IK-колец) и новым main до слияния. Не сливать до полной проверки и выполнения критерия производительности. Физический iPhone ещё не измерен; использовать BENCHMARK-IPHONE.md. Подтверждённое завершение тестов не означает приёмку 60 FPS. Не повторять уже завершённые тесты неизменного SHA без необходимости.
+
+## Сверка MP81 — завершённый браузерный CI
+[Run 47044869417](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47044869417), SHA 393e3cc: success. Chromium: средний CPU кадра 7,48 мс, стадии рендера 1,09 мс, IK 5,91 мс. WebKit: CPU кадра 60,375 мс (p95 65), IK 14,31 мс, стадии рендера 45,44 мс (скелет 38,06, зубы 6,44), 40 draw calls, 269201 треугольник, ноль CPU-материализаций. Headless interactiveRenderedFps 4,93 в WebKit, не FPS телефона. Сравнение MP80 и MP81 не является контролируемым A/B: единый кадр теперь включает IK, включено профилирование. Следующий шаг: отдельные A/B замеры gpuBonePalette=0/1 и gpuDental=0/1 на одинаковых условиях, выявить стоимость шейдера/рисования; не утверждать ускорение MP81 и не сливать до приёмки. Согласовать изменения с #135.

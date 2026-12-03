@@ -20,10 +20,20 @@
 
 ## Снимок на 3 декабря 2026
 - main: `6afb35d714d862e08c59c19f9c8bffc939e871b0` (не считать опубликованным без проверки Pages).
-- [Состояние и полный список открытых PR](project-state/active-work.json): 89 открытых PR по данным GitHub. Это инвентарь, не список одобренных слияний.
+- [Состояние и полный список открытых PR](project-state/active-work.json): 91 открытых PR по данным GitHub. Это инвентарь, не список одобренных слияний.
 - [Производительность / IK](project-state/ik-performance.md): PR #133, MP81.
 - [Управление скелетом, Body и связки](project-state/other-engines.md): PR #135, #128, Body19/20.
 - [Текущий код main](https://github.com/mauricheveugene-coder/anatomy-engine/tree/main)
 - [Все PR](https://github.com/mauricheveugene-coder/anatomy-engine/pulls), [Actions](https://github.com/mauricheveugene-coder/anatomy-engine/actions), [опубликованное приложение](https://mauricheveugene-coder.github.io/anatomy-engine/).
 
 Снимок обновляется по результатам реальной работы агентами, не автоматически сам по себе. Для каждого нового диалога GitHub является источником истины; доступ к нему должен быть подключён.
+
+## Последняя сверка
+- main CI: 2/2 success.
+- [PR #128](https://github.com/mauricheveugene-coder/anatomy-engine/pull/128) — f85d467d: failure: 2, skipped: 4, success: 9; merged=false.
+- [PR #133](https://github.com/mauricheveugene-coder/anatomy-engine/pull/133) — 393e3cc4: skipped: 4, success: 13; merged=false.
+- [PR #135](https://github.com/mauricheveugene-coder/anatomy-engine/pull/135) — deb3e51c: skipped: 4, success: 11, in_progress: 1; merged=false.
+- [PR #136](https://github.com/mauricheveugene-coder/anatomy-engine/pull/136) — 7038b10c: success: 3, skipped: 2, in_progress: 1; merged=false.
+- [PR #137](https://github.com/mauricheveugene-coder/anatomy-engine/pull/137) — 4b86fba5: skipped: 3, in_progress: 2, success: 6; merged=false.
+- MP81: функциональный CI прошёл, WebKit кадр 60,375 мс в среднем; 60 FPS не подтверждены. Body20 обнаружен в PR #137. Подробности и следующий шаг в журналах.
+- Реестр AAA на main: 24/40 заявленных реализованных критериев (без изменения оценки). Полная инвентаризация открытых PR, детальный CI пяти текущих PR. Публикация Pages, фактическое Telegram-сообщение и физический iPhone не проверялись.

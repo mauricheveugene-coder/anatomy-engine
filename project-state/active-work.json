@@ -18,230 +18,14 @@
   ],
   "tracks": [
     {
-      "pr": 133,
-      "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
-      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
-      "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
-      "mergeable": true,
-      "merged": false,
-      "runs": [
-        {
-          "name": "Import C11 and C12 validated geometry",
-          "id": 47044869581,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt 0.2 isolated release gate",
-          "id": 47044869872,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Browser regression tests",
-          "id": 47044869417,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "C17 nasal geometry integration and comparison",
-          "id": 47044869502,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Import B1 rebuilt coccyx",
-          "id": 47044869642,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt real mesh regression",
-          "id": 47044869514,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Audit SDF coverage",
-          "id": 47044869599,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Update guard tests",
-          "id": 47044869554,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Frame and worker budget regression",
-          "id": 47044869594,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Main stable zoom verification",
-          "id": 47044869693,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Sculpt Body19 surface distance audit",
-          "id": 47044869483,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Sculpt Body18 browser acceptance",
-          "id": 47044869429,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "PWA lifecycle regression",
-          "id": 47044869431,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Modular smoke tests",
-          "id": 47044870053,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "C20 adaptive renderer verification",
-          "id": 47044869606,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "C20 cartilage baseline",
-          "id": 47044869537,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Ligament visual audit",
-          "id": 47044869526,
-          "status": "completed",
-          "conclusion": "success"
-        }
-      ]
-    },
-    {
-      "pr": 135,
-      "head": "deb3e51c8877acdce60048c0a5af175ff861cfe9",
-      "base": "6fa5fc75a98c68f716e33028aaf0001df6251e4a",
-      "title": "IK: elbow/knee points and independent hand/foot grip rings",
-      "mergeable": true,
-      "merged": false,
-      "runs": [
-        {
-          "name": "C17 nasal geometry integration and comparison",
-          "id": 47045355148,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Import C11 and C12 validated geometry",
-          "id": 47045355188,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt 0.2 isolated release gate",
-          "id": 47045355082,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Import B1 rebuilt coccyx",
-          "id": 47045355121,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt Body18 browser acceptance",
-          "id": 47045355069,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Ligament visual audit",
-          "id": 47045355072,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "PWA lifecycle regression",
-          "id": 47045355025,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Modular smoke tests",
-          "id": 47045355161,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Browser regression tests",
-          "id": 47045355064,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "C20 adaptive renderer verification",
-          "id": 47045355049,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Sculpt real mesh regression",
-          "id": 47045355191,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Update guard tests",
-          "id": 47045355013,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Main stable zoom verification",
-          "id": 47045355050,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "C20 cartilage baseline",
-          "id": 47045355021,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Audit SDF coverage",
-          "id": 47045355243,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Frame and worker budget regression",
-          "id": 47045355122,
-          "status": "completed",
-          "conclusion": "success"
-        }
-      ]
-    },
-    {
       "pr": 128,
-      "head": "f85d467d40781ab67b1e5f5c0a7b99407e36d560",
-      "base": "695948d066e3948b49582b1a63e3a08883afaa5a",
       "title": "MP78 — integrated ligament pipeline MP75–MP78",
-      "mergeable": false,
+      "head": "f85d467d40781ab67b1e5f5c0a7b99407e36d560",
+      "branch": "chatgpt/mp78-ligament-integration",
+      "base": "695948d066e3948b49582b1a63e3a08883afaa5a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/128",
       "merged": false,
+      "mergeable": false,
       "runs": [
         {
           "name": "C20 cartilage baseline",
@@ -334,9 +118,373 @@
           "conclusion": "success"
         }
       ]
+    },
+    {
+      "pr": 133,
+      "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
+      "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
+      "branch": "perf/all-ik-scoped-frame-budget",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/133",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47044869581,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47044869872,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47044869502,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47044869642,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47044869514,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47044869599,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47044869554,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47044869594,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47044869693,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47044869483,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47044869429,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47044869431,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47044870053,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47044869606,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47044869537,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47044869526,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47044869417,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pr": 135,
+      "title": "IK: elbow/knee points and independent hand/foot grip rings",
+      "head": "deb3e51c8877acdce60048c0a5af175ff861cfe9",
+      "branch": "ik-hinge-dots-distal-grip",
+      "base": "6fa5fc75a98c68f716e33028aaf0001df6251e4a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/135",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47045355148,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47045355188,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47045355082,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47045355121,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47045355161,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47045355064,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47045355191,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47045355013,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47045355050,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47045355243,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47045355122,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47045355025,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47045355069,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47045355072,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47045355049,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47045355021,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pr": 136,
+      "title": "Document shared project-state checkpoint in AGENTS.md",
+      "head": "7038b10c4e14978a4e550d113940ea9b3f6cefd7",
+      "branch": "docs/project-state-handoff",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/136",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Audit SDF coverage",
+          "id": 47045694607,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47045694670,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47045694701,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47045694611,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47045694681,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47045694628,
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "pr": 137,
+      "title": "Body20: restore current reference geometry for coccyx and sternum",
+      "head": "4b86fba51c69bfbe219f762047292dce0829f1b8",
+      "branch": "sculpt-body20-reference-correction",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/137",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47046043210,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47046043255,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47046043131,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47046043201,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47046043148,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47046043368,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47046043209,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47046043197,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47046043207,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47046043171,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47046043194,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
     }
   ],
   "openPRs": [
+    {
+      "pr": 137,
+      "title": "Body20: restore current reference geometry for coccyx and sternum",
+      "head": "4b86fba51c69bfbe219f762047292dce0829f1b8",
+      "branch": "sculpt-body20-reference-correction",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/137"
+    },
+    {
+      "pr": 136,
+      "title": "Document shared project-state checkpoint in AGENTS.md",
+      "head": "7038b10c4e14978a4e550d113940ea9b3f6cefd7",
+      "branch": "docs/project-state-handoff",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/136"
+    },
     {
       "pr": 135,
       "title": "IK: elbow/knee points and independent hand/foot grip rings",
@@ -1050,5 +1198,81 @@
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/6"
     }
   ],
-  "notes": "Historical snapshot, not live status. Reuse completed evidence for the same SHA; refresh changed/pending checks and reconcile main before integration. Open PR list is inventory, not authorization to merge."
+  "notes": "Live snapshot at retrieval; full open PR inventory refreshed, detailed CI checked for five current tracked PRs only; older PRs not individually re-audited. No test reruns, code changes or merges. Refresh changed/pending checks before continuing.",
+  "registry": {
+    "implemented": 24,
+    "total": 40,
+    "areas": {
+      "Графика": {
+        "implemented": 2,
+        "open": 2
+      },
+      "Скелет и IK": {
+        "implemented": 2,
+        "open": 2
+      },
+      "Мышцы": {
+        "implemented": 2,
+        "open": 2
+      },
+      "Связки и хрящи": {
+        "implemented": 3,
+        "open": 1
+      },
+      "Органы и другие системы": {
+        "implemented": 2,
+        "open": 2
+      },
+      "Многопоточность": {
+        "implemented": 3,
+        "open": 1
+      },
+      "Память и ресурсы": {
+        "implemented": 3,
+        "open": 1
+      },
+      "Производительность": {
+        "implemented": 2,
+        "open": 2
+      },
+      "Устойчивость": {
+        "implemented": 4,
+        "open": 0
+      },
+      "Качество и выпуск": {
+        "implemented": 1,
+        "open": 3
+      }
+    },
+    "source": "AAA-TASKS.json on current main; declared counts, not re-audited milestones"
+  },
+  "metrics": {
+    "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
+    "run": 47044869417,
+    "chromium": {
+      "poseCommitMeanMs": 4.0625,
+      "ikSolveMeanMs": 5.9125,
+      "frameCpuMeanMs": 7.48125,
+      "drawStageMeanMs": 1.09375,
+      "drawCalls": 40,
+      "triangles": 269201,
+      "interactiveRenderedFps": 6.3835,
+      "restoredPositionTransforms": 0
+    },
+    "webkit": {
+      "poseCommitMeanMs": 11.6875,
+      "ikSolveMeanMs": 14.3125,
+      "frameCpuMeanMs": 60.375,
+      "frameCpuP95Ms": 65,
+      "drawStageMeanMs": 45.4375,
+      "skeletonStageMs": 38.0625,
+      "teethStageMs": 6.4375,
+      "drawCalls": 40,
+      "triangles": 269201,
+      "interactiveRenderedFps": 4.9293,
+      "restoredPositionTransforms": 0
+    },
+    "note": "Headless pointer timing, not physical iPhone/display FPS; unified IK included in frame CPU, unlike MP80. Stage profiling enabled in MP81. MP80/81 not controlled A/B."
+  },
+  "previousStateCommit": "62c592647a638e3850e45bf3f88feef6e73ad592"
 }
