@@ -177,6 +177,10 @@ async function testIK(name,browser){
   console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
   const gpuBeforeChest=await page.evaluate(()=>window.anatomyGpuBones());
   assert(gpuBeforeChest.enabled&&gpuBeforeChest.lazyCpuPositions,'automatic mobile GPU path unavailable');
+  assert(gpuBeforeChest.palette.size>=2,'mobile matrix palette unavailable');
+  assert((await page.evaluate(()=>window.anatomyGpuDental())).enabled,'mobile rigid dental path unavailable');
+  assert((await page.evaluate(()=>window.anatomyIKFrameQueue())).unified);
+  await page.evaluate(()=>window.anatomyPerformance(true));
   const beforeChest=await overlay();
   const chest=beforeChest.rings[10];
   await page.evaluate(()=>window.anatomyBenchmarkStart());
@@ -191,6 +195,11 @@ async function testIK(name,browser){
   assert.equal(gpuAfterChest.normalWork.lastVertexTransforms,0);
   assert(gpuAfterChest.normalWork.deferredPositionTransforms>gpuBeforeChest.normalWork.deferredPositionTransforms);
   console.log('CHEST_GPU_WORK '+JSON.stringify({name,before:gpuBeforeChest.normalWork,after:gpuAfterChest.normalWork}));
+  const renderProfile=await page.evaluate(()=>{const p=window.anatomyPerformance();return {stagesMs:p.stagesMs,meanMs:p.meanMs,p95Ms:p.p95Ms,drawCalls:p.render?.boneDrawCalls,submittedTriangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,queue:window.anatomyIKFrameQueue(),palette:window.anatomyGpuBones().palette,dental:window.anatomyGpuDental()};});
+  assert(renderProfile.queue.flushes>0);
+  assert(renderProfile.palette.rebuilds>0);
+  console.log('CHEST_RENDER_PROFILE '+JSON.stringify({name,...renderProfile}));
+  await page.evaluate(()=>window.anatomyPerformance(false));
   console.log('CHEST_IK_FRAME_REPORT '+JSON.stringify({name,benchmark:chestBenchmark,solves:chestPerf.solves-perf.solves}));
   await clickControl(page,'resetView');
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
