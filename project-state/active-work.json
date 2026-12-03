@@ -1566,9 +1566,9 @@
       "PROJECT-STATE": "единая база состояния разработки"
     },
     "exceptions": {
-      "main": "основная ветка проекта",
-      "FPS": "кадры в секунду",
-      "policy": "Russian only in user-facing text; exact technical identifiers unchanged"
+      "main": "main",
+      "FPS": "FPS",
+      "policy": "Keep these two English identifiers as-is without translation or parentheses in every user-facing report; all other Russian explanation rules unchanged"
     }
   }
 }
