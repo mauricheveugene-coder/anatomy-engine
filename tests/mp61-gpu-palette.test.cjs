@@ -36,4 +36,11 @@ run(bounds);run(bounds);ck(mat===1&&builds===1,'materialize only on rebuild');ru
 renderer.cameraBoneRanges.call(mock,m,1,pose,[],bone,{}, {minX:0,maxX:60,minY:0,maxY:60},{},true,()=>mat++);ck(mat===2,'inside view');
 ck(renderer.rigidVertexSource('void main(){vec3 p=pos+norm;}',24).includes('bonePalette[24]'),'palette source');
 ck(!renderer.rigidVertexSource('void main(){vec3 p=pos+norm;}').includes('bonePalette'),'legacy source');
+for(const size of [0,8,24]){
+ const src=renderer.boneDirectVertexSource(renderer.boneVertexSource(),size);
+ ck(!/rigidEnabled|rigidNormalize|length\(N\)/.test(src),'MP84 direct source has no runtime rigid branch');
+ ck(src.includes('vec3 P=(M*vec4(pos,1.0)).xyz')&&src.includes('vec3 N=(M*vec4(norm,0.0)).xyz'),'MP84 same rigid transform');
+ ck(src.includes('gl_Position=')&&src.includes('light=0.55+0.45*abs(dot(n,'),'MP84 retains projection and light');
+ ck(size?src.includes('bonePalette['+size+']'):src.includes('uniform mat4 rigidMatrix;'),'MP84 matrix selection');
+}
 console.log('MP61 GPU palette/CPU cache:',checks,'assertions passed');
