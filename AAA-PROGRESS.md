@@ -189,3 +189,48 @@ Body18 browser acceptance passed in Chromium and WebKit (47032832629); real devi
 The pelvis search can run up to 505 pose probes per target. During lockFeet only the two actual foot anchors are reset/transformed using the same joint matrices and iteration order; all normal commits retain full geometry and attachment updates. The reference mode is available via pelvisProbeScope=0. Browser A/B audit covers translation and axial rotation, exact accepted angles/foot coordinates, and a real pointer drag. No measured iPhone FPS or new CI result yet.
 
 Previous candidate: 10 successful CI workflows, browser regression cancelled, 4 skipped. 200 synthetic anchor transform comparisons were exact. Rebased integration preserves Body18.2 and Telegram notification workflow; repeat CI required.
+
+
+## Distal IK — hinge dots and grip rings (integration candidate)
+
+Branch `ik-hinge-dots-distal-grip`: elbow/knee handles use the same 6 CSS px point rendering as the chin, retaining their original IK and touch target. Four additional palm/forefoot rings drive existing wrist/ankle flexion and bilateral digit modes independently of proximal IK, with radial/vertical curl and tangential rotation gestures. Existing reset and foot-lock modes are retained. [Engine commit](https://github.com/mauricheveugene-coder/anatomy-engine/commit/a08043a1f50ee5e6d62d20eeba1b4a35889731b7), [browser regression](https://github.com/mauricheveugene-coder/anatomy-engine/commit/88a469d695c4a3290ea66ca2b1ef6749c5c39b03), [cache update](https://github.com/mauricheveugene-coder/anatomy-engine/commit/4a74e5ff3b92487172d4cdc2974fe4c2245f0466). CI and actual iPhone gesture/overlap, FPS and anatomical acceptance not yet verified. Grip is a kinematic approximation, not physical sphere contact, load transfer or collision-constrained grasp. No score increase claimed.
+
+### Distal IK follow-up — browser failure and overlap fixes
+
+First candidate `6932f4fb`: nine CI workflows passed (modular smoke, stable zoom, SDF coverage, update guard, frame/worker budget, Sculpt real mesh, C20 renderer, PWA, Body18). [Browser regression](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47043447256) failed in Chromium at mobile-ik-browser.cjs:193 (new grip closure timeout); jaw, pointer capture and exact pelvis probe audit passed before that failure. Fixes: [radial range/angle singularity/hit priority](https://github.com/mauricheveugene-coder/anatomy-engine/commit/8397dad5626d1874a3a79664a04c391abb0cc227), [screen-space ring separation with leader line](https://github.com/mauricheveugene-coder/anatomy-engine/commit/3bc4b4e77af9a218fe2fb4b98a492df7ad437b0e), [offscreen guard](https://github.com/mauricheveugene-coder/anatomy-engine/commit/b94e8226039b520a23d894f85a8dc33f4d3a8850), [bilateral gestures and redraw/hit-target diagnostics](https://github.com/mauricheveugene-coder/anatomy-engine/commit/2a195e927f33713c31457cef6abc9a3a2720df50). Full repeated CI and actual iPhone remain pending; do not merge on earlier results. No AAA score change. Physical round-surface contact remains unimplemented.
+
+### Distal IK — second browser failure and canvas hit repair
+
+Candidate `7f6333b8`: 11 active workflows passed; [browser regression](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47044086132) failed. Chromium left hand passed full grip (all five 90 degrees), reopening, radial closure and rotation checks; left foot center was not a canvas hit. Fixed viewport bounds and actual DOM hit selection for distal rings; constrained interactive canvas to stage, added matching overlay rect assertion and exact DOM hit diagnostics; cache prefix grip2. Changes `5eebe5a4`, `89243bca`, `6ebfdc7a`, `db2cf508`. The current main at inspection was `6afb35d7` (two new Body19 tests/workflow, no overlapping changed files). Repeat CI and real iPhone pending; no merge or AAA score changes.
+
+### IK Grip — enlarged distal rings
+
+Branch from `a86acc9d` (5/5 main push workflows successful). Four palm/forefoot ring radii 15 → 22 CSS px (diameter 30 → 44); touch square 44 → 60 CSS px. Preserve elbow/knee/jaw point size and proximal rings; increase distal separation target to 50 CSS px and viewport margin to 32. Existing grip/rotation tests preserved and assert larger geometry and touch size. Commits `285cf442`, `294e5aa6`, `9352df56`; cache grip3. CI and actual iPhone usability pending; no milestone change. Physical round-surface contact not implemented in this batch.
+
+## MP80 — GPU rigid skeleton and sparse comparison frames
+
+Previous 12/12 CI passed but chest mean pose commit was 56.74 ms Chromium / 121.56 ms WebKit. Enable existing rigid GPU skeleton and lazy exact CPU position mirror by default for mobile profile, preserving explicit CPU fallback and shader failure fallback. Original skeleton-only scene uses full visible bone ranges instead of CPU triangle chunk materialization (bone-level culling and LOD retained). Skeleton V38 comparison reads three exact Float32-replayed frame points per bone, rather than materializing all CPU vertices. Main Body18 parallel changes preserved. New CI must verify no CPU mesh materialization during chest drag; physical iPhone acceptance remains pending.
+
+MP80 CI repair: the isolated palette test now ends extraction before the mobile environment policy, avoiding access to browser globals in Node. Added 1,440 exact sparse point comparisons across 40 poses to the existing test (no relaxed assertions). Local execution of the actual regression source passed before pushing. Full CI still required.
+
+## MP81 — mobile GPU palette, rigid teeth, unified IK frame
+
+MP80 browser results: exact sparse CPU mesh preservation; chest pose commits improved to 2.86 ms Chromium / 6.31 ms WebKit. WebKit draw wall time remained 35.13 ms. Activate existing capability-checked matrix palette and rigid dental rendering in automatic mobile GPU mode, with explicit opt-outs and existing shader fallback. Consume latest queued IK target inside the render frame, suppress redundant pose-triggered invalidation, keep non-scheduler fallback. No mesh/LOD thresholds changed. Add per-stage CPU rendering metrics, draw calls, queue and palette diagnostics to actual chest pointer regression. Preserve parallel Body19 surface gate. Full CI and device FPS pending.
+
+## MP82 — isolated bone shader and controlled rendering comparison
+
+MP81 passed 13 active checks but WebKit CPU frame mean 60.375 ms and render stages 45.44 ms, so not accepted. Restore opt-in palette and rigid dental policies until controlled comparisons support automatic selection. Skeleton-only GPU mode now uses a dedicated shader with identical projection and light equations and no soft-tissue material branches. Original generic shader remains fallback, V38 and other layers unchanged. Add four same-motion fresh-page comparisons (reference/compact/palette/dental), stage timing, submitted triangles, pixels, draw calls. No LOD threshold/mesh changes. Syntax checked; CI and physical device results pending. New main includes independent distal IK; this isolated candidate needs conflict reconciliation before integration. No claim of FPS gain yet.
+
+MP82 integration: reconciled main a86acc9 distal controls and Body20 reference meshes with scoped IK, compact shader and four-mode A/B. Distal local gestures are not ordinary IK solver targets; all existing 20 solver scenarios retained. Updated chest/pelvis overlay indices to 6/5 and retained all four hand/foot interaction tests. Actual browser CI pending; no merge or device acceptance.
+
+
+## MP82–MP84 — combined integration gate
+
+MP82 PR #133 head 54dbd50 passed 13 applicable PR workflows. MP83.1 da534b4e dedicated Chromium and WebKit jobs both passed (run 47050746206): mean CPU frame time reference/automatic 19.1375/8.60 ms Chromium, 47.4375/36.4375 ms WebKit. All modes submitted 269201 bone triangles; these are headless CPU timings, not physical iPhone FPS. MP84 opt-in direct rigid shader and combined palette/dental experiment are unaccepted pending A/B and full integration CI. The combined PR #141 now targets main a86acc9; MP82 is already included in its ancestry and must not be merged separately. No AAA certification or device FPS claim. Require fresh applicable CI including modular smoke, browser regressions, mobile A/B, frame budget, recovery/PWA, and geometry guards for the exact combined head before merging.
+
+MP84 integration synchronization: retain enlarged distal grip rings from main f6a4bb26 with all size/clearance tests. New combined CI required; no release yet.
+
+
+## MP86 — active IK feedback and bilateral shoulder points
+
+Independent UI candidate based on main e3cde86b (MP82–MP84.1 passed 14 applicable PR and 3 push workflows). User reports better actual FPS, without numerical measurement. Active movement uses blue, rotation yellow; only the 2D overlay is repainted on stationary capture and 120 ms release fade. Distal rim is initially rotation feedback, corrected on radial/tangential classification; center remains movement. Existing four distal rings and all ordinary IK probes retained. Two 6 CSS px shoulder points at joint pivots reuse bounded flexion and abduction modes (vertical drag controls abduction; horizontal drag controls flexion, mirrored by projected side). No new skeletal solver or geometric data. Browser regression includes stationary capture, actual halo color/intensity, release, bilateral independent shoulder motion and Chromium touch. Syntax checked; CI and physical device acceptance pending. Do not claim a new FPS gain or merge before synchronized CI.

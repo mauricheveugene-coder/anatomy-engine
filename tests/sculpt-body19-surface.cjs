@@ -87,7 +87,8 @@ async function main(){
  assert(path,'Actual signed V38 required');let bytes=fs.readFileSync(path);if(bytes[0]===31&&bytes[1]===139)bytes=zlib.gunzipSync(bytes);
  const fingerprint=R.lodFingerprint(raw,ix),pack=await S.parsePack(new Blob([bytes]),bones,fingerprint);
  const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
- const display=S.displayEntries(pack,v,bones,indices),rows=[];
+ const display=S.displayEntries(pack,v,bones,indices),rows=[],body20=[];
+ assert.equal(display.body20ReferenceCount,2);
  for(let i=0;i<display.entries.length;i++){
   const e=display.entries[i],b=bones[i],start=b[6]*6,end=i+1<bones.length?bones[i+1][6]*6:v.length;
   const ref=[],candidate=[];
@@ -98,13 +99,29 @@ async function main(){
   assert(refIx.every(j=>j<ref.length));assert(e.ix.every(j=>j<candidate.length));
   const forward=direction(candidate,e.ix,bvh(ref,refIx)),reverse=direction(ref,refIx,bvh(candidate,e.ix));
   const row={label:e.label,referenceVertices:ref.length,candidateVertices:candidate.length,referenceTriangles:refIx.length/3,candidateTriangles:e.ix.length/3,forward,reverse,priorityMm:Math.max(forward.p95Mm,reverse.p95Mm),maxSampleMm:Math.max(forward.maxSampleMm,reverse.maxSampleMm)};
-  if(e.packed)assert(row.maxSampleMm<.001,'Reference skull mismatch: '+e.label);
+  if(e.packed)assert(row.maxSampleMm<.001,'Reference mesh mismatch: '+e.label);
+  if(['Coccyx (reconstruction)','Sternum'].includes(e.label)){
+   const original=pack.entries[i],old=[];
+   for(let j=0;j<original.v.length;j+=3)old.push([original.v[j]+original.anchor[0],original.v[j+1]+original.anchor[1],original.v[j+2]+original.anchor[2]]);
+   const f0=direction(old,original.ix,bvh(ref,refIx)),r0=direction(ref,refIx,bvh(old,original.ix));
+   assert(e.packed,'Body20 must use current primary mesh');
+   assert.deepEqual([...e.ix],[...refIx]);
+   for(let j=0;j<e.packed.length;j++){
+    const k=j%6,expected=k<3?Math.fround(v[start+j]-e.anchor[k]):v[start+j];
+    assert.equal(e.packed[j],expected,'Body20 reference component '+e.label);
+   }
+   assert.equal((await S.bodyDifference(e,e.packed,v,bones,indices,i)).kind,'same');
+   const before=Math.max(f0.p95Mm,r0.p95Mm);
+   assert(before>.5&&row.priorityMm<.001&&row.priorityMm<before);
+   body20.push({label:e.label,beforeP95Mm:before,afterP95Mm:row.priorityMm,beforeMaxSampleMm:Math.max(f0.maxSampleMm,r0.maxSampleMm),afterMaxSampleMm:row.maxSampleMm,beforeTriangles:original.ix.length/3,afterTriangles:e.ix.length/3});
+  }
   rows.push(row);
  }
- assert.equal(rows.length,206);
+ assert.equal(rows.length,206);assert.equal(body20.length,2);
  rows.sort((a,b)=>b.priorityMm-a.priorityMm||b.maxSampleMm-a.maxSampleMm);
- const report={asset:path,sourceFingerprint:fingerprint,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),stage:'displayEntries before runtime sculpt passes',units:'mm',rows,limitations:['Deterministic vertex and centroid samples plus axis extremes; not exhaustive Hausdorff distance or area-weighted percentiles.','Distance is unsigned; cannot certify anatomical correctness, contact or intersections.','This compares the packed baseline before runtime sculpt, not the final shaded browser surface.','Thresholds are diagnostic bins, not anatomical acceptance limits.']};
+ const report={asset:path,sourceFingerprint:fingerprint,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),stage:'displayEntries before runtime sculpt passes',units:'mm',rows,body20,limitations:['Deterministic vertex and centroid samples plus axis extremes; not exhaustive Hausdorff distance or area-weighted percentiles.','Distance is unsigned; cannot certify anatomical correctness, contact or intersections.','This compares the packed baseline before runtime sculpt, not the final shaded browser surface.','Thresholds are diagnostic bins, not anatomical acceptance limits.']};
  fs.mkdirSync('body19-evidence',{recursive:true});fs.writeFileSync('body19-evidence/surface-audit.json',JSON.stringify(report,null,2));
- console.log(JSON.stringify({bones:rows.length,sourceFingerprint:fingerprint,top:rows.slice(0,20).map(r=>({label:r.label,p95Mm:r.priorityMm,maxSampleMm:r.maxSampleMm})),aboveP95:Object.fromEntries([.05,.1,.25,.5,1,2].map(t=>[t,rows.filter(r=>r.priorityMm>t).length]))},null,2));
+ console.log(JSON.stringify({bones:rows.length,sourceFingerprint:fingerprint,body20,top:rows.slice(0,20).map(r=>({label:r.label,p95Mm:r.priorityMm,maxSampleMm:r.maxSampleMm})),aboveP95:Object.fromEntries([.05,.1,.25,.5,1,2].map(t=>[t,rows.filter(r=>r.priorityMm>t).length]))},null,2));
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={bvh,direction,fixtures};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
