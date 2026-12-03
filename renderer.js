@@ -293,15 +293,15 @@ if(organHepatic.x>0.5){
  if(fade>.01)fine=hepaticNoise(p*10.0+vec3(3.2,12.4,6.8));
  if(closeFade>.01)tiny=hepaticNoise(p*24.0+vec3(8.7,4.2,16.9));
  float wet=organHepatic.y;
- float pigment=(low.x-.5)*.74+(mid.x-.5)*.46+(fine.x-.5)*.13*fade;
- vec3 gradient=hepaticViewGrad(mid.yzw*.048+fine.yzw*.085*fade+tiny.yzw*.045*closeFade);
+ float pigment=(low.x-.5)*.47+(mid.x-.5)*.17+(fine.x-.5)*.035*fade;
+ vec3 gradient=hepaticViewGrad(mid.yzw*.012+fine.yzw*.031*fade+tiny.yzw*.018*closeFade);
  n=normalize(n-(gradient-n*dot(n,gradient)));
  vec3 base=tint;
  if(organHepatic.x<1.5){
-  base=mix(vec3(.37,.067,.048),vec3(.63,.178,.105),clamp(.5+pigment*.88,0.,1.));
+  base=mix(vec3(.34,.075,.058),vec3(.59,.205,.135),clamp(.5+pigment*.88,0.,1.));
   base=mix(base,vec3(.36,.075,.065),clamp((.26-mid.x)*.46,0.,.11));
  }else if(organHepatic.x<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
- else base=mix(vec3(.55,.36,.25),vec3(.82,.66,.51),clamp(.5+pigment*.65,0.,1.));
+ else base=mix(vec3(.59,.40,.32),vec3(.82,.66,.55),clamp(.5+pigment*.65,0.,1.));
  base*=1.+organHepatic.z*(fine.x-.5)*fade;
  vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.50,.65,-.88)),fillH=normalize(vec3(.76,.15,-.66)),rimH=normalize(vec3(.15,.80,.52));
  float ndv=max(dot(n,view),0.),ndl=max(dot(n,keyH),0.),ndf=max(dot(n,fillH),0.);
@@ -309,10 +309,10 @@ if(organHepatic.x>0.5){
  float fres=.04+.96*pow(1.-ndv,5.);
  float rough=mix(0.20,0.36,clamp(.55*mid.x+.45*fine.x,0.,1.));
  float exponent=mix(165.,48.,rough*2.3);
- float broadSpec=pow(nh,16.)*.034+pow(nf,21.)*.015;
- float coat=wet*(.38*pow(nh,exponent)+.14*pow(nf,exponent*.80));
- float diffuseH=.37+.61*ndl+.19*ndf;
- vec3 rim=base*(.13*max(dot(n,rimH),0.)+.075*fres);
+ float broadSpec=pow(nh,19.)*.050+pow(nf,25.)*.024;
+ float coat=wet*(.48*pow(nh,exponent)+.19*pow(nf,exponent*.80));
+ float diffuseH=.39+.56*ndl+.16*ndf;
+ vec3 rim=base*(.10*max(dot(n,rimH),0.)+.055*fres);
  vec3 lightTint=vec3(1.,.94,.88);
  gl_FragColor=vec4(clamp(base*diffuseH+rim+(broadSpec+coat+wet*fres*.035)*lightTint,0.,1.),1.);
  return;
