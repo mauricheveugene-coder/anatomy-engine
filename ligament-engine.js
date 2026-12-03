@@ -2460,7 +2460,7 @@ function createPackedCache(){
     if(previewSignatures[0]!==e.signature){
      const t=clock(),mesh=e.preview();previewMaxMs=Math.max(previewMaxMs,clock()-t);
      if(mesh&&mesh.length===e.size&&mesh.every(Number.isFinite)){
-      data.set(mesh,0);previewSignatures[0]=e.signature;previewBuilds++;changed.push({start:0,count:e.size});
+      data.set(mesh,0);signatures[0]=undefined;previewSignatures[0]=e.signature;previewBuilds++;changed.push({start:0,count:e.size});
      }
     }else previewHits++;
     if(previewSignatures[0]===e.signature){previewRanges.push({first:0,count:e.size/6});previewTriangles=e.size/18;}
