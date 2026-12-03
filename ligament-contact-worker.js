@@ -18,8 +18,16 @@ let resident=new Map();
 self.onmessage=({data:m})=>{
  try{
   if(m.kind==='geometry'){
-   if(!Number.isSafeInteger(m.id)||m.N!==40||m.S!==40||!AnatomyLigamentStudyV1.profiles[m.band?.id])throw Error('Invalid knee geometry request');
-   const mesh=AnatomyLigamentStudyV1.packed(m.band,m.N,m.S),footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
+   const mode=m.mode||'study',b=m.band,N=m.N,S=m.S;
+   if(!Number.isSafeInteger(m.id)||!b||!Number.isInteger(N)||!Number.isInteger(S)||N<1||N>128||S<3||S>40)throw Error('Invalid ligament geometry request');
+   let mesh;
+   if(mode==='study'){if(N!==40||S!==40||!AnatomyLigamentStudyV1.profiles[b.id])throw Error('Invalid knee geometry request');mesh=AnatomyLigamentStudyV1.packed(b,N,S);}
+   else if(mode==='band'){if(!((N===12&&S===10&&!b.nuchalNodes)||(N===28&&S===20&&b.nuchalNodes)))throw Error('Invalid band layout');mesh=new Float64Array(AnatomyLigaments.mesh(b,N,S));}
+   else if(mode==='ring'){if(S!==10||b.path?.length!==N+1)throw Error('Invalid ring layout');mesh=new Float64Array(AnatomyLigaments.ringMesh(b));}
+   else if(mode==='legacy'){if(N!==12||S!==8)throw Error('Invalid legacy layout');mesh=new Float64Array(AnatomyLigaments.legacyVisualMesh(b));}
+   else throw Error('Unknown geometry mode');
+   if(mesh.length!==2*(N+1)*S*18||!mesh.every(Number.isFinite))throw Error('Invalid generated ligament mesh');
+   const footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
    self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
   }
   if(m.kind!=='contact'||!Number.isSafeInteger(m.id)||!(m.mesh instanceof Float32Array||m.mesh instanceof Float64Array)||!Number.isInteger(m.N)||!Number.isInteger(m.S)||!Array.isArray(m.fields))throw Error('Ligament worker request');

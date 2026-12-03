@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('engine.js'),start=src.indexOf('// MP58: explicit immutable inputs'),end=src.indexOf('const mp58Enabled=',start);
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('engine.js'),start=src.indexOf('// MP58: explicit immutable inputs'),end=src.indexOf('const mp59Mode=',start);
 function verify(src,assert){
  const result=[],self={postMessage(q){result.push(q);}};
  const api=new Function("self","importScripts",src.l+"\n"+src.study+"\n"+src.worker+"\n"+src.helper+"\nreturn {AnatomyLigamentStudyV1,mp58StudySnapshot,mp58ApplyFootprints};")(self,()=>{});
