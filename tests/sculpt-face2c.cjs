@@ -23,7 +23,18 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
     const original=e.packed.slice(),originalIx=e.ix.slice();
     const g=await S.face2Geometry(e.packed,e.ix,async()=>{},mask);
     const p0=g?.packed??e.packed;
-    const r=S.face2Normals(p0,e.ix,mask),p=r?.packed??p0;
+    const adaptive=e.label==='Occipital bone';
+    const r=S.face2Normals(p0,e.ix,mask,0.965925826,adaptive),p=r?.packed??p0;
+    if(adaptive){
+      const baseline=S.face2Normals(p0,e.ix,mask),q=baseline?.packed??p0;
+      assert(r&&r.changed>=baseline.changed);
+      let before=0,after=0;const edges=new Set(),n=mask.length;
+      const angle=(a,i,j)=>{const x=i*6+3,y=j*6+3;const l=Math.hypot(a[x],a[x+1],a[x+2])*Math.hypot(a[y],a[y+1],a[y+2]);return Math.acos(Math.max(-1,Math.min(1,(a[x]*a[y]+a[x+1]*a[y+1]+a[x+2]*a[y+2])/l)))};
+      for(let j=0;j<e.ix.length;j+=3)for(let k=0;k<3;k++){const a=e.ix[j+k],b=e.ix[j+(k+1)%3];if(!mask[a]&&!mask[b])edges.add(Math.min(a,b)*n+Math.max(a,b))}
+      for(const key of edges){const i=Math.floor(key/n),j=key%n;before+=angle(q,i,j)**2;after+=angle(p,i,j)**2;}
+      assert(after<before,'Occipital normal roughness must improve');
+      for(let i=0;i<n;i++){const j=i*6+3,l=Math.hypot(p0[j],p0[j+1],p0[j+2])*Math.hypot(p[j],p[j+1],p[j+2]);if(l>1e-8)assert((p0[j]*p[j]+p0[j+1]*p[j+1]+p0[j+2]*p[j+2])/l>=0.9993907,'Normal rotation exceeds cap');}
+    }
     for(let i=0;i<mask.length;i++){
       const move=Math.hypot(...[0,1,2].map(k=>p[i*6+k]-original[i*6+k]));
       assert(move<=.03502);
