@@ -14,10 +14,12 @@ function mp53WorkerFields(message,prior,limit=24*1024*1024){
  return {fields,next,bytes};
 }
 
-let resident=new Map();
+let resident=new Map(),retainedGeometry=null;
+function mp60Bounds(mesh){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<mesh.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],mesh[i+k]);max[k]=Math.max(max[k],mesh[i+k]);}return {min,max,size:mesh.length};}
 self.onmessage=({data:m})=>{
  try{
   if(m.kind==='geometry'){
+   retainedGeometry=null;
    const mode=m.mode||'study',b=m.band,N=m.N,S=m.S;
    if(!Number.isSafeInteger(m.id)||!b||!Number.isInteger(N)||!Number.isInteger(S)||N<1||N>128||S<3||S>40)throw Error('Invalid ligament geometry request');
    let mesh;
@@ -28,15 +30,17 @@ self.onmessage=({data:m})=>{
    else throw Error('Unknown geometry mode');
    if(mesh.length!==2*(N+1)*S*18||!mesh.every(Number.isFinite))throw Error('Invalid generated ligament mesh');
    const footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
-   self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
+   if(m.retainMesh){retainedGeometry={id:m.id,mesh,N,S};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints});}else self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
   }
-  if(m.kind!=='contact'||!Number.isSafeInteger(m.id)||!(m.mesh instanceof Float32Array||m.mesh instanceof Float64Array)||!Number.isInteger(m.N)||!Number.isInteger(m.S)||!Array.isArray(m.fields))throw Error('Ligament worker request');
+  const lease=retainedGeometry;retainedGeometry=null;
+  const input=m.geometryId!==undefined?(lease?.id===m.geometryId&&lease.N===m.N&&lease.S===m.S?lease.mesh:null):m.mesh;
+  if(m.kind!=='contact'||!Number.isSafeInteger(m.id)||!(input instanceof Float32Array||input instanceof Float64Array)||!Number.isInteger(m.N)||!Number.isInteger(m.S)||!Array.isArray(m.fields))throw Error('Ligament worker request');
   // Preserve the original Array solver arithmetic; quantize only for GPU packing.
-  const mesh=m.arrayInput?Array.from(m.mesh):m.mesh;
+  const mesh=m.arrayInput?Array.from(input):input;
   const {fields,next}=mp53WorkerFields(m,resident);resident=next;
   const raw=createLigamentContactPush(fields),push=AnatomyLigaments.contactQueryScope(raw),report=m.report,h=m.history||{};
-  let out=AnatomyLigaments.autoContactPacked(mesh,m.N,m.S,push,report);
-  if(!report.after?.unknownSamples&&(out!==mesh||h.previous))out=AnatomyLigaments.stabilizeContactPacked(mesh,out,m.N,m.S,push,h,report);
+  let out=mesh;
+  if(fields.length){out=AnatomyLigaments.autoContactPacked(mesh,m.N,m.S,push,report);if(!report.after?.unknownSamples&&(out!==mesh||h.previous))out=AnatomyLigaments.stabilizeContactPacked(mesh,out,m.N,m.S,push,h,report);}else{report.status='no-local-fields';h.previous=null;}
   report.sharedQueryCache=push.contactScopeStats();
   const packed=out instanceof Float32Array?out:new Float32Array(out);
   self.postMessage({id:m.id,mesh:packed,report,history:h.previous&&!report.after?.unknownSamples?h:null},[packed.buffer]);
