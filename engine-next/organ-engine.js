@@ -114,7 +114,7 @@ const AnatomyOrgans=Object.freeze((()=>{
   return {section,top,bottom};
  }
  function poseV13(g,world,transforms,state={}){
-  const upper=transforms[0],lower=transforms[1],r=g.rest;
+  const upper=transforms[0],nativeLower=transforms[1],r=g.rest,breath=Number.isFinite(state.breath)?Math.max(0,Math.min(1,state.breath)):0,lower=breath?{...nativeLower,o:nativeLower.o.map((v,k)=>v-3*breath*nativeLower.axes[2][k])}:nativeLower;
   const lift=Number.isFinite(state.lift)?Math.max(0,Math.min(1,state.lift)):0,closure=Number.isFinite(state.closure)?Math.max(0,Math.min(1,state.closure)):0;
   const angle=(2*lift+3*closure)*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle),curve=airwayCurve(upper,lower,lift);
   // Cache cross sections at 0.25 mm increments; interpolate the soft wall on
@@ -122,10 +122,11 @@ const AnatomyOrgans=Object.freeze((()=>{
   const bins=512,sections=Array.from({length:bins+1},(_,i)=>curve.section(curve.top+(curve.bottom-curve.top)*i/bins));
   for(let pi=0;pi<g.parts.length;pi++){
    const part=g.parts[pi],start=part.base*6,end=(g.parts[pi+1]?.base??g.nv)*6,ring=part.role==='tracheal-cartilage',thyroid=part.role==='thyroid',cricoid=part.role==='cricoid',lig=part.role==='ligament';
-   let cz=0;if(ring){for(let i=start;i<end;i+=6)cz+=r[i+2];cz/=(end-start)/6;}
+   const membrane=breath&&g.trachealExterior&&part.id==='tracheal-soft-wall';let cz=0;if(ring){for(let i=start;i<end;i+=6)cz+=r[i+2];cz/=(end-start)/6;}
    const rigid=ring&&!(g.airwayV18&&part.id.includes('compound'))?curve.section(cz):null;
    for(let i=start;i<end;i+=6){
     let x=r[i],y=r[i+1],z=r[i+2],nx=r[i+3],ny=r[i+4],nz=r[i+5];
+    if(membrane){const local=(i-start)/6,row=Math.floor(local/128),j=local%128,u=row/72,axial=smooth01(u/.14)*smooth01((1-u)/.14),rear=smooth01((Math.cos(2*Math.PI*(j-64)/128)-.70)/.30);y+=.45*breath*axial*rear;}
     if(thyroid){const py=y-5,pz=z-12;y=5+py*co-pz*si;z=12+py*si+pz*co;const yn=ny*co-nz*si;nz=ny*si+nz*co;ny=yn;}
     if(part.frame===1||thyroid||cricoid){
      const f=part.frame===1?lower:upper;if(cricoid)z-=2*lift;
@@ -144,6 +145,7 @@ const AnatomyOrgans=Object.freeze((()=>{
     }
     const n=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=n;
    }
+   if(membrane)refreshNormals(world,g.idx,part,end/6);
   }
   return world;
  }
@@ -309,9 +311,92 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
  return {samples,penetrating,maxCorrectionMm:Math.max(...shift),maxResidualMm:maxResidual,larynxOffset:offset,larynxExtraResidualMm:Math.max(0,extraDemand-shift[N-1]),rigidBands:bands.length,maxBandMismatchMm:maxBandMismatch,method:'V20 continuous shared cartilage-wall clearance; conservative posed vertebral envelope'};
 }
 
+ // V28: preserve packed mesh and registration; retain only the exterior
+ // 128 samples per section. Posterior contour correction is provisional.
+ function refineTrachealExterior(g){
+  if(g.version!=='V13'||!g.lowerRegistration||g.trachealExterior)throw Error('V28 requires registered V13');
+  const pi=g.parts.findIndex(p=>p.id==='tracheal-soft-wall'),p=g.parts[pi],end=g.parts[pi+1]?.base??g.nv;
+  const rows=73,N=128,stride=256,oldN=rows*stride,newN=rows*N;
+  if(!p||end-p.base!==oldN||p.count!==37376*3)throw Error('V28 tracheal inventory');
+  const map=i=>Math.floor(i/stride)*N+i%stride,outer=i=>i%stride<N,tri=[];
+  for(let i=p.offset;i<p.offset+p.count;i+=3){const q=Array.from(g.idx.subarray(i,i+3));if(q.every(outer))tri.push(...q.map(map));}
+  if(tri.length!==18432*3)throw Error('V28 exterior topology');
+  const rest=new Float32Array((g.nv-newN)*6),idx=new Uint16Array(g.idx.length-p.count+tri.length),vertexFrame=new Uint8Array(g.nv-newN);
+  rest.set(g.rest.subarray(0,p.base*6));vertexFrame.set(g.vertexFrame.subarray(0,p.base));let maxDisplacement=0;
+  for(let row=0;row<rows;row++)for(let j=0;j<N;j++){
+   const src=(p.base+row*stride+j)*6,dst=(p.base+row*N+j)*6;
+   rest.set(g.rest.subarray(src,src+6),dst);
+   // +Y posterior. Preserve junction sections and anterior/lateral arcs.
+   const u=row/(rows-1),axial=smooth01(u/.14)*smooth01((1-u)/.14),rear=smooth01((Math.cos(2*Math.PI*(j-N/2)/N)-.70)/.30);
+   const shift=.35*axial*rear;rest[dst+1]-=shift;maxDisplacement=Math.max(maxDisplacement,shift);
+  }
+  rest.set(g.rest.subarray(end*6),(p.base+newN)*6);vertexFrame.fill(p.frame,p.base,p.base+newN);vertexFrame.set(g.vertexFrame.subarray(end),p.base+newN);
+  idx.set(g.idx.subarray(0,p.offset));idx.set(tri,p.offset);idx.set(g.idx.subarray(p.offset+p.count),p.offset+tri.length);
+  const delta=p.count-tri.length,parts=g.parts.map((q,i)=>i<pi?q:i===pi?{...q,count:tri.length}:{...q,base:q.base-newN,offset:q.offset-delta});
+  refreshNormals(rest,idx,parts[pi],p.base+newN);
+  return {...g,rest,idx,vertexFrame,parts,nv:g.nv-newN,nt:g.nt-delta/3,bronchStart:g.bronchStart>=end?g.bronchStart-newN:g.bronchStart,sourceNv:g.sourceNv??g.nv,sourceNt:g.sourceNt??g.nt,trachealExterior:{verticesRemoved:newN,trianglesRemoved:delta/3,outerVertices:newN,outerTriangles:tri.length/3,maxPosteriorCorrectionMm:maxDisplacement,endSectionsUnchanged:true}};
+ }
+ // V29: fit three exterior boundary rings to the existing carinal surface.
+ // Rest-space local registration; no welding and no added triangles.
+ function fitCarinalSeams(g){
+  if(!g.trachealExterior||g.carinalSeams)throw Error('V29 requires V28');
+  const car=g.parts.find(p=>p.id==='carina-soft-wall-v12-preview'),r=g.rest,rest=r.slice(),reports=[],bindings=[];
+  const xyz=(p,i)=>{const a=(p.base+i)*6;return [r[a],r[a+1]-(p.frame===1?3:0),r[a+2]-(p.frame===1?107.6:0)]};
+  const normal=(p,i)=>Array.from(r.subarray((p.base+i)*6+3,(p.base+i)*6+6));
+  const sub=(a,b)=>a.map((v,k)=>v-b[k]),add=(a,b)=>a.map((v,k)=>v+b[k]),mul=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((z,v,k)=>z+v*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
+  function closest(p,a,b,c){
+   const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return a;
+   const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return b;
+   const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return add(a,mul(ab,d1/(d1-d3)));
+   const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return c;
+   const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return add(a,mul(ac,d2/(d2-d6)));
+   const va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return add(b,mul(sub(c,b),(d4-d3)/(d4-d3+d5-d6)));
+   const den=va+vb+vc;if(Math.abs(den)<1e-12)return a;return add(a,add(mul(ab,vb/den),mul(ac,vc/den)));
+  }
+  const faces=[];
+  for(let i=car.offset;i<car.offset+car.count;i+=3){const q=Array.from(g.idx.subarray(i,i+3)),[a,b,c]=q.map(i=>xyz(car,i)),n=unit(cross(sub(b,a),sub(c,a)));faces.push({q,a,b,c,n,lo:a.map((v,k)=>Math.min(v,b[k],c[k])),hi:a.map((v,k)=>Math.max(v,b[k],c[k]))});}
+  const nearest=(v,n)=>{let best=Infinity,point=null,face=null;for(const f of faces){if(dot(f.n,n)<.15)continue;let box=0;for(let k=0;k<3;k++)box+=Math.max(0,f.lo[k]-v[k],v[k]-f.hi[k])**2;if(box>=best)continue;const q=closest(v,f.a,f.b,f.c),d=dot(sub(q,v),sub(q,v));if(d<best){best=d;point=q;face=f;}}return {point,face,d:Math.sqrt(best)};};
+  for(const [id,N,terminal] of [['tracheal-soft-wall',128,true],['right-main-bronchus-wall-v16',32,false],['left-main-bronchus-wall-v16',32,false]]){
+   const pi=g.parts.findIndex(p=>p.id===id),p=g.parts[pi],end=g.parts[pi+1]?.base??g.nv,rows=(end-p.base)/N;if(!Number.isInteger(rows)||rows<6)throw Error('V29 section inventory');
+   const boundary=terminal?rows-1:0,delta=[],before=[],links=[];
+   for(let j=0;j<N;j++){const i=boundary*N+j,v=xyz(p,i),q=nearest(v,normal(p,i));if(!q.point||q.d>2)throw Error('V29 seam fit '+id+' '+q.d);before.push(q.d);delta.push(sub(q.point,v));const f=q.face,ab=sub(f.b,f.a),ac=sub(f.c,f.a),ap=sub(q.point,f.a),aa=dot(ab,ab),bb=dot(ac,ac),abac=dot(ab,ac),den=aa*bb-abac*abac;if(!(den>1e-14))throw Error('V30 degenerate seam target');const b=(bb*dot(ap,ab)-abac*dot(ap,ac))/den,c=(aa*dot(ap,ac)-abac*dot(ap,ab))/den;links.push({target:f.q.map(i=>(car.base+i)*6),weights:[1-b-c,b,c]});}
+   // Taper over six sections; end vertices exactly contact a normal-compatible face.
+   for(let k=0;k<6;k++){const row=terminal?boundary-k:k,w=1-smooth01(k/5);for(let j=0;j<N;j++){const i=(p.base+row*N+j)*6;for(let axis=0;axis<3;axis++)rest[i+axis]+=delta[j][axis]*w;}}
+   let minRatio=Infinity,minDot=1;
+   for(let i=p.offset;i<p.offset+p.count;i+=3){const ids=Array.from(g.idx.subarray(i,i+3)).map(j=>(p.base+j)*6),vec=(a,b,buf)=>[0,1,2].map(k=>buf[b+k]-buf[a+k]),old=cross(vec(ids[0],ids[1],r),vec(ids[0],ids[2],r)),now=cross(vec(ids[0],ids[1],rest),vec(ids[0],ids[2],rest)),ratio=Math.hypot(...now)/Math.hypot(...old),alignment=dot(unit(old),unit(now));minRatio=Math.min(minRatio,ratio);minDot=Math.min(minDot,alignment);}
+   if(!(minRatio>.08&&minDot>0))throw Error('V29 folded triangle '+id+' '+minRatio+' '+minDot);
+   refreshNormals(rest,g.idx,p,end);
+   let after=0;for(let j=0;j<N;j++){const i=(p.base+boundary*N+j)*6,v=[rest[i],rest[i+1]-(p.frame===1?3:0),rest[i+2]-(p.frame===1?107.6:0)],q=nearest(v,normal(p,boundary*N+j));after=Math.max(after,q.d);}
+   bindings.push({id,base:p.base,rows,N,terminal,links});reports.push({id,samples:N,beforeMaxMm:Math.max(...before),beforeMeanMm:before.reduce((a,b)=>a+b,0)/N,afterMaxMm:after,minAreaRatio:minRatio,minNormalDot:minDot});
+  }
+  return {...g,rest,carinalBindings:bindings,carinalSeams:{reports,addedVertices:0,addedTriangles:0,method:'V29 normal-compatible triangle projection with six-section taper; not welded'}};
+ }
+ // V30: barycentric material attachments follow the deformed carina.
+ // Only 192 boundary links; no nearest-surface queries during animation.
+ function enforceCarinalSeams(g,world,query=null){
+  if(!g.carinalBindings)return null;
+  let beforeMaxMm=0,afterMaxMm=0,maxCorrectionMm=0,maxBoneDemandMm=0,corrected=0;
+  const reports=[];
+  for(const band of g.carinalBindings){
+   const {base,rows,N,terminal,links}=band,boundary=terminal?rows-1:0,part=g.parts.find(p=>p.id===band.id),delta=new Float64Array(N*3),target=new Float64Array(N*3);let before=0,after=0;
+   for(let j=0;j<N;j++){
+    const l=links[j],i=(base+boundary*N+j)*6;for(let k=0;k<3;k++){const a=l.target;target[j*3+k]=l.weights[0]*world[a[0]+k]+l.weights[1]*world[a[1]+k]+l.weights[2]*world[a[2]+k];delta[j*3+k]=target[j*3+k]-world[i+k];}
+    before=Math.max(before,Math.hypot(delta[j*3],delta[j*3+1],delta[j*3+2]));
+   }
+   beforeMaxMm=Math.max(beforeMaxMm,before);
+   if(before>1e-7){
+    const steps=Math.min(6,rows);
+    for(let k=0;k<steps;k++){const row=terminal?boundary-k:k,w=1-smooth01(k/(steps-1));if(!w)continue;for(let j=0;j<N;j++){const i=(base+row*N+j)*6;for(let a=0;a<3;a++)world[i+a]+=w*delta[j*3+a];corrected++;if(query)maxBoneDemandMm=Math.max(maxBoneDemandMm,query(world[i],world[i+1],world[i+2]));}}
+    refreshNormals(world,g.idx,part,base+rows*N);
+   }
+   for(let j=0;j<N;j++){const i=(base+boundary*N+j)*6;after=Math.max(after,Math.hypot(world[i]-target[j*3],world[i+1]-target[j*3+1],world[i+2]-target[j*3+2]));}
+   afterMaxMm=Math.max(afterMaxMm,after);maxCorrectionMm=Math.max(maxCorrectionMm,before);reports.push({id:band.id,beforeMaxMm:before,afterMaxMm:after});
+  }
+  return {links:g.carinalBindings.reduce((n,b)=>n+b.N,0),beforeMaxMm,afterMaxMm,maxCorrectionMm,maxBoneDemandMm,corrected,reports};
+ }
  function airwayLayer(role){if(role==='airway-soft-wall'||role==='bronchial-soft-wall')return 'organs';if(role==='ligament')return 'ligaments';return ['thyroid','cricoid','tracheal-cartilage','bronchial-cartilage','carinal-cartilage'].includes(role)?'cartilage':null;}
- function create({gl,frame,bronchFrame,primaryWalls=false,lowerFit=false,airwayV18=false,clearance=null,larynxDemand=null,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Дыхательные пути'}){
-  let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,wallDraws=0,fetches=0,contact=null,layers=null,layerDraws={cartilage:0,organs:0,ligaments:0};
+ function create({breathingEnabled=true,gl,frame,bronchFrame,primaryWalls=false,lowerFit=false,airwayV18=false,clearance=null,larynxDemand=null,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Дыхательные пути'}){
+  let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,wallDraws=0,fetches=0,contact=null,seamMotion=null,breath=0,layers=null,layerDraws={cartilage:0,organs:0,ligaments:0};
   function ui(){button?.setAttribute('aria-pressed',String(visible));button?.setAttribute('aria-busy',String(!!loading));if(status){status.hidden=!error;status.textContent=error?label+': '+error:'';}}
   function fail(e){error=String(e?.message||e);visible=false;drawCalls=0;ui();console.warn('Anatomy organs:',error);}
   function load(){
@@ -321,12 +406,13 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
     const airway=prepare(JSON.parse(parts.join('')));return fetch('./sculpt-bronchial-fitted-v04.json').then(r=>{if(!r.ok)throw Error('Бронхи: '+r.status);return r.json();}).then(d=>{geometry=prepareBronch(airway,d);dirty=true;}).catch(e=>{geometry=airway;dirty=true;error=String(e?.message||e);console.warn('Anatomy bronchi:',error);});
    });
 
-   const newer=()=>Promise.all(Array.from({length:16},(_,i)=>fetch('./airway-v13/pack-'+i+'.txt').then(r=>{if(!r.ok)throw Error('V13 HTTP '+r.status);return r.text();}))).then(p=>{geometry=prepareV13(JSON.parse(p.join('')));if(primaryWalls)geometry=addPrimaryBronchialWalls(geometry,{exteriorOnly:true});if(airwayV18)geometry=addCarinalCartilage(geometry);if(lowerFit)geometry=registerLowerAirway(geometry);dirty=true;});
+   const newer=()=>Promise.all(Array.from({length:16},(_,i)=>fetch('./airway-v13/pack-'+i+'.txt').then(r=>{if(!r.ok)throw Error('V13 HTTP '+r.status);return r.text();}))).then(p=>{geometry=prepareV13(JSON.parse(p.join('')));if(primaryWalls)geometry=addPrimaryBronchialWalls(geometry,{exteriorOnly:true});if(airwayV18)geometry=addCarinalCartilage(geometry);if(lowerFit){geometry=registerLowerAirway(geometry);geometry=refineTrachealExterior(geometry);geometry=fitCarinalSeams(geometry);}dirty=true;});
    loading=(useV13?newer().catch(e=>{error='V13 недоступна · резерв V8: '+String(e?.message||e);return legacy();}):legacy()).catch(fail).finally(()=>{loading=null;ui();render();});ui();return loading;
   }
   function setVisible(v){layers=null;visible=!!v;drawCalls=0;wallDraws=0;if(visible){if(!geometry)error='';load();}ui();render();}
   if(button)button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
+  function setBreath(value){if(!breathingEnabled||!Number.isFinite(value))return false;const next=Math.round(Math.max(0,Math.min(1,value))*50)/50;if(next!==breath){breath=next;dirty=true;}return true;}
   function draw(selection=null){
    drawCalls=0;wallDraws=0;layerDraws={cartilage:0,organs:0,ligaments:0};if(selection){const next=!!(selection.cartilage||selection.organs||selection.ligaments);const was=layers?Object.values(layers).some(Boolean):visible;if(next&&!was){error='';load();}visible=next;layers={cartilage:!!selection.cartilage,organs:!!selection.organs,ligaments:!!selection.ligaments};}if(!visible||!geometry)return;
    try{
@@ -334,18 +420,18 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
     gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);
     if(dirty){
      const transforms=[frame,bronchFrame].map(f=>{const o=f[0].now;return {o,axes:f.slice(1).map(a=>a.now.map((x,k)=>(x-o[k])/10))};}),r=geometry.rest;
-     if(geometry.version==='V13'){const state=swallowState();poseV13(geometry,world,transforms,state);if(geometry.airwayV18&&clearance){const query=clearance(transforms[1]);contact=applyAirwayClearance(geometry,world,transforms[1],query,larynxDemand?larynxDemand(query,transforms[0],state):0);}}else{
+     if(geometry.version==='V13'){const state={...swallowState(),breath};poseV13(geometry,world,transforms,state);if(geometry.airwayV18&&clearance){const query=clearance(transforms[1]);contact=applyAirwayClearance(geometry,world,transforms[1],query,larynxDemand?larynxDemand(query,transforms[0],state):0);seamMotion=enforceCarinalSeams(geometry,world,query);}else seamMotion=enforceCarinalSeams(geometry,world);}else{
      for(let i=0;i<r.length;i+=6){const kind=geometry.vertexFrame?geometry.vertexFrame[i/6]:(geometry.bronchStart!=null&&i>=geometry.bronchStart*6?1:0);const {o,axes}=transforms[kind===1?1:0];const x=r[i],y=r[i+1],z=r[i+2],nx=r[i+3],ny=r[i+4],nz=r[i+5];for(let k=0;k<3;k++){world[i+k]=o[k]+x*axes[0][k]+y*axes[1][k]+z*axes[2][k];world[i+3+k]=nx*axes[0][k]+ny*axes[1][k]+nz*axes[2][k];}if(kind===2){const u=Math.max(0,Math.min(1,(-z-104.31)/21.58553)),w=u*u*(3-2*u),b=transforms[1];for(let k=0;k<3;k++){const a=b.axes;world[i+k]=(1-w)*world[i+k]+w*(b.o[k]+x*a[0][k]+(y+3)*a[1][k]+(z+107.6)*a[2][k]);world[i+3+k]=(1-w)*world[i+3+k]+w*(nx*a[0][k]+ny*a[1][k]+nz*a[2][k]);}const l=Math.hypot(world[i+3],world[i+4],world[i+5])||1;for(let k=3;k<6;k++)world[i+k]/=l;}}
      }
-     if(uploads===0)gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);else gl.bufferSubData(gl.ARRAY_BUFFER,0,world);uploads++;dirty=false;
+     if(uploads===0)gl.bufferData(gl.ARRAY_BUFFER,world,gl.DYNAMIC_DRAW);else gl.bufferSubData(gl.ARRAY_BUFFER,0,world);uploads++;dirty=false;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.indexedBounds==='function')for(const p of geometry.parts)p.cameraBounds=AnatomyRenderer.indexedBounds(world,geometry.idx,p.offset,p.count,p.base);
     }
     gl.uniform3f(tint,.25,.68,.82);
-    for(const p of geometry.parts){const layer=airwayLayer(p.role);if(layers&&(!layer||!layers[layer]))continue;if(layer)layerDraws[layer]++;if(geometry.version==='V13'){const soft=p.role==='airway-soft-wall'||p.role==='ligament'||p.role==='bronchial-soft-wall';gl.uniform3f(tint,...(soft?[.66,.47,.38]:[.25,.68,.82]));}bindOffset(p.base);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);if(p.role==='bronchial-soft-wall')wallDraws++;else drawCalls++;}
+    for(const p of geometry.parts){const layer=airwayLayer(p.role);if(layers&&(!layer||!layers[layer]))continue;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.cameraVisible==='function'&&!AnatomyRenderer.cameraVisible(gl,p.cameraBounds,p.count/3))continue;if(layer)layerDraws[layer]++;if(geometry.version==='V13'){const soft=p.role==='airway-soft-wall'||p.role==='ligament'||p.role==='bronchial-soft-wall';gl.uniform3f(tint,...(soft?[.66,.47,.38]:[.25,.68,.82]));}bindOffset(p.base);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_SHORT,p.offset*2);if(p.role==='bronchial-soft-wall')wallDraws++;else drawCalls++;}
    }catch(e){fail(e);}finally{restore();}
   }
-  function diagnostics(){return {visible,layers:layers?{...layers}:null,layerDraws:{...layerDraws},layerMeshes:geometry?Object.fromEntries(['cartilage','organs','ligaments'].map(k=>[k,geometry.parts.filter(p=>airwayLayer(p.role)===k).map(p=>p.id)])):null,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.slice(0,geometry?.sourceParts??geometry?.parts.length).map(p=>p.id)||[],vertices:geometry?.sourceNv??geometry?.nv??0,triangles:geometry?.sourceNt??geometry?.nt??0,drawCalls,wallDraws,totalDrawCalls:drawCalls+wallDraws,primaryWallExteriorOnly:geometry?.primaryWallExteriorOnly??false,primaryWalls:geometry?.primaryWalls||[],lowerRegistration:geometry?.lowerRegistration||null,carinalCartilage:geometry?.carinalCartilage||null,contact,totalVertices:geometry?.nv||0,totalTriangles:geometry?.nt||0,uploads,fetches,bronchLoaded:geometry?.bronchStart!=null,version:geometry?.version||'V8',components:geometry?.components||null,rig:geometry?.airwayV18?'V20 shared continuous cartilage-wall clearance and continuous compound deformation':geometry?.version==='V13'?'V17 lower airway registration with V15 shared tangent-aligned curve; unvalidated seams':'temporary rigid hyoid / T4 bronchial frames; dynamic airway continuity not validated'};}
-  ui();return {load,draw,invalidatePose,setVisible,diagnostics,larynxOffset:()=>contact?.larynxOffset||[0,0,0]};
+  function diagnostics(){return {visible,layers:layers?{...layers}:null,layerDraws:{...layerDraws},layerMeshes:geometry?Object.fromEntries(['cartilage','organs','ligaments'].map(k=>[k,geometry.parts.filter(p=>airwayLayer(p.role)===k).map(p=>p.id)])):null,loading:!!loading,loaded:!!geometry,error,meshes:geometry?.parts.slice(0,geometry?.sourceParts??geometry?.parts.length).map(p=>p.id)||[],vertices:geometry?.sourceNv??geometry?.nv??0,triangles:geometry?.sourceNt??geometry?.nt??0,drawCalls,wallDraws,totalDrawCalls:drawCalls+wallDraws,carinalSeams:geometry?.carinalSeams||null,seamMotion,respiration:{phase:breath,caudalTravelMm:3*breath,posteriorExpansionMm:.45*breath,model:'V31 illustrative shared respiratory motion'},trachealExterior:geometry?.trachealExterior||null,primaryWallExteriorOnly:geometry?.primaryWallExteriorOnly??false,primaryWalls:geometry?.primaryWalls||[],lowerRegistration:geometry?.lowerRegistration||null,carinalCartilage:geometry?.carinalCartilage||null,contact,totalVertices:geometry?.nv||0,totalTriangles:geometry?.nt||0,uploads,fetches,bronchLoaded:geometry?.bronchStart!=null,version:geometry?.version||'V8',components:geometry?.components||null,rig:geometry?.airwayV18?'V20 shared continuous cartilage-wall clearance and continuous compound deformation':geometry?.version==='V13'?'V17 lower airway registration with V15 shared tangent-aligned curve; unvalidated seams':'temporary rigid hyoid / T4 bronchial frames; dynamic airway continuity not validated'};}
+  ui();return {load,draw,invalidatePose,setBreath,setVisible,diagnostics,larynxOffset:()=>contact?.larynxOffset||[0,0,0]};
  }
- return {create,airwayLayer,prepare,prepareBronch,prepareV13,decode,poseV13,airwayCurve,addPrimaryBronchialWalls,lowerAirwayOffset,registerLowerAirway,addCarinalCartilage,boneEnvelope,applyAirwayClearance};
+ return {create,airwayLayer,enforceCarinalSeams,fitCarinalSeams,refineTrachealExterior,prepare,prepareBronch,prepareV13,decode,poseV13,airwayCurve,addPrimaryBronchialWalls,lowerAirwayOffset,registerLowerAirway,addCarinalCartilage,boneEnvelope,applyAirwayClearance};
 })());
 if(typeof module!=='undefined')module.exports=AnatomyOrgans;

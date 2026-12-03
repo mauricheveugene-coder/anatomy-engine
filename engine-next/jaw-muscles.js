@@ -24,7 +24,8 @@ const AnatomyJawMuscles=(()=>{
 
 // M20: correction of free belly only. Never move the attachment rings or cap centers.
 // SDF is sampled in bone-local coordinates; a pose-dependent field list is supplied by engine.
- const distance=(f,p)=>{const d=sub(p,f.contactOrigin),v=f.contactAxes.map(a=>a.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
+ const adapter=typeof AnatomySharedEngines!=='undefined'?AnatomySharedEngines.createContactAdapter({sample:sdfSample,contains:()=>true,push:sdfPush}):null;
+ const distance=(f,p)=>{if(adapter)return adapter.distance(f,p,false);const d=sub(p,f.contactOrigin),v=f.contactAxes.map(a=>a.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
  function contactCorrect(p,fields){
   const stats={fields:fields.length,before:0,after:0,pinnedInside:0,corrected:0,maxShift:0,maxBefore:0,maxAfter:0};
   const valid=fields.filter(f=>f.contactOrigin&&f.contactAxes&&f.worldBounds);
@@ -56,8 +57,8 @@ const AnatomyJawMuscles=(()=>{
   const make=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));
   const H=make(headBone),J=make(jawBone),matrix=f=>[f[0].now,...f.slice(1).map(a=>sub(a.now,f[0].now))],mesh=profiles.map(profile=>({profile,vb:null,ib:null,state:null}));let last=-1,lastField=-1,updates=0;
   function draw(selection){const visible=mesh.filter(m=>!selection.size||selection.has('jaw:'+m.profile.role)||selection.has('preview:head'));if(!visible.length)return;try{
-   const rev=revision(),fr=fieldRevision();if(rev!==last||fr!==lastField){const h=matrix(H),j=matrix(J),fields=contactFields();for(const m of mesh){m.state=build(m.profile,h,j,fields);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);}last=rev;lastField=fr;updates++;}
-   gl.uniform3f(tint,.48,.30,.28);for(const m of visible){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,faces.length,gl.UNSIGNED_SHORT,0);}
+   const rev=revision(),fr=fieldRevision();if(rev!==last||fr!==lastField){const h=matrix(H),j=matrix(J),fields=contactFields();for(const m of mesh){m.state=build(m.profile,h,j,fields);if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.packedBounds==='function')m.cameraBounds=AnatomyRenderer.packedBounds(m.state.out);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);}last=rev;lastField=fr;updates++;}
+   gl.uniform3f(tint,.48,.30,.28);for(const m of visible){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.cameraVisible==='function'&&!AnatomyRenderer.cameraVisible(gl,m.cameraBounds,faces.length/3))continue;gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,faces.length,gl.UNSIGNED_SHORT,0);}
   }finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
   return {draw,stats:()=>({models:mesh.length,vertices:mesh.length*(R*N+2),triangles:mesh.length*faces.length/3,updates,items:mesh.map(m=>({id:m.profile.id,ratio:m.state?.ratio??null,length:m.state?.length??null,contact:m.state?.contact??null})),method:'procedural shells; bounded SDF belly correction; pinned residuals reported; no force computation'})};
  }

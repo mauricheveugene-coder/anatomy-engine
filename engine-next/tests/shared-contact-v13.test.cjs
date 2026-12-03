@@ -1,0 +1,5 @@
+const assert=require('node:assert/strict'),A=require('../anatomy-shared-engines.js');
+const out=new Float64Array(3);for(let i=0;i<1000;i++){const fields=[0,1,2,3],contains=f=>f!==3,push=f=>f===0?null:[Math.sin(i+f),Math.cos(i*f),f*.2];let best=0,v=[0,0,0];for(const f of fields){if(!contains(f))continue;const q=push(f);if(q){const d=q[0]*q[0]+q[1]*q[1]+q[2]*q[2];if(d>best){best=d;v=q;}}}assert.equal(A.strongestPush(fields,0,0,0,contains,push,out),best);assert.deepEqual([...out],v);}
+const f={contactOrigin:[1,2,3],contactAxes:[[0,1,0],[-1,0,0],[0,0,1]],o:[0,0,0],n:[5,5,5],step:1};const sample=(_,x,y,z)=>x+2*y+3*z,adapter=A.createContactAdapter({sample,contains:()=>false,push:()=>null});
+assert.equal(adapter.distance(f,[0,4,6],false),13);assert.equal(adapter.distance(f,[0,4,6],true),100);
+console.log('PASS 1000 strongest-push comparisons, reusable vector, rotated unbounded legacy sampling');

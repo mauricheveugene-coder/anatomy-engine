@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {createSkeleton,createCollision}=require('../anatomy-shared-engines.js');
+const f=[{now:[10,20,30]},{now:[10,21,30]},{now:[9,20,30]},{now:[10,20,31]}];
+let rev=1,fieldRev=1;
+const s=createSkeleton({count:1,frameFor:()=>f,revision:()=>rev});
+const buf=new Float32Array(12);
+assert.equal(s.frame(0,buf),buf);
+assert.deepEqual([...buf],[10,20,30,0,1,0,-1,0,0,0,0,1]);
+assert.equal(s.snapshot([0],buf).revision,1);
+f[0].now[0]+=1;rev++;assert.equal(s.snapshot([0],buf).revision,2);assert.equal(buf[0],11);f[0].now[0]-=1;
+let fields=[{id:0,o:[0,0,0],n:[5,5,5],step:1,contactOrigin:[10,20,30],contactAxes:[[0,1,0],[-1,0,0],[0,0,1]]}];
+const col=createCollision({fields:()=>fields,prepare:()=>{},contains:()=>true,sample:(_,x,y,z)=>x+y+z,push:()=>[1,0,0],poseRevision:()=>rev,fieldRevision:()=>fieldRev});
+assert.equal(col.query(0,9,22,31).distanceMm,4);
+assert.equal(col.query(0,11,22,31).status,'outside-grid');
+assert.equal(col.query(1,9,22,31).status,'missing-field');
+assert.equal(col.push(0,11,22,31),null);
+fields=[];fieldRev++;assert.equal(col.query(0,9,22,31).status,'missing-field');
+console.log('PASS shared skeleton frames, rotated SDF grid and revision invalidation');

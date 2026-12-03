@@ -84,27 +84,8 @@ function prepareSkin(top){
   const t=clamp((1491-z)/28),cx=17+15*t,dx=x-cx,window=Math.sin(Math.PI*t);foldWeights[i/3]=Math.max(0,window)*Math.exp(-.5*(dx/3.5)**2)*smooth(clamp(mobility[i/3]*2));}
  return {...top,controls,weights,jaw,edges:[...map.values()],mobility,lipBoundary,lipWeights,foldWeights};
 }
-function edgeStats(top,p){let min=Infinity,max=0,over2=0,underHalf=0;for(const {a,b,len} of top.edges){const q=Math.hypot(p[a]-p[b],p[a+1]-p[b+1],p[a+2]-p[b+2])/len;min=Math.min(min,q);max=Math.max(max,q);over2+=q>2;underHalf+=q<.5;}return {min,max,over2,underHalf};}
-function faceCross(p,a,b,c){const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],X=p[c]-p[a],Y=p[c+1]-p[a+1],Z=p[c+2]-p[a+2];return [y*Z-z*Y,z*X-x*Z,x*Y-y*X];}
-function relaxSkin(top,p){
- const before=edgeStats(top,p),stats={before,after:before,passes:0,maxShift:0,maxLipShift:0,pinned:0,orientationRejected:0,accepted:false};
- for(const w of top.mobility)if(w===0)stats.pinned++;
- if(before.max<=1.5&&before.min>=.65)return stats;
- const target=p.slice(),q=Float64Array.from(p),mob=top.mobility;
- for(let pass=0;pass<24;pass++){
-  for(const {a,b,len} of top.edges){const ma=mob[a/3],mb=mob[b/3],sum=ma+mb;if(sum<1e-8)continue;const x=q[b]-q[a],y=q[b+1]-q[a+1],z=q[b+2]-q[a+2],l=Math.hypot(x,y,z),goal=Math.max(.65*len,Math.min(1.5*len,l));if(l<1e-8||Math.abs(l-goal)<1e-5)continue;const k=.8*(l-goal)/l,wa=k*ma/sum,wb=k*mb/sum;q[a]+=x*wa;q[a+1]+=y*wa;q[a+2]+=z*wa;q[b]-=x*wb;q[b+1]-=y*wb;q[b+2]-=z*wb;}
-  for(let i=0;i<q.length;i+=3){const x=q[i]-target[i],y=q[i+1]-target[i+1],z=q[i+2]-target[i+2],l=Math.hypot(x,y,z),k=Math.min(.965,14*mob[i/3]/Math.max(1e-8,l));q[i]=target[i]+x*k;q[i+1]=target[i+1]+y*k;q[i+2]=target[i+2]+z*k;}
- }
- stats.passes=24;
- // Reject face-normal reversals relative to the original posed patch, not an
- // absolute clinical self-intersection guarantee. Try a reduced correction.
- for(const blend of [1,.75,.5,.25]){const trial=Float32Array.from(q,(v,i)=>target[i]+(v-target[i])*blend);let bad=0;
-  for(let i=0;i<top.f.length;i+=3){const a=top.f[i]*3,b=top.f[i+1]*3,c=top.f[i+2]*3,u=faceCross(target,a,b,c),v=faceCross(trial,a,b,c);if(Math.hypot(...v)<1e-6||u[0]*v[0]+u[1]*v[1]+u[2]*v[2]<=0)bad++;}
-  if(bad){stats.orientationRejected+=bad;continue;}const after=edgeStats(top,trial);if(after.max>before.max+1e-6||after.min<before.min-1e-6||after.over2>before.over2)continue;
-  p.set(trial);stats.after=after;stats.accepted=true;for(let i=0;i<p.length;i+=3){const d=Math.hypot(p[i]-target[i],p[i+1]-target[i+1],p[i+2]-target[i+2]);stats.maxShift=Math.max(stats.maxShift,d);if(Math.hypot(top.v[i]/26,(top.v[i+2]-1461)/7)<1)stats.maxLipShift=Math.max(stats.maxLipShift,d);}break;
- }
- return stats;
-}
+const skinCore=typeof AnatomySkinCore!=='undefined'?AnatomySkinCore:typeof module!=='undefined'?require('./skin-core.js'):null;
+const {edgeStats,faceCross,relaxSkin}=skinCore;
 // M24: gently return the sampled lip edge toward its kinematic target and
 // introduce a shallow bilateral crease in head-local depth. Accept only if
 // the previous strain bounds and triangle orientation are preserved.
@@ -129,7 +110,8 @@ function skinBoneContact(top,p,fields){
  const valid=fields.filter(f=>f.contactOrigin&&f.contactAxes&&f.worldBounds),start=p.slice(),q=p.slice(),lip=new Set(top.lipBoundary);
  const stats={fields:valid.length,before:0,after:0,pinnedInside:0,corrected:0,maxBefore:0,maxAfter:0,maxShift:0,accepted:false};
  if(!valid.length)return stats;
- const distance=(f,a)=>{const d=sub(a,f.contactOrigin),v=f.contactAxes.map(ax=>ax.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
+ const adapter=typeof AnatomySharedEngines!=='undefined'?AnatomySharedEngines.createContactAdapter({sample:sdfSample,contains:()=>true,push:sdfPush}):null;
+ const distance=(f,a)=>{if(adapter)return adapter.distance(f,a,false);const d=sub(a,f.contactOrigin),v=f.contactAxes.map(ax=>ax.reduce((n,x,k)=>n+x*d[k],0));return sdfSample(f,...v);};
  const nearby=Array.from({length:p.length/3},(_,i)=>valid.filter(f=>f.worldBounds.every(([a,b],k)=>p[i*3+k]>=a-3&&p[i*3+k]<=b+3)));
  function measure(a){let count=0,max=0;for(let i=0;i<a.length;i+=3){const v=Array.from(a.subarray(i,i+3)),d=Math.max(0,...nearby[i/3].map(f=>-distance(f,v)));if(d>.5){count++;max=Math.max(max,d);}}return {count,max};}
  const prior=measure(start);stats.before=stats.after=prior.count;stats.maxBefore=stats.maxAfter=prior.max;
@@ -178,13 +160,13 @@ function skinBuild(top,H,J,nodes,relax=true,expression=null,fields=[]){
   function setSmile(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==smile||(v>0&&pucker>0)){smile=v;if(v>0)pucker=0;localRev++;render();}return true;}
   function setPucker(x){if(!Number.isFinite(x))return false;const v=clamp(x);if(v!==pucker||(v>0&&smile>0)){pucker=v;if(v>0)smile=0;localRev++;render();}return true;}
   function setSkin(v){skinVisible=!!v;render();return true;}
-  function drawSkin(){if(!skinVisible)return;try{const key=revision()+'|'+localRev+'|'+fieldRevision();if(!skin){skin=prepareSkin(skinTopology());skinVB=gl.createBuffer();skinIB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,skin.f,gl.STATIC_DRAW);}if(key!==skinKey){const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);skinState=skinBuild(skin,h,j,nodes,true,{smile,pucker},contactFields());gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);gl.bufferData(gl.ARRAY_BUFFER,skinState.out,gl.DYNAMIC_DRAW);skinKey=key;skinUpdates++;}gl.uniform3f(tint,.71,.50,.40);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.drawElements(gl.TRIANGLES,skin.f.length,gl.UNSIGNED_SHORT,0);}finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
+  function drawSkin(){if(!skinVisible)return;try{const key=revision()+'|'+localRev+'|'+fieldRevision();if(!skin){skin=prepareSkin(skinTopology());skinVB=gl.createBuffer();skinIB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,skin.f,gl.STATIC_DRAW);}if(key!==skinKey){const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);skinState=skinBuild(skin,h,j,nodes,true,{smile,pucker},contactFields());gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);gl.bufferData(gl.ARRAY_BUFFER,skinState.out,gl.DYNAMIC_DRAW);skinKey=key;skinUpdates++;}if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.cameraVisible==='function'&&typeof AnatomyRenderer.packedBounds==='function'){if(skin.cameraKey!==skinKey){skin.cameraBounds=AnatomyRenderer.packedBounds(skinState.out);skin.cameraKey=skinKey;}if(!AnatomyRenderer.cameraVisible(gl,skin.cameraBounds,skin.f.length/3))return;}gl.uniform3f(tint,.71,.50,.40);gl.bindBuffer(gl.ARRAY_BUFFER,skinVB);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIB);gl.drawElements(gl.TRIANGLES,skin.f.length,gl.UNSIGNED_SHORT,0);}finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
   function draw(selection){const visible=meshes.filter(m=>!selection.size||selection.has('preview:head')||selection.has('face:'+m.group));if(!visible.length)return;try{
    const lid=lidState(),pose=revision()+'|'+localRev,key=pose+'|'+lid.revision;if(key!==last){const eyeOnly=pose===lastPose;const h=matrix(H),j=matrix(J),nodes=landmarks(h,j,smile,pucker);lastNodes=nodes;
-    for(const m of meshes){if(eyeOnly&&m.group!=='eyes')continue;m.state=m.profile?strip(m.profile,h,j,nodes):m.group==='mouth'?lipRing(nodes,h):eyeRing(h,eyeCenter(m.side),lid.visible?lid.closure:0);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.f,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);}
+    for(const m of meshes){if(eyeOnly&&m.group!=='eyes')continue;m.state=m.profile?strip(m.profile,h,j,nodes):m.group==='mouth'?lipRing(nodes,h):eyeRing(h,eyeCenter(m.side),lid.visible?lid.closure:0);if(!m.vb){m.vb=gl.createBuffer();m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.f,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.bufferData(gl.ARRAY_BUFFER,m.state.out,gl.DYNAMIC_DRAW);if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.packedBounds==='function')m.cameraBounds=AnatomyRenderer.packedBounds(m.state.out);}
     last=key;lastPose=pose;updates++;if(eyeOnly)eyeOnlyUpdates++;
    }
-   gl.uniform3f(tint,.48,.30,.28);for(const m of visible){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.f.length,gl.UNSIGNED_SHORT,0);}
+   gl.uniform3f(tint,.48,.30,.28);for(const m of visible){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.cameraVisible==='function'&&!AnatomyRenderer.cameraVisible(gl,m.cameraBounds,m.f.length/3))continue;gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.f.length,gl.UNSIGNED_SHORT,0);}
   }finally{gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);bindOffset(0);}}
   function auditSkin(){if(!skin||!skinState)return null;const p=new Float32Array(skin.v.length);for(let i=0;i<p.length;i+=3)p.set(skinState.out.subarray(i*2,i*2+3),i);return skinIntersectionAudit(skin,p);}
   return {draw,drawSkin,auditSkin,setSkin,isSkinVisible:()=>skinVisible,setSmile,setPucker,stats:()=>({models:meshes.length,vertices:8*132+3*400,triangles:8*stripF.length/3+3*ringF.length/3,smile,pucker,updates,eyeOnlyUpdates,nodes:lastNodes,skin:{visible:skinVisible,vertices:skin?skin.v.length/3:0,triangles:skin?skin.f.length/3:0,updates:skinUpdates,minEdgeRatio:skinState?.minRatio??null,maxEdgeRatio:skinState?.maxRatio??null,degenerate:skinState?.degenerate??null,tension:skinState?.tension??null,detail:skinState?.detail??null,contact:skinState?.contact??null,source:'BodyParts3D FJ2810, sampled front patch'},method:'M25 bounded bone SDF contact; on-demand transverse intersection audit; no clinical tissue model'})};

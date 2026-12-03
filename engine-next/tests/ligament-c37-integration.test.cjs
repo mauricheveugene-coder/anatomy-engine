@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const A=require('../ligament-engine.js'),D=require('../ligament-dynamics.js');
+const anchor=p=>({now:p.slice(),rest:p.slice()});
+const b={id:'synthetic',A:anchor([0,0,0]),B:anchor([0,0,50]),axis:anchor([10,0,0]),restLength:50,bow:2,width:3,depth:2};
+const g=D.createGeometry(A,null);
+const push=()=>null;push.nearCount=1;push.penetration=()=>0;
+let r;const onReport=(_,report)=>r=report;
+const out=g.build(b,12,10,{contactFor:()=>push,onReport});
+assert(out.every(Number.isFinite));assert.equal(r.status,'clear');assert.equal(r.after.penetratingSamples,0);assert(r.reused>0);
+push.penetration=()=>NaN;g.build(b,12,10,{contactFor:()=>push,onReport});assert(r.after.unknownSamples>0);assert(r.status!=='clear');
+g.build(b,12,10,{contactFor:()=>({nearCount:0}),onReport});assert.equal(r.status,'no-local-fields');assert(!r.after);
+console.log('PASS C37 geometry integration: clear, unknown, missing fields and cache reuse');

@@ -20,3 +20,29 @@ jobs:
       - run: |
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
           node tests/browser-smoke.cjs
+
+      - name: Engine Next browser smoke
+        if: always()
+        run: |
+          python3 -m http.server 8001 > /tmp/anatomy-next-http.log 2>&1 &
+          node engine-next/tests/browser-smoke-next.cjs
+      - name: Engine Next release checks
+        if: always()
+        run: |
+          node engine-next/tests/release-static-v16.test.cjs
+          node engine-next/tests/update-guard-next.cjs
+          node engine-next/tests/update-retry-v17.test.cjs
+          node engine-next/tests/ligament-anatomy-c49.test.cjs
+
+          node engine-next/tests/fibre-caps-v17.test.cjs
+
+          node engine-next/tests/muscle-packing.cjs
+          node engine-next/tests/layer-memory.cjs
+          node engine-next/tests/sdf-cache-memory.cjs
+          node engine-next/tests/ligament-anatomy-c50-baseline.test.cjs
+          node engine-next/tests/skeleton-transfer.cjs
+          node engine-next/tests/frame-power.cjs
+          node engine-next/tests/graphics-calibration.cjs
+          node engine-next/tests/camera-cull.cjs
+          node engine-next/tests/camera-ligament-clusters.cjs
+          node engine-next/tests/camera-packed-layers.cjs
