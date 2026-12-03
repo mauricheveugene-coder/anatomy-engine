@@ -252,22 +252,42 @@ async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
 }
 // Body14: independent fail-closed acceptance gate for staged mesh edits.
 // Normal-only candidates need no triangle scan if all positions match exactly.
+// Body15: combine vertex checks in one pass; evaluate only faces with a
+// changed position. Preserve the Body14 rejection thresholds.
 async function body14Accept(before,after,ix,pause=async()=>{},mask=null,maxMove=0){
   if(before.length!==after.length||before.length%6||mask&&mask.length!==before.length/6)return false;
+  const n=before.length/6;
+  if(maxMove!==0&&(n<1||ix.length%3))return false;
+  const moved=maxMove===0?null:new Uint8Array(n),cap=Math.cos(2.001*Math.PI/180);
   for(let i=0;i<before.length;i+=6){
     if((i%12288)===0)await pause();
-    for(let k=0;k<6;k++)if(!Number.isFinite(before[i+k])||!Number.isFinite(after[i+k])||mask?.[i/6]&&before[i+k]!==after[i+k])return false;
-    if(maxMove===0&&(before[i]!==after[i]||before[i+1]!==after[i+1]||before[i+2]!==after[i+2]))return false;
-    const a=Math.hypot(before[i+3],before[i+4],before[i+5]),b=Math.hypot(after[i+3],after[i+4],after[i+5]);
+    const vertex=i/6,locked=mask?.[vertex];
+    for(let k=0;k<6;k++)if(!Number.isFinite(before[i+k])||!Number.isFinite(after[i+k])||locked&&before[i+k]!==after[i+k])return false;
+    if(before[i]!==after[i]||before[i+1]!==after[i+1]||before[i+2]!==after[i+2]){
+      if(!moved||Math.hypot(after[i]-before[i],after[i+1]-before[i+1],after[i+2]-before[i+2])>maxMove+.0001)return false;
+      moved[vertex]=1;
+    }
     if(before[i+3]!==after[i+3]||before[i+4]!==after[i+4]||before[i+5]!==after[i+5]){
+      const a=Math.hypot(before[i+3],before[i+4],before[i+5]),b=Math.hypot(after[i+3],after[i+4],after[i+5]);
       if(!(a>1e-8&&Math.abs(b-1)<1e-5))return false;
       const cos=(before[i+3]*after[i+3]+before[i+4]*after[i+4]+before[i+5]*after[i+5])/(a*b);
-      if(cos<Math.cos(2.001*Math.PI/180))return false;
+      if(cos<cap)return false;
     }
   }
-  if(maxMove===0)return true;
-  const q=await body7MeshAudit(before,after,ix,pause,mask);
-  return !!q&&q.maxMove<=maxMove+.0001&&q.protectedChanges===0&&q.flipped===0&&q.newDegenerate===0&&q.maxAreaChange<=.060001;
+  if(!moved)return true;
+  function crossAt(p,a,b,c){
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];
+    return [y*w-z*v,z*u-x*w,x*v-y*u];
+  }
+  for(let i=0;i<ix.length;i+=3){
+    if(i%3072===0)await pause();
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(!Number.isInteger(a)||!Number.isInteger(b)||!Number.isInteger(c)||a<0||b<0||c<0||a>=n||b>=n||c>=n)return false;
+    if(!moved[a]&&!moved[b]&&!moved[c])continue;
+    const A=crossAt(before,a*6,b*6,c*6),B=crossAt(after,a*6,b*6,c*6),x=Math.hypot(...A),y=Math.hypot(...B);
+    if(x>1e-10&&(y<=1e-10||Math.abs(y/x-1)>.060001||A[0]*B[0]+A[1]*B[1]+A[2]*B[2]<=0))return false;
+  }
+  return true;
 }
 // Body10: scale skull corrections by isolated curvature excess, not global smoothing.
 const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true,selfContact:true});
