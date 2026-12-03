@@ -30,6 +30,16 @@ async function run(){
   assert.deepEqual(got,expected);
   if(length>4096)assert(pauses>Math.floor(length/2048));
  }
+ // Body13: exact uint32 boundary and stable fallback for larger meshes.
+ const compact=S.body13EdgeKeys(65536,4099),wide=S.body13EdgeKeys(65537,4099);
+ assert(compact instanceof Uint32Array);assert(wide instanceof Float64Array);
+ assert.equal(compact.byteLength*2,wide.byteLength);
+ for(let i=0;i<compact.length;i++)compact[i]=i%3===0?4294967295:Math.imul(i,2654435761)>>>0;
+ const expectedCompact=compact.slice().sort(),sortedCompact=await S.body4SortEdges(compact,65536**2-1);
+ assert.deepEqual(sortedCompact,expectedCompact);
+ wide[0]=65537**2-1;assert.equal(wide[0],4295098368);
+ assert.throws(()=>S.body13EdgeKeys(160001,1));
+ console.log('BODY13 exact uint32 boundary and half-size compact edge storage');
  const pit=p.slice(),center=10*size+10;pit[center*6+2]=-.3;
  const contact=new Uint8Array(n);contact[5*size+5]=1;
  const r=await S.body5Normals('Sternum',pit,ix,async()=>{},contact);
