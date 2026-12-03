@@ -18,6 +18,7 @@ let resident=new Map(),retainedGeometry=null;
 function mp60Bounds(mesh){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<mesh.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],mesh[i+k]);max[k]=Math.max(max[k],mesh[i+k]);}return {min,max,size:mesh.length};}
 self.onmessage=({data:m})=>{
  try{
+  if(m.kind==='discardGeometry'){if(retainedGeometry?.id===m.geometryId)retainedGeometry=null;return;}
   if(m.kind==='geometry'){
    retainedGeometry=null;
    const mode=m.mode||'study',b=m.band,N=m.N,S=m.S;
