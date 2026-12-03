@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'engine.js'
+      - 'update.js'
+      - 'tests/mp70-recovery.test.cjs'
       - 'renderer.js'
       - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp62-muscle-rest.test.cjs'
@@ -11,6 +13,8 @@ on:
   pull_request:
     paths:
       - 'engine.js'
+      - 'update.js'
+      - 'tests/mp70-recovery.test.cjs'
       - 'renderer.js'
       - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp62-muscle-rest.test.cjs'
@@ -29,3 +33,4 @@ jobs:
       - run: node tests/mp58-frame-budget.test.cjs
       - run: node tests/mp61-gpu-palette.test.cjs
       - run: node tests/mp62-muscle-rest.test.cjs
+      - run: node tests/mp70-recovery.test.cjs
