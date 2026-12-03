@@ -37,9 +37,9 @@ async function inspectOverlay(page){
       return fill.apply(this,args);
     };
     window.ikPointerEvents=[];
-    for(const type of ['gotpointercapture','lostpointercapture','pointercancel']){
+    for(const type of ['pointerdown','pointerup','gotpointercapture','lostpointercapture','pointercancel']){
       document.addEventListener(type,e=>{
-        if(e.target.id==='c')window.ikPointerEvents.push({type,pointerType:e.pointerType});
+        if(e.target.id==='c')window.ikPointerEvents.push({type,pointerType:e.pointerType,pointerId:e.pointerId,isTrusted:e.isTrusted});
       },true);
     }
   });
@@ -142,10 +142,19 @@ async function testIK(name,browser){
     const touchPoint=({x,y,id})=>({x,y,id});
     const p=touchPoint(first),q=touchPoint(second);
     const prior=await overlay();
+    // CDP input acknowledgements do not guarantee that the document has
+    // processed the entire preceding gesture. Wait for actual pointer events.
+    const pinchStart=await page.evaluate(()=>window.ikPointerEvents.length);
     await touch('touchStart',p);
+    await page.waitForFunction(from=>window.ikPointerEvents.slice(from).some(e=>e.type==='pointerdown'&&e.pointerType==='touch'&&e.isTrusted),pinchStart,{timeout:10000});
     await touch('touchStart',p,q);
+    const pinchPointers=await page.waitForFunction(from=>{
+      const ids=[...new Set(window.ikPointerEvents.slice(from).filter(e=>e.type==='pointerdown'&&e.pointerType==='touch'&&e.isTrusted).map(e=>e.pointerId))];
+      return ids.length===2?ids:false;
+    },pinchStart,{timeout:10000}).then(h=>h.jsonValue());
     await touch('touchMove',{...p,x:p.x-16,y:p.y-20},{...q,x:q.x+16,y:q.y+20});
     await touch('touchEnd');
+    await page.waitForFunction(({from,ids})=>ids.every(id=>window.ikPointerEvents.slice(from).some(e=>e.pointerId===id&&e.pointerType==='touch'&&e.isTrusted&&(e.type==='pointerup'||e.type==='pointercancel'))&&!document.getElementById('c').hasPointerCapture(id)),{from:pinchStart,ids:pinchPointers},{timeout:10000});
     const spacing=distance(prior.dot,prior.rings[4]);
     await page.waitForFunction(([initial,headIndex])=>{
       const {dot,rings}=window.ikOverlay,head=rings[headIndex];
@@ -153,9 +162,27 @@ async function testIK(name,browser){
     },[spacing,4]);
     await angle(0);
     const dot=(await overlay()).dot;
-    await touch('touchStart',{x:dot.x,y:dot.y,id:1});
+    assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,dot),'c','cancellation gesture must reach canvas');
+    const cancelStart=await page.evaluate(()=>window.ikPointerEvents.length);
+    const cancelBefore=await readPose();
+    await touch('touchStart',{x:dot.x,y:dot.y,id:3});
+    // Require a fresh trusted touch down and an active captured jaw gesture.
+    const cancelPointer=await page.waitForFunction(from=>{
+      const e=window.ikPointerEvents.slice(from).find(e=>e.type==='pointerdown'&&e.pointerType==='touch'&&e.isTrusted);
+      const f=window.anatomyIKFeedback();
+      return e&&f.active&&f.handle===window.anatomyDistalIK().findIndex(h=>h.kind==='jaw')&&document.getElementById('c').hasPointerCapture(e.pointerId)?{id:e.pointerId}:false;
+    },cancelStart,{timeout:10000}).then(h=>h.jsonValue());
+    // Horizontal movement activates pending pointer capture without opening the jaw.
+    await touch('touchMove',{x:dot.x+8,y:dot.y,id:3});
+    await page.waitForFunction(({from,id})=>window.ikPointerEvents.slice(from).some(e=>e.type==='gotpointercapture'&&e.pointerType==='touch'&&e.pointerId===id&&e.isTrusted),{from:cancelStart,id:cancelPointer.id},{timeout:10000});
     await touch('touchCancel');
-    assert(await page.evaluate(()=>window.ikPointerEvents.some(e=>e.type==='pointercancel'&&e.pointerType==='touch')));
+    await page.waitForFunction(({from,id})=>window.ikPointerEvents.slice(from).some(e=>e.type==='pointercancel'&&e.pointerType==='touch'&&e.pointerId===id&&e.isTrusted),{from:cancelStart,id:cancelPointer.id},{timeout:10000});
+    await page.waitForFunction(id=>{const f=window.anatomyIKFeedback();return !f.active&&f.mode===null&&!window.anatomyIKFrameQueue().pending&&!document.getElementById('c').hasPointerCapture(id);},cancelPointer.id,{timeout:10000});
+    const cancellationEvents=await page.evaluate(({from,id})=>window.ikPointerEvents.slice(from).filter(e=>e.pointerType==='touch'&&e.pointerId===id),{from:cancelStart,id:cancelPointer.id});
+    assert(cancellationEvents.some(e=>e.type==='pointercancel'&&e.isTrusted),'actual browser cancellation is mandatory');
+    assert.deepEqual(await readPose(),cancelBefore,'cancelled horizontal gesture must leave the jaw and teeth unchanged');
+    console.log('MP872_TOUCH_CANCEL_PASS '+JSON.stringify({name,pointerId:cancelPointer.id,events:cancellationEvents}));
+    // The existing subsequent drag must still reacquire the control and open the jaw.
   }else{
     // Playwright WebKit exposes taps and mouse drags. Force a real capture loss on the active mouse pointer.
     const dot=(await overlay()).dot;
