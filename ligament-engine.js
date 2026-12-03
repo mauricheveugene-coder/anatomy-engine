@@ -2438,7 +2438,10 @@ function createPackedCache(){
   const changed=[];let rebuilt=0,reused=0,visited=0,attempts=0;
   const start=clock(),n=entries.length,priority=priorityKey===null?-1:(positions.get(priorityKey)??-1),begin=priority>=0?priority:n?cursor%n:0;
   // Repeated slices need only visit unfinished entries; retain cyclic fairness.
-  const order=samePlan?[...remaining].sort((a,b)=>(a-begin+n)%n-(b-begin+n)%n):null;
+  const order=samePlan?[]:null;
+  // MP79: remaining is populated in ascending index order and only deleted from.
+  // Split once at the cyclic cursor instead of sorting every pending slice.
+  if(order){for(const i of remaining)if(i>=begin)order.push(i);for(const i of remaining)if(i<begin)order.push(i);}
   while(visited<(order?order.length:n)){
    const i=order?order[visited]:(begin+visited)%n,e=entries[i];
    if(signatures[i]!==e.signature){
