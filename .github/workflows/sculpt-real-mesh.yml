@@ -1,0 +1,23 @@
+name: Sculpt real mesh regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - skeleton-compare-v18.js
+      - skeleton-data.js
+      - tests/sculpt-real-mesh.cjs
+      - .github/workflows/sculpt-real-mesh.yml
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  sculpt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check skeleton-compare-v18.js
+      - run: node tests/sculpt-real-mesh.cjs
