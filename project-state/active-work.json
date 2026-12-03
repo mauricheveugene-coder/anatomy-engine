@@ -1370,5 +1370,52 @@
     "note": "Headless pointer timing, not physical iPhone/display FPS; unified IK included in frame CPU, unlike MP80. Stage profiling enabled in MP81. MP80/81 not controlled A/B."
   },
   "previousStateCommit": "bf6320ec68dd01291465bcb983259749b492628d",
-  "mainObservedAfterSnapshot": "d5c9cb9627bc7949bb2c00b9fa22df16058f2fab"
+  "mainObservedAfterSnapshot": "d5c9cb9627bc7949bb2c00b9fa22df16058f2fab",
+  "mpDirections": {
+    "policy": "user-approved stable direction IDs; numeric MP revision is independent; refresh live PR and SHA before work",
+    "date": "2026-12-03",
+    "mainObserved": "0482f654f25dbb8f42ecf13b22f1c1bc96da900b",
+    "directions": [
+      {
+        "id": "MP-IK",
+        "label": "MP-IK (Управление скелетом и суставами)",
+        "scope": "IK, контроллеры, ограничения, отзывчивость и точные пробы позы",
+        "pr": 147,
+        "revision": "MP87",
+        "branch": "perf/mp87-ik-exact-noop",
+        "head": "7b110f94798df8400eaca437a954765ea831510b",
+        "journal": "project-state/ik-performance.md"
+      },
+      {
+        "id": "MP-GPU",
+        "label": "MP-GPU (Графический движок и рендеринг)",
+        "scope": "GPU, шейдеры, отрисовка, общая производительность рендера",
+        "pr": 143,
+        "revision": "MP85",
+        "branch": "perf/mp85-affine-bone-projection",
+        "head": "03f86653047f3874d722993750b5d351ec3a952f",
+        "journal": "project-state/mp-gpu.md"
+      },
+      {
+        "id": "MP-Cartilage",
+        "label": "MP-Cartilage (Движок хрящей)",
+        "scope": "Все хрящи, деформации, контактная физика и производительность хрящей, включая трахею и гортань; внутренние органы остаются в своём слое",
+        "pr": 145,
+        "revision": "MP88.2",
+        "branch": "perf/cartilage-mobile-fast-path",
+        "head": "5d74191ff24217ffbe8104b54a26964c91720e92",
+        "journal": "project-state/mp-cartilage.md"
+      },
+      {
+        "id": "MP-Ligaments",
+        "label": "MP-Ligaments (Движок связок)",
+        "scope": "Связки, крепления, упругость, контакты, очереди вычисления связок",
+        "pr": 128,
+        "revision": "MP78",
+        "branch": "chatgpt/mp78-ligament-integration",
+        "head": "f85d467d40781ab67b1e5f5c0a7b99407e36d560",
+        "journal": "project-state/other-engines.md"
+      }
+    ]
+  }
 }
