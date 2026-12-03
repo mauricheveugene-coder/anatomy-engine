@@ -1,0 +1,53 @@
+name: Liver V162 material and topology regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - renderer.js
+      - abdominal-v50.js
+      - studio/liver-v16*.html
+      - tests/liver-v159.test.cjs
+      - tests/liver-v164-fit.cjs
+      - skeleton-data.js
+      - thoracic-v70.js
+      - bone-audit-v141.js
+      - surface-audit-v120.js
+      - tests/liver-v159-browser.cjs
+      - .github/workflows/liver-v159.yml
+  push:
+    branches: [main]
+    paths:
+      - renderer.js
+      - abdominal-v50.js
+      - studio/liver-v16*.html
+      - tests/liver-v159.test.cjs
+      - tests/liver-v164-fit.cjs
+      - skeleton-data.js
+      - thoracic-v70.js
+      - bone-audit-v141.js
+      - surface-audit-v120.js
+      - tests/liver-v159-browser.cjs
+      - .github/workflows/liver-v159.yml
+permissions:
+  contents: read
+jobs:
+  liver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/liver-v159.test.cjs
+      - run: node tests/liver-v164-fit.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/liver-v159-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hepatic-v162-renders
+          path: hepatic-renders/
