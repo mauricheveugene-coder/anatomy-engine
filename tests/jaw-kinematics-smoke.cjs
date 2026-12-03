@@ -1,1 +1,13 @@
 const assert=require('node:assert/strict'),j=require('../jaw-kinematics.js');assert.deepEqual(j.pose(0).shift,[0,0,0]);assert.deepEqual(j.pose(30).shift,[0,-11,-5]);for(let a=1;a<=30;a++){assert(j.pose(a).shift[1]<=j.pose(a-1).shift[1]);assert(j.pose(a).shift[2]<=0);assert(Math.abs(Math.hypot(...j.pose(a).axis)-1)<1e-8);}assert(j.data.max<=j.data.rest.max+.5);console.log('C16_JAW_UNIT passed; existing closed-pose residual '+j.data.rest.max);
+const fs = require('node:fs');
+const {ikPickHandle} = new Function(fs.readFileSync(require.resolve('../ik.js'), 'utf8') + ';return {ikPickHandle};')();
+const project = p => p;
+const ring = {a:{now:[0,0]},r:22};
+const dot = {a:{now:[12,12]},r:3};
+assert.equal(ikPickHandle([ring],22,22,true,project).handle,ring);
+assert.equal(ikPickHandle([ring],22,22,false,project),null);
+assert.equal(ikPickHandle([dot],34,34,true,project).handle,dot);
+assert.equal(ikPickHandle([dot],34.1,34.1,true,project),null);
+assert.equal(ikPickHandle([ring,dot],11,11,true,project).handle,dot);
+assert.equal(ikPickHandle([dot,ring],1,1,true,project).handle,ring);
+console.log('PASS IK touch square, desktop bounds and nearest control');

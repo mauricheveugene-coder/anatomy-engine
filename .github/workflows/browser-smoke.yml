@@ -19,6 +19,7 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: |
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/mobile-ik-browser.cjs
           node tests/ligament-worker-browser.cjs
           node tests/ligament-app-browser.cjs
           node tests/browser-smoke.cjs
