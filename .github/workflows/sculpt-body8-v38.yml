@@ -16,11 +16,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node --check tests/sculpt-body8-v38.cjs
-      - run: node tests/sculpt-body8-v38.cjs > body8-audit.json
+      - run: node tests/sculpt-body7.cjs
+      - run: |
+          git show b75bc82fca279d4295959f9859a6c095a62f1179:skeleton-compare-v18.js > "$RUNNER_TEMP/body7.js"
+          BODY8_BASELINE="$RUNNER_TEMP/body7.js" node tests/sculpt-body8-v38.cjs > body8-audit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
