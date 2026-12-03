@@ -8,11 +8,12 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
  assert.deepEqual(counts,{pelvis:4,spine:24,feet:52,hands:54,thorax:25});
  const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
  const entries=bones.map((b,i)=>{const a=b[6]*6,end=(bones[i+1]?.[6]??v.length/6)*6,packed=v.slice(a,end),anchor=[v[a],v[a+1],v[a+2]];for(let j=0;j<packed.length;j+=6)for(let k=0;k<3;k++)packed[j+k]-=anchor[k];return {label:b[0],anchor,packed,ix:indices.slice(b[4],b[4]+b[5])};});
- const bounds=S.body3Bounds(entries),report={};
+ const bounds=S.body3Bounds(entries),report={};let early=0;
  for(let i=0;i<entries.length;i++){
   const e=entries[i],r=S.body2Region(e.label);if(!r)continue;
   const before=e.packed.slice(),oldIx=e.ix.slice(),g=await S.body3Geometry(e,e.packed,entries,bounds,i);
   assert.deepEqual(e.packed,before);assert.deepEqual(e.ix,oldIx);
+  if(g.state==='feature-lock'){early++;assert.equal(g.diagnostics.locked,g.diagnostics.vertices);assert.equal(g.diagnostics.gridReferences,0);}
   const a=report[r]??(report[r]={total:0,changed:0,vertices:0,states:{}});a.total++;a.states[g.state]=(a.states[g.state]||0)+1;
   if(g.state==='changed'){a.changed++;a.vertices+=g.changed;assert(g.maxMove<=S.BODY3_PROFILES[r].maxMove+.0001);assert(g.packed.every(Number.isFinite));}
  }
@@ -27,5 +28,6 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
  const covering={label:'Neighbor',anchor:[0,0,0],v:Float32Array.from([-6,-6,-6,6,6,6])};
  const all=[e,covering];assert.equal((await S.body3Geometry(e,e.packed,all,S.body3Bounds(all),0)).state,'contact');
  assert.equal((await S.body3Geometry({...e,label:'Mandible'},e.packed,[],[],0)).state,'outside');
- console.log('BODY3 '+JSON.stringify({counts,report,synthetic:{vertices:result.changed,maxMove:result.maxMove}}));
+ assert(early>0,'Expected protected coarse reference geometry');
+ console.log('BODY3 '+JSON.stringify({counts,report,early,synthetic:{vertices:result.changed,maxMove:result.maxMove}}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

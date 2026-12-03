@@ -67,7 +67,7 @@ function body2Normals(label,packed,ix){
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)if(out.packed[i*6+k]!==packed[i*6+k])return null;
   return {...out,region};
 }
-async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null){
+async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null,diagnostics=null){
   // Face2c: conservative single pass on original cranial vault meshes, in mm.
   const n=packed.length/6;
   if(!Number.isInteger(n)||n<4||n>12000||ix.length>72000||ix.length%3)return null;
@@ -85,9 +85,6 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     if(!(area>1e-7)){for(const j of ids)locked[j]=1;}
     const f=faces.length;faces.push({ids,p,u,v,nn,area});
     edge(ids[0],ids[1],f);edge(ids[1],ids[2],f);edge(ids[2],ids[0],f);
-    const lo=[0,1,2].map(k=>Math.floor((Math.min(...p.map(a=>a[k]))-.04)/cell)),hi=[0,1,2].map(k=>Math.floor((Math.max(...p.map(a=>a[k]))+.04)/cell));
-    if((hi[0]-lo[0]+1)*(hi[1]-lo[1]+1)*(hi[2]-lo[2]+1)>512)return null;
-    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++){if(++references>240000)return null;const k=key(x,y,z);let a=grid.get(k);if(!a){a=[];grid.set(k,a)}a.push(f)}
     if(i%1536===0)await pause();
   }
   for(const e of edges.values()){
@@ -97,6 +94,18 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   if(contact){if(contact.length!==n)return null;for(let i=0;i<n;i++)if(contact[i])locked[i]=1}
   // Two rings protect sutures, foramina, sharp edges and neighboring-bone contacts.
   let mask=locked.slice();for(let pass=0;pass<2;pass++){const next=mask.slice();for(let i=0;i<n;i++)if(mask[i])for(const j of adj[i])next[j]=1;mask=next;}
+  // No spatial index or thickness queries if topology/contact protection
+  // has already ruled out every candidate. This is common on coarse bone meshes.
+  if(diagnostics){diagnostics.vertices=n;diagnostics.locked=mask.reduce((s,v)=>s+v,0);diagnostics.gridReferences=0;}
+  if(!mask.includes(0)){if(diagnostics)diagnostics.reason='feature-lock';return null;}
+  for(let f=0;f<faces.length;f++){
+    if(f%512===0)await pause();
+    const p=faces[f].p;
+    const lo=[0,1,2].map(k=>Math.floor((Math.min(...p.map(a=>a[k]))-.04)/cell)),hi=[0,1,2].map(k=>Math.floor((Math.max(...p.map(a=>a[k]))+.04)/cell));
+    if((hi[0]-lo[0]+1)*(hi[1]-lo[1]+1)*(hi[2]-lo[2]+1)>512)return null;
+    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++){if(++references>240000)return null;const k=key(x,y,z);let a=grid.get(k);if(!a){a=[];grid.set(k,a)}a.push(f)}
+  }
+  if(diagnostics)diagnostics.gridReferences=references;
   // Ray intersection: accept only the first hit and only an oppositely oriented face.
   function thickness(origin,dir,i,points){
     const end=origin.map((v,k)=>v+12*dir[k]),lo=origin.map((v,k)=>Math.floor((Math.min(v,end[k])-.04)/cell)),hi=origin.map((v,k)=>Math.floor((Math.max(v,end[k])+.04)/cell)),seen=new Set();
@@ -126,7 +135,7 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     if(step<.002)continue;
     candidate[i]=pts[i].map((v,k)=>Math.fround(v+dir[k]*step));changed.push(i);oldThickness.set(i,t);
   }
-  if(!changed.length)return null;
+  if(!changed.length){if(diagnostics)diagnostics.reason='no-candidate';return null;}
   // Reject the whole bone if any changed triangle distorts or any measured wall loses >1%.
   const moved=new Set(changed);
   const deltaNormals=new Map();let maxMove=0,maxLoss=0;
@@ -180,7 +189,7 @@ function body3Bounds(entries){
 }
 function body3ContactMask(entry,packed,entries,bounds,index,profile){
  const n=packed.length/6,mask=new Uint8Array(n),own=bounds[index],m=profile.margin;
- if(!own||bounds.length!==entries.length||entries[index]!==entry){mask.fill(1);return mask}
+ if(!own||bounds.length!==entries.length||entries[index]!==entry||bounds.some(b=>!b)){mask.fill(1);return mask}
  const neighbors=bounds.filter((b,i)=>i!==index&&b&&b.lo.every((v,k)=>v-m<=own.hi[k]&&b.hi[k]+m>=own.lo[k]));
  const span=own.hi.map((v,k)=>v-own.lo[k]);let axis=0;for(let k=1;k<3;k++)if(span[k]>span[axis])axis=k;
  const elongated=span[axis]>2.5*Math.max(...span.filter((_,k)=>k!==axis));
@@ -199,8 +208,9 @@ async function body3Geometry(entry,packed,entries,bounds,index,pause=async()=>{}
  if(entry.label==='Coccyx (reconstruction)')return {state:'reference',region};
  const mask=body3ContactMask(entry,packed,entries,bounds,index,profile);
  if(!mask.includes(0))return {state:'contact',region};
- const result=await face2Geometry(packed,entry.ix,pause,mask,profile);
- if(!result)return {state:'unchanged',region};
+ const diagnostics={};
+ const result=await face2Geometry(packed,entry.ix,pause,mask,profile,diagnostics);
+ if(!result)return {state:diagnostics.reason||'unchanged',region,diagnostics};
  if(result.maxMove>profile.maxMove+.0001)return {state:'rejected',region};
  for(let i=0;i<n;i++)if(mask[i])for(let k=0;k<6;k++)if(result.packed[i*6+k]!==packed[i*6+k])return {state:'rejected',region};
  return {state:'changed',region,...result};
