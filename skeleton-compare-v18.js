@@ -67,7 +67,7 @@ function body2Normals(label,packed,ix){
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)if(out.packed[i*6+k]!==packed[i*6+k])return null;
   return {...out,region};
 }
-async function face2Geometry(packed,ix,pause=async()=>{},contact=null){
+async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null){
   // Face2c: conservative single pass on original cranial vault meshes, in mm.
   const n=packed.length/6;
   if(!Number.isInteger(n)||n<4||n>12000||ix.length>72000||ix.length%3)return null;
@@ -122,7 +122,7 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null){
     signed/=neighbors.length;if(!convex||signed>-.005||minEdge<.05)continue;
     const dir=A.map(v=>-v),t=thickness(pts[i],dir,i,pts);
     if(t===null||t<2.5)continue;
-    const step=Math.min(-signed*.18,.035,minEdge*.025,t*.01);
+    const step=Math.min(-signed*(profile?.strength??.18),profile?.maxMove??.035,minEdge*.025,t*.01);
     if(step<.002)continue;
     candidate[i]=pts[i].map((v,k)=>Math.fround(v+dir[k]*step));changed.push(i);oldThickness.set(i,t);
   }
@@ -158,6 +158,52 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null){
   }
   for(const [i,v] of sums){const l=Math.hypot(...v);if(!(l>1e-8&&dot(v,norms[i])/l>.999390827))return null;for(let k=0;k<3;k++)out[i*6+3+k]=v[k]/l}
   return {packed:out,changed:changed.length,maxMove,maxLoss};
+}
+// Body3: guarded shape candidates, display only. All distances in mm.
+const BODY3_PROFILES=Object.freeze({
+ spine:Object.freeze({strength:.12,maxMove:.018,margin:1.5}),
+ thorax:Object.freeze({strength:.15,maxMove:.025,margin:1.5}),
+ pelvis:Object.freeze({strength:.12,maxMove:.020,margin:2}),
+ hands:Object.freeze({strength:.10,maxMove:.012,margin:1}),
+ feet:Object.freeze({strength:.10,maxMove:.012,margin:1})
+});
+function body3Bounds(entries){
+ return entries.map(e=>{
+  const v=e.packed||e.v,stride=e.packed?6:3;
+  if(!v||!e.anchor||v.length%stride)return null;
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<v.length;i+=stride)for(let k=0;k<3;k++){
+   const q=v[i+k]+e.anchor[k];lo[k]=Math.min(lo[k],q);hi[k]=Math.max(hi[k],q);
+  }
+  return lo.every(Number.isFinite)&&hi.every(Number.isFinite)?{lo,hi}:null;
+ });
+}
+function body3ContactMask(entry,packed,entries,bounds,index,profile){
+ const n=packed.length/6,mask=new Uint8Array(n),own=bounds[index],m=profile.margin;
+ if(!own||bounds.length!==entries.length||entries[index]!==entry){mask.fill(1);return mask}
+ const neighbors=bounds.filter((b,i)=>i!==index&&b&&b.lo.every((v,k)=>v-m<=own.hi[k]&&b.hi[k]+m>=own.lo[k]));
+ const span=own.hi.map((v,k)=>v-own.lo[k]);let axis=0;for(let k=1;k<3;k++)if(span[k]>span[axis])axis=k;
+ const elongated=span[axis]>2.5*Math.max(...span.filter((_,k)=>k!==axis));
+ for(let i=0;i<n;i++){
+  const p=[0,1,2].map(k=>packed[i*6+k]+entry.anchor[k]);
+  if((elongated&&(p[axis]<=own.lo[axis]+.27*span[axis]||p[axis]>=own.hi[axis]-.27*span[axis]))||
+   neighbors.some(b=>b.lo.every((v,k)=>p[k]>=v-m&&p[k]<=b.hi[k]+m)))mask[i]=1;
+ }
+ return mask;
+}
+async function body3Geometry(entry,packed,entries,bounds,index,pause=async()=>{}){
+ const region=body2Region(entry.label),profile=BODY3_PROFILES[region];
+ if(!profile)return {state:'outside'};
+ const n=packed.length/6;
+ if(!Number.isInteger(n)||n<4||n>12000||entry.ix.length>72000||entry.ix.length%3)return {state:'size',region};
+ if(entry.label==='Coccyx (reconstruction)')return {state:'reference',region};
+ const mask=body3ContactMask(entry,packed,entries,bounds,index,profile);
+ if(!mask.includes(0))return {state:'contact',region};
+ const result=await face2Geometry(packed,entry.ix,pause,mask,profile);
+ if(!result)return {state:'unchanged',region};
+ if(result.maxMove>profile.maxMove+.0001)return {state:'rejected',region};
+ for(let i=0;i<n;i++)if(mask[i])for(let k=0;k<6;k++)if(result.packed[i*6+k]!==packed[i*6+k])return {state:'rejected',region};
+ return {state:'changed',region,...result};
 }
 function face2Normals(packed,ix,contact=null,cosLimit=0.965925826,adaptive=false){
   // Face2a: display normals only; never move reference positions.
@@ -330,7 +376,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body2: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body2: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -354,6 +400,8 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.ni*4,gl.STATIC_DRAW);
       assert(gl.getError()===gl.NO_ERROR,'WebGL: не удалось выделить память');restore();
       let face2Bones=0,face2GeometryVertices=0,face2NormalVertices=0,bodyBones=0,bodyNormalVertices=0,body2Changed=0,body2Eligible=0,body2Vertices=0;
+      const body3=Object.fromEntries(Object.keys(BODY3_PROFILES).map(k=>[k,{total:0,changed:0,vertices:0,maxMove:0,skipped:{}}]));
+      const bodyBounds=body3Bounds(p.entries);
       for(let i=0;i<p.entries.length;i++){
         const e=p.entries[i];let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
         if(e.packed&&face2Eligible(e.label)){
@@ -369,6 +417,16 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
           const body=bodyShaftNormals(e.label,verts,e.ix);
           if(body){verts=body.packed;bodyBones++;bodyNormalVertices+=body.changed;await new Promise(r=>setTimeout(r,0));}
           if(body2Region(e.label)){
+            const region=body2Region(e.label),audit=body3[region];audit.total++;
+            // Yield while auditing; bound active CPU per bone, preserve data on timeout.
+            // No new work in draw() or the pose/physics engine.
+            let slice=performance.now(),spent=0;const budgetStop={};
+            const pause=async()=>{const elapsed=performance.now()-slice;if(spent+elapsed>=65||!wanted)throw budgetStop;if(elapsed>=6){spent+=elapsed;await new Promise(r=>setTimeout(r,0));slice=performance.now();}};
+            let g;
+            try{g=await body3Geometry(e,verts,p.entries,bodyBounds,i,pause);await pause();}
+            catch(error){if(error!==budgetStop)throw error;g={state:'budget'};}
+            if(g.state==='changed'){verts=g.packed;audit.changed++;audit.vertices+=g.changed;audit.maxMove=Math.max(audit.maxMove,g.maxMove);}
+            else audit.skipped[g.state]=(audit.skipped[g.state]||0)+1;
             body2Eligible++;
             const refined=body2Normals(e.label,verts,e.ix);
             if(refined){verts=refined.packed;body2Changed++;body2Vertices+=refined.changed;}
@@ -382,7 +440,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,face2GeometryVertices,face2NormalVertices,bodyBones,bodyNormalVertices,body2Changed,body2Eligible,body2Vertices,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,face2GeometryVertices,face2NormalVertices,bodyBones,bodyNormalVertices,body2Changed,body2Eligible,body2Vertices,body3,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
       status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
@@ -407,7 +465,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
     finally{restore()}
   }
   sync();
-  return {draw,mode:()=>active?'v18':'original'};
+  return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES};
 })();

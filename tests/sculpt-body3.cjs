@@ -1,0 +1,31 @@
+// Body3: actual reference classification, input invariance, contact protection.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')();
+const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
+const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRenderer;')();
+(async()=>{
+ const counts={};for(const b of bones){const r=S.body2Region(b[0]);if(r)counts[r]=(counts[r]||0)+1;}
+ assert.deepEqual(counts,{pelvis:4,spine:24,feet:52,hands:54,thorax:25});
+ const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
+ const entries=bones.map((b,i)=>{const a=b[6]*6,end=(bones[i+1]?.[6]??v.length/6)*6,packed=v.slice(a,end),anchor=[v[a],v[a+1],v[a+2]];for(let j=0;j<packed.length;j+=6)for(let k=0;k<3;k++)packed[j+k]-=anchor[k];return {label:b[0],anchor,packed,ix:indices.slice(b[4],b[4]+b[5])};});
+ const bounds=S.body3Bounds(entries),report={};
+ for(let i=0;i<entries.length;i++){
+  const e=entries[i],r=S.body2Region(e.label);if(!r)continue;
+  const before=e.packed.slice(),oldIx=e.ix.slice(),g=await S.body3Geometry(e,e.packed,entries,bounds,i);
+  assert.deepEqual(e.packed,before);assert.deepEqual(e.ix,oldIx);
+  const a=report[r]??(report[r]={total:0,changed:0,vertices:0,states:{}});a.total++;a.states[g.state]=(a.states[g.state]||0)+1;
+  if(g.state==='changed'){a.changed++;a.vertices+=g.changed;assert(g.maxMove<=S.BODY3_PROFILES[r].maxMove+.0001);assert(g.packed.every(Number.isFinite));}
+ }
+ const pos=[0,0,5],tri=[],lat=24,lon=48;
+ for(let j=1;j<lat;j++)for(let k=0;k<lon;k++){const a=Math.PI*j/lat,b=2*Math.PI*k/lon;pos.push(5*Math.sin(a)*Math.cos(b),5*Math.sin(a)*Math.sin(b),5*Math.cos(a));}
+ const bottom=pos.length/3;pos.push(0,0,-5);
+ const id=(j,k)=>1+(j-1)*lon+(k%lon);
+ for(let k=0;k<lon;k++){tri.push(0,id(1,k),id(1,k+1));for(let j=1;j<lat-1;j++){const a=id(j,k),b=id(j+1,k),c=id(j+1,k+1),d=id(j,k+1);tri.push(a,b,c,a,c,d);}tri.push(id(lat-1,k),bottom,id(lat-1,k+1));}
+ const e={label:'Left capitate',anchor:[0,0,0],ix:Uint32Array.from(tri),packed:S.packVertices(Float32Array.from(pos),Uint32Array.from(tri))};
+ const base=e.packed.slice(),result=await S.body3Geometry(e,e.packed,[e],S.body3Bounds([e]),0);
+ assert.equal(result.state,'changed');assert(result.changed>0);assert(result.maxMove<=.0121);assert.deepEqual(e.packed,base);
+ const covering={label:'Neighbor',anchor:[0,0,0],v:Float32Array.from([-6,-6,-6,6,6,6])};
+ const all=[e,covering];assert.equal((await S.body3Geometry(e,e.packed,all,S.body3Bounds(all),0)).state,'contact');
+ assert.equal((await S.body3Geometry({...e,label:'Mandible'},e.packed,[],[],0)).state,'outside');
+ console.log('BODY3 '+JSON.stringify({counts,report,synthetic:{vertices:result.changed,maxMove:result.maxMove}}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
