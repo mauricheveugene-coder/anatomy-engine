@@ -102,7 +102,8 @@ self.onmessage=({data:m})=>{
      const region=mp60Region(b,bounds);
      if(mp71Contains(m.fusion.envelope,region)){
       const exact=mp71ExactFields(fields,region),report={...m.fusion.report,nearFields:exact.length};
-      const result=mp71Solve(mode==='study'?mesh.slice():Array.from(mesh),N,S,exact,report,m.fusion.history||{});
+      // MP78: a private unseeded Float32 mesh can be consumed directly; a retained seed stays immutable.
+      const result=mp71Solve(mode==='study'?(cached?mesh.slice():mesh):Array.from(mesh),N,S,exact,report,m.fusion.history||{});
       retainedGeometry=null;self.postMessage({...metadata,...result,fused:true},[result.mesh.buffer]);return;
      }
     }

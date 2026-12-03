@@ -20,6 +20,17 @@ function verify(L,assert){
  cache.clear();q=cache.update(plan,options);assert(q.full);assert.equal(q.pending,492);
  // No opt-in: mutable arrays still get revalidated on every update.
  const mutable=[{key:'x',size:18,signature:'1',build:()=>new Float32Array(18).fill(1)}];const legacy=L.createPackedCache();legacy.update(mutable,{clock:()=>0});mutable[0].signature='2';mutable[0].build=()=>new Float32Array(18).fill(2);assert.equal(legacy.update(mutable,{clock:()=>0}).data[0],2);
+
+ // MP79: cyclic scheduling keeps explicit priority, wraparound and skip-waiting behavior.
+ const orderCache=L.createPackedCache(),attempts=[],available=new Set();
+ const work=Array.from({length:7},(_,i)=>({key:'q'+i,size:18,signature:'p',build(){attempts.push(i);return available.has(i)?new Float32Array(18).fill(i+1):null;}}));
+ const opt={clock:()=>0,maxBuilds:2,maxAttempts:3,skipWaiting:true,immutablePlan:true};
+ orderCache.update(work,{...opt,priorityKey:'q5'});assert.deepEqual(attempts.splice(0),[5,6,0]);
+ available.add(2);available.add(3);orderCache.update(work,opt);assert.deepEqual(attempts.splice(0),[1,2,3]);
+ orderCache.update(work,{...opt,priorityKey:'q2'});assert.deepEqual(attempts.splice(0),[4,5,6]);
+ available.add(0);available.add(1);orderCache.update(work,opt);assert.deepEqual(attempts.splice(0),[0,1]);
+ assert.equal(orderCache.stats().pending,3);
+
  return {calls,scans:cache.stats().planScans,planReuses:cache.stats().planReuses,readyReuses:cache.stats().readyReuses};
 }
 console.log('PASS 500-entry immutable plan, ready-range reuse, exact output, stale exclusion and mutable fallback',verify(L,assert));

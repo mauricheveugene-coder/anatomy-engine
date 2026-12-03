@@ -1058,6 +1058,12 @@ function mp52GetWorker(slot){
     if(showJoints){jointDirty=true;mp51Continue();}return;
    }
    if(job.fused)mp71Stats.envelopeMisses++;
+   // MP80: do not occupy a ready slot with geometry already invalidated locally.
+   // Seed/surface metadata above is synchronized first, so exact return poses may still reuse a seed.
+   if(mp60Enabled&&showJoints&&!mp80CanQueueGeometry(job,job.b,mp61GeometryKey)){
+    mp61DiscardGeometry(slot,job);mp58Stats.discarded++;mp58Stats.staleBeforeQueue++;
+    jointDirty=true;mp51Continue();return;
+   }
    if(showJoints){
     const ready={...job,...q};mp58Stats.meshBytes+=q.mesh?.byteLength||0;
     if(mp64Fast&&mp64CanContinue(job,c20PoseRevision,c20FieldRevision,c20SdfPose,c20SdfFields,ligamentAutoContact&&!document.hidden&&mp55Budget.canAcquire()&&mp65CurrentGeometryJob(job),mp61GeometryKey)){
@@ -1119,7 +1125,7 @@ function mp61GeometryIdentity(){
 function mp61GeometryMatches(q,b,mode,N,S,identity){return q.stage==='geometry'&&q.b===b&&q.geometryMode===mode&&q.geometryKey===identity(b,mode,N,S);}
 const mp61GeometryKey=mp61GeometryIdentity();
 const mp59Mode=new URLSearchParams(location.search).get('ligamentGeometryWorker'),mp58Enabled=mp52Enabled&&['1','2','3'].includes(mp59Mode),mp59Enabled=mp58Enabled&&['2','3'].includes(mp59Mode),mp60Enabled=mp59Enabled&&mp59Mode==='3',mp63Enabled=mp60Enabled&&new URLSearchParams(location.search).get('ligamentSeedCache')!=='0',mp63Limit=Math.floor(4*1024*1024/mp54Count);
-const mp58Stats={submitted:0,accepted:0,discarded:0,meshBytes:0,retainedJobs:0,avoidedMeshBytes:0,geometryRevisionReused:0,seedReused:0,seedBuildsAvoided:0,byMode:{study:0,band:0,ring:0,legacy:0}};
+const mp58Stats={submitted:0,accepted:0,discarded:0,meshBytes:0,retainedJobs:0,avoidedMeshBytes:0,geometryRevisionReused:0,staleBeforeQueue:0,seedReused:0,seedBuildsAvoided:0,byMode:{study:0,band:0,ring:0,legacy:0}};
 window.anatomyLigamentGeometryWorker=()=>({enabled:mp58Enabled&&!mp52Failed,retained:mp60Enabled&&!mp52Failed,seedCache:mp63Enabled&&!mp52Failed,seedSlots:mp54Pool.slots.map(s=>s.seeds.stats()),...mp58Stats,scope:mp59Enabled?'all supported ligament meshes; original attachment fit':'high-resolution knee study only; original attachment fit'});
 // MP64: memoize the draw plan only for identical scene revisions and controls.
 function mp64PlanMemo(){
@@ -1128,6 +1134,10 @@ function mp64PlanMemo(){
 }
 function mp64CanContinue(job,pose,fields,sdfPose,sdfFields,allowed,identity){
  return !!(allowed&&job.retainMesh&&job.pose===pose&&job.fields===fields&&sdfPose===pose&&sdfFields===fields&&identity(job.b,job.geometryMode,job.N,job.S)===job.geometryKey);
+}
+function mp80CanQueueGeometry(job,b,identity){
+ // Global pose or SDF revision alone is not a geometry invalidation.
+ return job.b===b&&job.geometryKey===identity(b,job.geometryMode,job.N,job.S);
 }
 const mp64Plan=mp64PlanMemo(),mp64Enabled=mp52Enabled&&new URLSearchParams(location.search).get('ligamentPlanCache')!=='0',mp64Fast=mp60Enabled&&new URLSearchParams(location.search).get('ligamentFastContinue')!=='0';let mp64Epoch=0;
 const mp66Enabled=mp60Enabled&&new URLSearchParams(location.search).get('ligamentSurfaceCache')!=='0',mp66Limit=Math.floor(4096/mp54Count);

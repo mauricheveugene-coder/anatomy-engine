@@ -19,6 +19,13 @@ function verify(src,assert){
    const x=exact.max[0]+exact.pad+.01,extra={...field,token:'extra',id:2,worldBounds:[[x,x+.01],[-1,1],[0,1]]};
    assert(api.mp71ExactFields([field,extra],exact).length===1);
    const fused=send({...geom,fusion:{envelope,fields:[field,extra],report:{},history:{}}});
+   // MP78: the unseeded path consumes its private mesh; the seeded path must retain an unmodified seed.
+   const unseeded=send({...geom,seedLimit:0,fusion:{envelope,fields:[field,extra],report:{},history:{}}});
+   assert(unseeded.fused);assert.equal(unseeded.seedId,null);assert(unseeded.mesh.every((v,i)=>Object.is(v,reference.mesh[i])));
+   assert.equal(unseeded.report.after.penetratingSamples,reference.report.after.penetratingSamples);
+   assert(fused.seedId!==null);
+   const fromSeed=send({kind:'contact',N,S,seedId:fused.seedId,arrayInput:mode==='band',fields:[field],report:{nearFields:1},history:{}});
+   assert(fromSeed.mesh.every((v,i)=>Object.is(v,reference.mesh[i])));
    assert(fused.fused);assert.equal(fused.report.nearFields,1);assert.equal(fused.report.after.penetratingSamples,reference.report.after.penetratingSamples);assert(fused.mesh.every((v,i)=>Object.is(v,reference.mesh[i])));comparisons++;
    const fallback=send({...geom,fusion:{envelope:{min:[0,0,0],max:[0,0,0],pad:0},fields:[field],report:{},history:{}}});assert(!fallback.fused&&!fallback.mesh);
    const recovered=send({kind:'contact',N,S,geometryId:fallback.id,arrayInput:mode==='band',fields:[{...field,d:undefined}],report:{nearFields:1},history:{}});assert(recovered.mesh.every((v,i)=>Object.is(v,reference.mesh[i])));
