@@ -953,7 +953,42 @@ function requestSelectedSdf(){if(mp50Streaming){mp50SdfQueue.observe();return;}i
 // Camera-only frames must not rebuild world-space collision bounds.
 let c20SdfPose=-1,c20SdfFields=-1,c20SdfRebuilds=0,c20SdfCacheHits=0;const sdfFrameCache=new WeakMap();let sdfFrameUpdates=0,sdfFrameReuses=0;
 function prepareSdfContact(){const stamp=mp28Work.start();try{return mp28PrepareSdfContact();}finally{mp28Work.finish('sdfPrepare',stamp);}}function mp28PrepareSdfContact(){if(c20Enabled&&c20SdfPose===c20PoseRevision&&c20SdfFields===c20FieldRevision){c20SdfCacheHits++;return;}for(const f of shoulderFields){if(refreshSdfFrame(f,sdfFrameCache,!c20Enabled))sdfFrameUpdates++;else sdfFrameReuses++;}if(mp23Enabled)mp23SdfIndex.refresh(shoulderFields);c20SdfPose=c20PoseRevision;c20SdfFields=c20FieldRevision;c20SdfRebuilds++;}
-function resolveCollision(m){const pos=m.pos,near=sdfCandidates(pos);for(let i=0;i<pos.length;i+=3){const w=m.points[i/3*4+3];if(Math.min(w,1-w)<=(m.del?.001:.02))continue;for(let pass=0;pass<(m.del?5:3);pass++){let best=0,bx=0,by=0,bz=0;for(const f of near){if(!sdfContainsWorld(f,pos[i],pos[i+1],pos[i+2]))continue;const v=sdfPush(f,pos[i],pos[i+1],pos[i+2]);if(v){const d=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];if(d>best){best=d;[bx,by,bz]=v;}}}if(!best)break;const pin=Math.max(0,Math.min(1,Math.min(w,1-w)*18));const free=Math.min(1,Math.max(0,(Math.min(w,1-w)-(m.del?.001:.02))/(m.del?.009:.025)));pos[i]+=bx*free;pos[i+1]+=by*free;pos[i+2]+=bz*free;}}}
+// MP50d: conservative per-muscle spatial cells preserve exact SDF candidate order.
+function mp50MuscleCells(near,stats,cellSize=16,limit=2048){
+ const cells=new Map();
+ function candidates(x,y,z){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))return near;
+  const i=Math.floor(x/cellSize),j=Math.floor(y/cellSize),k=Math.floor(z/cellSize);
+  if(![i,j,k].every(Number.isSafeInteger)||Math.max(Math.abs(i),Math.abs(j),Math.abs(k))>1e8)return near;
+  const key=i+','+j+','+k;
+  if(cells.has(key)){stats.cellHits++;return cells.get(key);}
+  if(cells.size>=limit){stats.cellFallbacks++;return near;}
+  const lo=[i*cellSize,j*cellSize,k*cellSize],hi=lo.map(v=>v+cellSize);
+  const local=near.filter(f=>{const b=f.worldBounds;if(!Array.isArray(b)||b.length!==3||b.some(q=>!Array.isArray(q)||q.length!==2||!q.every(Number.isFinite)||q[0]>q[1]))return true;return b.every(([a,z],n)=>z>=lo[n]&&a<=hi[n]);});
+  cells.set(key,local);stats.cells++;return local;
+ }
+ return candidates;
+}
+function mp50ResolveMuscle(m,near,contains,push,stats,enabled){
+ const pos=m.pos,local=enabled&&near.length>=8?mp50MuscleCells(near,stats):null;
+ for(let i=0;i<pos.length;i+=3){
+  const w=m.points[i/3*4+3];if(Math.min(w,1-w)<=(m.del?.001:.02))continue;
+  const free=Math.min(1,Math.max(0,(Math.min(w,1-w)-(m.del?.001:.02))/(m.del?.009:.025)));
+  for(let pass=0;pass<(m.del?5:3);pass++){
+   const x=pos[i],y=pos[i+1],z=pos[i+2],fields=local?local(x,y,z):near;
+   let best=0,bx=0,by=0,bz=0;
+   stats.baselineChecks+=near.length;stats.candidateChecks+=fields.length;
+   for(const f of fields){if(!contains(f,x,y,z))continue;const v=push(f,x,y,z);if(v){const d=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];if(d>best){best=d;[bx,by,bz]=v;}}}
+   if(!best)break;
+   pos[i]+=bx*free;pos[i+1]+=by*free;pos[i+2]+=bz*free;
+  }
+ }
+}
+
+const mp50MuscleLocal=c20Enabled&&!c20TestMode&&rigidParams.get('muscleCells')!=='0',mp50MuscleStats={cells:0,cellHits:0,cellFallbacks:0,baselineChecks:0,candidateChecks:0,passes:0};
+window.anatomyMuscleSpatial=()=>({enabled:mp50MuscleLocal,...mp50MuscleStats,avoidedChecks:mp50MuscleStats.baselineChecks-mp50MuscleStats.candidateChecks});
+function resolveCollision(m){mp50MuscleStats.passes++;mp50ResolveMuscle(m,sdfCandidates(m.pos),sdfContainsWorld,sdfPush,mp50MuscleStats,mp50MuscleLocal);}
+
 let showCollision=false, sdfVisualCount=0;
 const sdfVisualBuf=gl.createBuffer(), sdfSurfaceCache=new Map();
 const collisionToggle=document.getElementById('collisionLayer');
@@ -1264,12 +1299,14 @@ function mp50DiscJobs({factory,notify,schedule,cancel,timeout=5000}){
 
 const mp50DiscEnabled=mp44Enabled&&typeof Worker==='function'&&rigidParams.get('discWorker')==='1';
 const mp50Disc=mp50DiscJobs({factory:()=>new Worker('./disc-physics-worker.js'),notify:render,schedule:setTimeout,cancel:clearTimeout});
-window.anatomyDiscWorker=()=>({enabled:mp50DiscEnabled,...mp50Disc.stats(),policy:'exact pose only; pending discs not drawn'});
+window.anatomyDiscWorker=()=>({enabled:mp50DiscEnabled,...mp50Disc.stats(),syncFallbacks:mp50DiscSyncFallbacks,policy:'exact pose only; synchronous during interaction or after a bounded wait'});
+let mp50DiscWait=0,mp50DiscWake=null,mp50DiscSyncFallbacks=0;
 function mp50DrawDiscs(){
  if(!mp50DiscEnabled||mp50Disc.disabled())return false;
- if(!discDirty)return true;
+ if(!discDirty){mp50DiscWait=0;return true;}
  const q=mp50Disc.take(discs);
- if(!q){mp50Disc.request(discs);return true;}
+ if(!q){const now=performance.now();if(cameraFrame||poseLoop||ikDrag||ikTarget||growthDrag||pointers.size||discCount>0||(mp50DiscWait&&now-mp50DiscWait>=100)){mp50DiscWait=0;mp50DiscSyncFallbacks++;return false;}if(!mp50DiscWait)mp50DiscWait=now||.001;mp50Disc.request(discs);if(mp50DiscWake===null)mp50DiscWake=setTimeout(()=>{mp50DiscWake=null;if(showCartilage&&discDirty)render();},110);return true;}
+ mp50DiscWait=0;
  const lengths=discs.map(m=>m.tri.length*6),data=new Float32Array(lengths.reduce((n,k)=>n+k,0));let offset=0;
  for(let i=0;i<discs.length;i++){const m=discs[i],r=q.results[i];data.set(r.data,offset);offset+=r.data.length;m.pos.set(r.pos);m.ratio=r.ratio;m.restVolume=r.restVolume;}
  mp24bCaches.disc={meshes:discs.slice(),lengths,data,keys:q.keys};c20Upload(discBuffer,data);discCount=data.length/6;discDirty=false;mp24bStats.disc.updated+=discs.length;return true;
