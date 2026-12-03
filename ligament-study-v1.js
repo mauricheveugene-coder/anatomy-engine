@@ -37,8 +37,14 @@ const AnatomyLigamentStudyV1=(()=>{
  function packed(b,N=40,S=40){
   const g=create(b,N,S),normals=g.v.map(()=>[0,0,0]),faces=g.f.map(f=>cross(sub(g.v[f[1]],g.v[f[0]]),sub(g.v[f[2]],g.v[f[0]])));
   for(let i=0;i<2*N*S;i++)for(const j of g.f[i])normals[j]=add(normals[j],faces[i]);
+  // MP76: normalize each lateral vertex and face once; retain exact arithmetic and winding.
+  const lateralFaces=2*N*S;
+  for(let j=0;j<(N+1)*S;j++)normals[j]=unit(normals[j]);
   const out=new Float32Array(g.f.length*18);let o=0;
-  for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);const face=unit(faces[i]),smooth=unit(i<2*N*S?normals[j]:faces[i]);out.set(dot(face,smooth)>0?smooth:face,o+3);o+=6;}
+  for(let i=0;i<g.f.length;i++){
+   const face=unit(faces[i]);
+   for(const j of g.f[i]){out.set(g.v[j],o);const smooth=i<lateralFaces?normals[j]:face;out.set(dot(face,smooth)>0?smooth:face,o+3);o+=6;}
+  }
   return out;
  }
  return {profiles,create,unpack,packed};
