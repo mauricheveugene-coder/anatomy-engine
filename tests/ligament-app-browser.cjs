@@ -34,6 +34,7 @@ const {openGroup,clickControl}=require('./panel-controls.cjs');
    return {label,frames,minReady,partialFrames:partial,missingFrames:missing,maxPending,maxFrameGapMs,elapsedMs:performance.now()-start,local:window.anatomyLocalLigaments(),worker:window.anatomyLigamentWorker(),benchmark:benchmark?.groups||null};
   },{joint,label,angles});
   assert(data.frames>0&&data.minReady>=0&&data.minReady<=3280);assert(!data.worker.failed&&data.worker.errors===0);motionResults.push(data);
+  if(label==='remote jaw'||label==='knee B')assert.equal(data.missingFrames,0,'previously verified remote motion must remain continuous: '+label);
  }
  console.log(name+' LIGAMENT_MOTION_CONTINUITY '+JSON.stringify(motionResults));
  await clickControl(page,'jointLayer');await page.waitForFunction(()=>!window.anatomyLigaments().visible);

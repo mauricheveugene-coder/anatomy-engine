@@ -508,7 +508,7 @@ function mp48LigamentLocalCache(){
   saved.delete(b);
   if(eligible&&archiveLimit){
    for(const [id,entry] of archive){if(entry.band!==b||entry.base!==base||!matches(entry,query))continue;
-    archive.delete(id);archive.set(id,entry);saved.set(b,entry);pending.set(b,{base,fieldRevision,key:entry.key});stats.archiveHits++;return {key:entry.key,report:entry.report,archived:true};
+    archive.delete(id);archive.set(id,entry);const {mesh,band,...metadata}=entry;saved.set(b,metadata);pending.set(b,{base,fieldRevision,key:entry.key});stats.archiveHits++;return {key:entry.key,report:entry.report,archived:true};
    }
   }
   const flight=flights.get(b);
