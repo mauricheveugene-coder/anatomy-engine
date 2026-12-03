@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
     for(const key of ['elbow','jaw','hip','ankle','hand','shoulder','spine','axialEnd','thorax'])assert.deepEqual(allLig[key+'Errors'],[],key);
     await openGroup(page,'ligament');
     const checks=page.locator('#filterList-ligament input');
-    assert.equal(await checks.count(),483+allLig.legacyShoulderBands);
+    assert.equal(await checks.count(),484+allLig.legacyShoulderBands);assert.equal(await page.locator('#filterList-ligament input[value="airway"]').count(),1);
     const values=await checks.evaluateAll(els=>els.map(e=>e.value));assert.equal(new Set(values).size,values.length);
     await page.locator('#filterList-ligament input[value="knee:left:ACL"]').check();
     await page.waitForFunction(()=>window.anatomyLigaments().triangles===3280);

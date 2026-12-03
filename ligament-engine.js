@@ -1152,7 +1152,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   const cycles=profile?.continuous?Math.max(2,Math.min(4,Math.floor(sides/2))):Math.max(2,Math.min(24,Math.floor(sides/2),Math.round(Math.PI*(width+depth)/1.8)));
   const flat=Math.max(0,Math.min(1,(width/Math.max(.001,depth)-1)/3));
   let o=0;
-  function put(i,j,cap=false){const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),start=profile?.startShared?1:Math.min(1,t/.25),end=profile?.endShared?1:Math.min(1,(1-t)/.25),h=Math.min(start,end),blend=h*h*(3-2*h);
+  function put(i,j,cap=false){if(cap){out[o++]=0;out[o++]=0;out[o++]=0;return;}const t=i/segments,phase=cycles*j/sides,edge=Math.sin(Math.PI*t),start=profile?.startShared?1:Math.min(1,t/.25),end=profile?.endShared?1:Math.min(1,(1-t)/.25),h=Math.min(start,end),blend=h*h*(3-2*h);
    // x,y are periodic fibre phases. z encodes the attachment-to-bundle
    // transition, with a gentler surface relief at the bone-owned ends.
    out[o++]=phase+(.06+.04*flat)*edge*Math.sin(2*Math.PI*t);
@@ -2418,13 +2418,13 @@ function createClearContactCache(limit=8*1024*1024){
 function createPackedCache(){
  let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0;
  let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0;
- function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now()}={}){
+ function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null}={}){
   const seen=new Set(),offsets=[];let total=0;
   for(const e of entries){if(typeof e.key!=='string'||seen.has(e.key)||!Number.isSafeInteger(e.size)||e.size<0||typeof e.signature!=='string'||typeof e.build!=='function')throw Error('Invalid packed ligament entry');seen.add(e.key);offsets.push(total);total+=e.size;}
   const full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
   if(full){data=new Float32Array(total);layout=entries.map(e=>({key:e.key,size:e.size}));signatures=[];cursor=0;fullBuilds++;}
   const changed=[];let rebuilt=0,reused=0,visited=0;
-  const start=clock(),n=entries.length,begin=n?cursor%n:0;
+  const start=clock(),n=entries.length,priority=priorityKey===null?-1:entries.findIndex(e=>e.key===priorityKey),begin=priority>=0?priority:n?cursor%n:0;
   while(visited<n){
    const i=(begin+visited)%n,e=entries[i];
    if(signatures[i]!==e.signature){

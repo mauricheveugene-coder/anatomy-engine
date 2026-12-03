@@ -391,7 +391,7 @@ function mp48LigamentLocalCache(){
   const q=saved.get(b);
   if(eligible&&q&&q.base===base&&q.fieldRevision===fieldRevision){
    const fields=query(q.region);
-   if(fields.length===q.fields.length&&fields.every((f,i)=>f===q.fields[i]&&f.worldBounds===q.bounds[i]&&Object.is(f.quant,q.quant[i]))){
+   if(fields.length===q.fields.length&&fields.every((f,i)=>f===q.fields[i]&&f.worldBounds===q.bounds[i]&&f.d===q.grids[i]&&Object.is(f.quant,q.quant[i]))){
     stats.reused++;pending.set(b,{base,fieldRevision,key:q.key});return {key:q.key,report:q.report};
    }
   }
@@ -403,12 +403,12 @@ function mp48LigamentLocalCache(){
   const q=pending.get(b);
   if(!eligible||!q||!region){saved.delete(b);return;}
   if(!region.min.every(Number.isFinite)||!region.max.every(Number.isFinite)||!Number.isFinite(region.pad)||fields.some(f=>!f.worldBounds)){saved.delete(b);return;}
-  saved.set(b,{...q,region,fields:fields.slice(),bounds:fields.map(f=>f.worldBounds),quant:fields.map(f=>f.quant),report});stats.recorded++;
+  saved.set(b,{...q,region,fields:fields.slice(),bounds:fields.map(f=>f.worldBounds),grids:fields.map(f=>f.d),quant:fields.map(f=>f.quant),report});stats.recorded++;
  }
  return {key,record,clear(){saved=new WeakMap();pending=new WeakMap();stats.clears++;},stats:()=>({...stats})};
 }
 
-const mp48bEnabled=c20Enabled&&!c20TestMode&&new URLSearchParams(location.search).get('localLigamentReuse')==='1',mp48bCache=mp48LigamentLocalCache();
+const mp48bEnabled=c20Enabled&&!c20TestMode&&new URLSearchParams(location.search).get('localLigamentReuse')!=='0',mp48bCache=mp48LigamentLocalCache();
 function mp48bNear({min,max,pad}){return (mp23Enabled?mp23SdfIndex.query(min,max,pad):shoulderFields.filter(f=>f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=min[k]-pad&&lo<=max[k]+pad))).filter(f=>f.id>=0&&f.id<bones.length);}
 function mp48bSignature(b,parts,contact,correction=false){
  if(!mp48bEnabled||!contact)return JSON.stringify([...parts,contact?c20PoseRevision:null,contact?c20FieldRevision:null]);
@@ -784,7 +784,7 @@ function mp51ClipRuns(runs,ready){const out=[];let j=0;for(const r of runs){whil
 window.anatomyLigamentQueue=()=>({enabled:mp51Enabled,budgetMs:4,maxBuildsPerSlice:8,...ligamentPackedCache.stats()});
 
 // MP52: single-flight worker, current pose only, bounded resident SDF grids.
-const mp52Param=new URLSearchParams(location.search).get('ligamentWorker'),mp52Enabled=mp51Enabled&&c20Enabled&&!mp48bEnabled&&typeof Worker==='function'&&mp52Param!=='0'&&(!c20TestMode||mp52Param==='1');
+const mp52Param=new URLSearchParams(location.search).get('ligamentWorker'),mp52Enabled=mp51Enabled&&c20Enabled&&typeof Worker==='function'&&mp52Param!=='0'&&(!c20TestMode||mp52Param==='1');
 // MP53: bounded SDF residency across ligament jobs, keyed by immutable grid identity.
 function mp53GridResidency(limit=24*1024*1024){
  let resident=new Map(),tokens=new WeakMap(),serial=0;
@@ -825,20 +825,20 @@ function mp52GetWorker(){
  return w;
 }
 window.anatomyLigamentWorker=()=>({enabled:mp52Enabled&&!mp52Failed,failed:mp52Failed,active:!!mp52Active,ready:!!mp52Ready,...mp52Stats,policy:'exact pose and field revision; one job; bounded 24 MiB SDF grid LRU'});
-function mp52Mesh(b,N,S,signature,make,eligible=true){
+function mp52Mesh(b,N,S,signature,make,eligible=true,key=null){
  if(!eligible||!mp52Enabled||mp52Failed||!ligamentAutoContact)return automaticLigamentMesh(b,make(),N,S);
- if(mp52Ready){
+ if(mp52Ready&&mp52Ready.b===b){
   const q=mp52Ready;mp52Ready=null;
   if(q.b===b&&q.signature===signature&&q.pose===c20PoseRevision&&q.fields===c20FieldRevision){
    const report=q.report,h=q.history;
    if(h){h.fieldRevision=q.fields;h.poseRevision=q.pose;h.time=q.time;ligamentTemporalHistory.set(b,h);}else ligamentTemporalHistory.delete(b);
    if(report.temporal?.accepted)scheduleLigamentSettle(b);else ligamentSettlePending.delete(b);
    if(report.sharedQueryCache){for(const k of ['hits','misses','vectorHits','vectorMisses','evictions'])mp22ContactStats[k]+=report.sharedQueryCache[k];mp22ContactStats.scopes++;}
-   ligamentContactReports.set(b,report);mp52Stats.accepted++;return q.mesh;
+   ligamentContactReports.set(b,report);if(mp48bEnabled)mp48bCache.record(b,q.region,q.localFields,report,!h&&!ligamentSettlePending.has(b)&&report.after?.penetratingSamples===0&&report.after?.unknownSamples===0);mp52Stats.accepted++;return q.mesh;
   }
   mp52Stats.discarded++;
  }
- if(mp52Active)return null;
+ if(mp52Active||mp52Ready)return null;
  const data=make(),raw=ligamentPushFor(b,false,data);
  if(!raw.nearCount)return automaticLigamentMesh(b,data,N,S);
  const near=raw.localFields,bytes=near.reduce((n,f)=>n+(f.d.byteLength??f.d.length*8),0);
@@ -849,7 +849,7 @@ function mp52Mesh(b,N,S,signature,make,eligible=true){
   let history=ligamentTemporalHistory.get(b);
   if(!history||history.fieldRevision!==fieldRevision||history.poseRevision!==pose-1||time-history.time>250)history={};
   const report={poseRevision:pose,fieldRevision,nearFields:near.length,id:b.id||b.name,side:b.side,bones:b.bones?.slice()||[]};
-  const job={id,b,signature,pose,fields:fieldRevision,time,size:data.length};
+  const job={id,b,key,signature,pose,fields:fieldRevision,time,size:data.length,region:raw.queryRegion,localFields:near};
   job.timer=setTimeout(()=>{if(mp52Active===job)mp52Fail('timeout');},15000);mp52Active=job;
   const arrayInput=Array.isArray(data),mesh=arrayInput?new Float64Array(data):data.slice(),meshBytes=mesh.byteLength;
   w.postMessage({kind:'contact',id,mesh,arrayInput,N,S,fields,retain:plan.retain,report,history},[mesh.buffer]);
@@ -872,22 +872,24 @@ function drawJoints(){
     const study=!!profile&&!correction&&!mechanics,nuchal=!!b.nuchalNodes,N=study?40:nuchal?28:12,S=study?40:nuchal?20:10;
     const signature=mp48bSignature(b,[b.A.now,b.B.now,b.axis.now,b.nuchalNodes?.map(n=>n.now),b.nuchalBackRefs?.map(n=>n.now),b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),b.sharedSeams?.map(q=>[q.center?.now,q.x.now,q.y.now]),mechanics,individual,study,ligamentAutoContact,ligamentSettleRevision.get(b)||0],correction||ligamentAutoContact,correction||mechanics);
     if(!mechanics)ligamentContactVisible.push({key:ligamentKey(key,b),b});
-    entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:sig=>{const make=()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics);return mechanics?make():mp52Mesh(b,N,S,sig,make,!correction);}});
+    entries.push({key:ligamentKey(key,b),size:2*(N+1)*S*18,signature,build:sig=>{const make=()=>study?AnatomyLigamentStudyV1.packed(b,N,S):AnatomyLigaments.mesh(b,N,S,correction?ligamentPushFor(b,individual):null,mechanics);return mechanics?make():mp52Mesh(b,N,S,sig,make,!correction,ligamentKey(key,b));}});
     fibreSpecs.push([N,S,study?profile.width[2]/2:b.width,study?profile.depth[2]/2:b.depth,true,false,materialProfiles.get(b)]);
     levels.push(mp9FibreLevel(b));colors.push(profile?profile.color:nuchal?'#dfd2bd':key==='spine'&&/-LF-/.test(b.id)?'#d8c38b':'#eee7d9');if(study)ligamentStudyCount++;
    }
    for(const b of g.rings||[]){
     if(!ligamentVisible(key,b))continue;
     ligamentContactVisible.push({key:ligamentKey(key,b),b});
-    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:mp48bSignature(b,[b.path.map(a=>a.now),b.axis.now,b.origin.now,b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(b)||0],ligamentAutoContact),build:sig=>mp52Mesh(b,b.path.length-1,10,sig,()=>AnatomyLigaments.ringMesh(b))});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false,materialProfiles.get(b)]);levels.push(mp9FibreLevel(b));colors.push('#eee7d9');
+    entries.push({key:ligamentKey(key,b),size:20*b.path.length*18,signature:mp48bSignature(b,[b.path.map(a=>a.now),b.axis.now,b.origin.now,b.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(b)||0],ligamentAutoContact),build:sig=>mp52Mesh(b,b.path.length-1,10,sig,()=>AnatomyLigaments.ringMesh(b),true,ligamentKey(key,b))});fibreSpecs.push([b.path.length-1,10,b.width,b.depth,true,false,materialProfiles.get(b)]);levels.push(mp9FibreLevel(b));colors.push('#eee7d9');
    }
   }
   for(const b of v6Bands){
    const key='shoulder:'+b.k+':'+b.name;
    if(ligamentSelections.size&&!ligamentSelections.has(key))continue;
-   const visual=legacyVisualBands[v6Bands.indexOf(b)];ligamentContactVisible.push({key,b:visual});entries.push({key,size:208*18,signature:mp48bSignature(visual,[visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(visual)||0],ligamentAutoContact),build:sig=>mp52Mesh(visual,12,8,sig,()=>AnatomyLigaments.legacyVisualMesh(visual))});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(mp9FibreLevel(visual));colors.push('#eee7d9');
+   const visual=legacyVisualBands[v6Bands.indexOf(b)];ligamentContactVisible.push({key,b:visual});entries.push({key,size:208*18,signature:mp48bSignature(visual,[visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(visual)||0],ligamentAutoContact),build:sig=>mp52Mesh(visual,12,8,sig,()=>AnatomyLigaments.legacyVisualMesh(visual),true,key)});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(mp9FibreLevel(visual));colors.push('#eee7d9');
   }
-  const {data,full,ranges,rebuilt,reused,pending,readyRanges}=ligamentPackedCache.update(entries,mp51Enabled?{budgetMs:4,maxBuilds:8}:undefined);
+  const preferred=mp52Ready?entries.find(x=>x.signature===mp52Ready.signature&&x.key===mp52Ready.key):null;
+  if(mp52Ready&&!preferred){mp52Ready=null;mp52Stats.discarded++;}
+  const {data,full,ranges,rebuilt,reused,pending,readyRanges}=ligamentPackedCache.update(entries,mp51Enabled?{budgetMs:4,maxBuilds:8,priorityKey:preferred?.key}:undefined);
   if(pending)mp14LigamentClusters=null;else if(c20Enabled)mp14LigamentClusters=AnatomyRenderer.updateTriangleClusters(data,mp14LigamentClusters,full||!mp14LigamentClusters?null:ranges.map(q=>({start:q.start,end:q.start+q.count}))).clusters;
   const fibreKey=JSON.stringify(entries.map((x,i)=>[x.key,x.size,fibreSpecs[i]]));
   if(fibreKey!==ligamentFibreKey){
