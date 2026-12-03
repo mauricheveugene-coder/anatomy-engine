@@ -1822,7 +1822,7 @@ bend.addEventListener('pointermove',e=>{if(e.pointerId===bendPointer)pointerBend
 bend.addEventListener('pointerup',e=>{if(e.pointerId===bendPointer){pointerBend(e);bendPointer=null;}});
 for(const type of ['pointercancel','lostpointercapture'])bend.addEventListener(type,()=>{bendPointer=null});
 for(const el of [js,motion,document.getElementById('resetView'),c])el.addEventListener(el===c?'pointerdown':el===js||el===motion?'change':'click',cancelBend,true);
-function resetTPose(){resetLigamentTemporal();ikTarget=null;ikDrag=null;pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return; joints.forEach((j,i)=>j.m.forEach((m,k)=>m.value=savedPose[i][k]));syncJoint();applyPose()}
+function resetTPose(){resetLigamentTemporal();ikTarget=null;ikDrag=null;pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return;joints.forEach((j,i)=>{for(const k of i===0||i===6?[1,0,2]:j.m.map((_,k)=>k))j.m[k].value=savedPose[i][k];});syncJoint();applyPose()}
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
 function addIK(id,p,m,twist=null,r=22){ikHandles.push({a:anchor(id,p),m,twist,r});}
 for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null);}
@@ -1880,7 +1880,26 @@ function mp75ModeAudit(joints){
  return {joints:joints.length,modes,checks,issues,scope:'Configured scalar constraints and reversible probes only; not anatomical range or collision validation.'};
 }
 
-function mp28SolveIK(t){if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView();ikProbe=true;try{for(let n=0;n<4;n++){applyPose();const p=projectIK(t.h.a.now,view),ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=ms.map(m=>{const shoulder=[0,6].map(k=>joints[k].m).find(g=>g.includes(m)),group=shoulder||[m],order=shoulder?[1,0,2]:[0];const probe=mp75Probe(m,group,order,()=>{applyPose();return projectIK(t.h.a.now,view);});return probe?[(probe.value[0]-p[0])/probe.delta,(probe.value[1]-p[1])/probe.delta]:[0,0];});const [u,v]=ikSolve2(J,ex,ey);ms.forEach((m,i)=>m.value=Math.max(m.lo,Math.min(m.hi,m.value+Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v)))));}}finally{ikProbe=false;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
+// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
+function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3){
+ const before=modes.map(m=>m.value);
+ const restore=()=>{for(const i of restoreOrder)modes[i].value=before[i];};
+ if(!Number.isFinite(errorBefore)||errorBefore<=0||deltas.length!==modes.length||!deltas.every(Number.isFinite))return {accepted:false,trials:0,error:errorBefore};
+ let accepted=false,trials=0,error=errorBefore;
+ try{
+  for(let trial=0;trial<maxTrials;trial++){
+   restore();const gain=2**(-trial);
+   for(const i of restoreOrder)modes[i].value=before[i]+gain*deltas[i];
+   if(modes.every((m,i)=>Object.is(m.value,before[i])))continue;
+   trials++;const next=evaluate();
+   if(Number.isFinite(next)&&next+1e-6<errorBefore){accepted=true;error=next;break;}
+  }
+  return {accepted,trials,error};
+ }finally{if(!accepted)restore();}
+}
+
+const mp76IkStats={accepted:0,rejected:0,trials:0};window.anatomyIkStepStats=()=>({...mp76IkStats});
+function mp28SolveIK(t){if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView(),groups=[joints[0].m,joints[6].m].filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);const previousProbe=ikProbe;ikProbe=true;try{for(let n=0;n<4;n++){applyPose();const p=projectIK(t.h.a.now,view),ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=ms.map(m=>{const shoulder=[0,6].map(k=>joints[k].m).find(g=>g.includes(m)),group=shoulder||[m],order=shoulder?[1,0,2]:[0];const probe=mp75Probe(m,group,order,()=>{applyPose();return projectIK(t.h.a.now,view);});return probe?[(probe.value[0]-p[0])/probe.delta,(probe.value[1]-p[1])/probe.delta]:[0,0];});const [u,v]=ikSolve2(J,ex,ey),deltas=trialModes.map(m=>{const i=ms.indexOf(m);return i<0?0:Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v));});const q=mp76TryStep(trialModes,order,deltas,Math.hypot(ex,ey),()=>{applyPose();const p=projectIK(t.h.a.now,view);return Math.hypot(t.x-p[0],t.y-p[1]);});mp76IkStats.trials+=q.trials;if(q.accepted)mp76IkStats.accepted++;else{mp76IkStats.rejected++;break;}}}finally{ikProbe=previousProbe;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
 ;(()=>{
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a),z=[0,0,0];
 function rot(v,p,a,t){const d=sub(v,p),c=Math.cos(t),s=Math.sin(t),dot=d.reduce((r,x,i)=>r+x*a[i],0);return add(p,add(add(mul(d,c),mul(cross(a,d),s)),mul(a,dot*(1-c))));}
