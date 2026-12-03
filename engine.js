@@ -1950,10 +1950,40 @@ function movePelvis(t){const view=ikView(),p=projectIK(t.h.a.now,view),base=t.h.
 // Read layout and trigonometry once per synchronous IK operation.
 function ikView(){const w=c.clientWidth,h=c.clientHeight,f=statureFactor(),s=fitViewScale(w,h,f);return {w,h,s,f,ca:Math.cos(a),sa:Math.sin(a),cp:Math.cos(pitch),sp:Math.sin(pitch),cr:Math.cos(roll),sr:Math.sin(roll),mag,panX,panY};}
 function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}=v;const x=p[0]*ca+(p[1]+100)*sa,z=-p[0]*sa+(p[1]+100)*ca,y=(p[2]-782.895)*cp-z*sp;const qx=x*cr-y*sr,qy=x*sr+y*cr;return [w/2+qx*f*s*mag+panX,h/2-(-.88+(qy+853.375)*f*2*s/h)*mag*h/2+panY]}
+// Keep projected palm/forefoot rings separately reachable even when bones overlap in front view.
+function ikControlLayout(view){
+  const entries=ikHandles.map(h=>({h,anchor:projectIK(h.a.now,view)}));
+  const placed=entries.filter(q=>!q.h.distal).map(q=>q.anchor);
+  const clamp=(v,n)=>Math.max(24,Math.min(n-24,v));
+  for(const q of entries){
+    q.xy=q.anchor;
+    if(!q.h.distal)continue;
+    const [x,y]=q.anchor;
+    const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
+    let best=[clamp(x,view.w),clamp(y,view.h)],bestScore=score(best);
+    // Prefer the true projected anchor; otherwise search the nearest free position.
+    if(bestScore<34){
+      const offset=q.h.side==='left'?0:Math.PI;
+      search:for(const r of [12,24,36,48,60,72]){
+        for(let i=0;i<16;i++){
+          const theta=offset+(i%2===0?i/2:-(i+1)/2)*Math.PI/8;
+          const p=[clamp(x+r*Math.cos(theta),view.w),clamp(y+r*Math.sin(theta),view.h)];
+          const v=score(p);
+          if(v>bestScore){best=p;bestScore=v;}
+          if(v>=34){best=p;break search;}
+        }
+      }
+    }
+    q.xy=best;placed.push(best);
+  }
+  return entries;
+}
 function drawIK(){
   const view=ikView(),detailColor=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;
-  for(const h of ikHandles){
-    const [x,y]=projectIK(h.a.now,view);
+  for(const {h,xy:[x,y],anchor:[ax,ay]} of ikControlLayout(view)){
+    if(h.distal&&Math.hypot(x-ax,y-ay)>2){
+      ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(x,y);ctx.lineWidth=1;ctx.strokeStyle=detailColor;ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(x,y,h.r,0,Math.PI*2);
     if(h===jawHandle||h.point){
@@ -1973,21 +2003,21 @@ function drawIK(){
 }
 function startIK(e){
   const rect=c.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,view=ikView();
-  let best=null,dist=Infinity,score=Infinity;
-  for(const h of ikHandles){
-    const [cx,cy]=projectIK(h.a.now,view),dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy);
+  let best=null,dist=Infinity,score=Infinity,bestXY=null;
+  for(const {h,xy:[cx,cy]} of ikControlLayout(view)){
+    const dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy);
     const inTouchSquare=e.pointerType==='touch'&&Math.max(Math.abs(dx),Math.abs(dy))<=ikTouchHalfSize;
     if(d<=h.r+9||inTouchSquare){
       // A visible distal rim is selectable even inside the large wrist/ankle touch disk.
       // Preserve priority for exact centers, including hinge points and chin.
       const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=6?Math.abs(d-h.r)-20:d;
-      if(candidate<score){best=h;dist=d;score=candidate;}
+      if(candidate<score){best=h;dist=d;score=candidate;bestXY=[cx,cy];}
     }
   }
   if(!best)return false;
   stopPoseLoop(true);
   stopCamera();
-  const [cx,cy]=projectIK(best.a.now,view);
+  const [cx,cy]=bestXY;
   ikDrag={
     id:e.pointerId,type:e.pointerType,h:best,x:e.clientX,y:e.clientY,
     dx:cx-x,dy:cy-y,twist:!!best.twist&&dist>=best.r-7,cx,cy,angle:Math.atan2(y-cy,x-cx)
