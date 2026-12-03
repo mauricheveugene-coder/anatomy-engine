@@ -186,19 +186,23 @@ async function testIK(name,browser){
   console.log('PELVIS_PROBE_AUDIT '+JSON.stringify({name,totalAnchors:pelvisAfter.totalAnchors,audit,dragProbes:pelvisAfter.probes-pelvisBefore.probes}));
   await clickControl(page,'resetView');
   // Test actual gestures on both hands and feet, including local rotation.
-  const settled=()=>page.waitForFunction(()=>!window.anatomyPhysicsQueue().pending);
+  const settled=async()=>{await page.waitForFunction(()=>!window.anatomyPhysicsQueue().pending);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+  const resetDistal=async()=>{await clickControl(page,'resetView');if(await page.locator('#toolsToggle').getAttribute('aria-expanded')==='true')await page.locator('#toolsToggle').click();await settled();};
   const move=async(a,b)=>{
     await page.mouse.move(a.x,a.y);await page.mouse.down();
     await page.mouse.move(b.x,b.y);await page.mouse.up();await settled();
   };
   const distalState=()=>page.evaluate(()=>window.anatomyDistalIK().filter(h=>h.curl));
   for(const [index,kind,side] of [[7,'hand','left'],[8,'foot','left'],[9,'hand','right'],[10,'foot','right']]){
-    await clickControl(page,'resetView');
+    await resetDistal();
     const state=async()=> (await distalState()).find(h=>h.kind===kind&&h.side===side);
     const handle=(await overlay()).rings[index],original=await state();
     const otherBefore=(await distalState()).filter(h=>h.kind!==kind||h.side!==side);
+    const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,handle);
+    assert.equal(target,'c',kind+' '+side+' center must reach canvas '+JSON.stringify(handle));
     await drag(handle,44,false);await settled();
     const closed=await state();
+    console.log('DISTAL_GRIP '+JSON.stringify({name,kind,side,handle,target,original,closed}));
     assert(closed.curl.every(v=>Math.abs(v-(kind==='hand'?90:45))<1),kind+' '+side+' center closure');
     assert.equal(closed.rotation,original.rotation);
     assert.deepEqual((await distalState()).filter(h=>h.kind!==kind||h.side!==side),otherBefore);
@@ -209,12 +213,13 @@ async function testIK(name,browser){
       const theta=i*Math.PI/8;
       return {theta,x:ring.x+ring.r*Math.cos(theta),y:ring.y+ring.r*Math.sin(theta)};
     });
-    const rim=candidates.find(p=>[...layout.rings.filter((_,i)=>i!==index),...layout.dots].every(q=>distance(p,q)>8));
+    const available=await page.evaluate(points=>points.filter(({x,y})=>document.elementFromPoint(x,y)?.id==='c'),candidates);
+    const rim=available.find(p=>[...layout.rings.filter((_,i)=>i!==index),...layout.dots].every(q=>distance(p,q)>8));
     assert(rim,'unobstructed '+kind+' '+side+' rim');
     await move(rim,ring);
     assert((await state()).curl.every(v=>v>(kind==='hand'?85:42)),kind+' '+side+' radial closure');
     assert.equal((await state()).rotation,original.rotation);
-    await clickControl(page,'resetView');
+    await resetDistal();
     const live=(await overlay()).rings[index];
     const start={x:live.x+live.r*Math.cos(rim.theta),y:live.y+live.r*Math.sin(rim.theta)};
     const end={x:live.x+live.r*Math.cos(rim.theta+Math.PI/6),y:live.y+live.r*Math.sin(rim.theta+Math.PI/6)};
@@ -223,7 +228,7 @@ async function testIK(name,browser){
     assert(turned.rotation>10,kind+' '+side+' tangential rotation');
     assert(turned.curl.every(v=>v===0),kind+' '+side+' rotation must not curl');
   }
-  await clickControl(page,'resetView');await settled();
+  await resetDistal();
   assert((await distalState()).every(h=>h.rotation===0&&h.curl.every(v=>v===0)));
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
