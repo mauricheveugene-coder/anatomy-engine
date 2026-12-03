@@ -10,9 +10,9 @@ async function inspectOverlay(page){
     const proto=CanvasRenderingContext2D.prototype;
     const {clearRect,arc,fill,stroke}=proto;
     let lastArc=null;
-    window.ikOverlay={rings:[],dot:null};
+    window.ikOverlay={rings:[],dots:[],dot:null};
     proto.clearRect=function(...args){
-      if(this.canvas.id==='r'){window.ikOverlay={rings:[],dot:null};lastArc=null;}
+      if(this.canvas.id==='r'){window.ikOverlay={rings:[],dots:[],dot:null};lastArc=null;}
       return clearRect.apply(this,args);
     };
     proto.arc=function(x,y,r,start,end,...args){
@@ -31,6 +31,7 @@ async function inspectOverlay(page){
       if(this.canvas.id==='r'&&lastArc){
         window.ikOverlay.rings.pop();
         window.ikOverlay.dot={...lastArc,color:this.fillStyle};
+        window.ikOverlay.dots.push(window.ikOverlay.dot);
         lastArc=null;
       }
       return fill.apply(this,args);
@@ -59,7 +60,15 @@ async function testIK(name,browser){
   const before=await overlay();
   assert.equal(before.rings.length,11);
   assert(Math.abs(before.rings[0].r-22*10/6)<1e-8);
-  assert(Math.abs(before.rings[8].r-25*10/6)<1e-8);
+  assert(Math.abs(before.rings[4].r-25*10/6)<1e-8);
+  assert.equal(before.dots.length,5);
+  assert(before.dots.every(d=>d.r===6));
+  assert(before.rings.slice(7).every(r=>r.r===15));
+  const controls=await page.evaluate(()=>window.anatomyDistalIK());
+  assert.equal(controls.filter(h=>h.kind==='point').length,4);
+  assert.equal(controls.filter(h=>h.kind==='hand').length,2);
+  assert.equal(controls.filter(h=>h.kind==='foot').length,2);
+  assert(controls.filter(h=>h.curl).every(h=>h.curl.length===5));
   assert.equal(before.dot.r,6);
   assert.equal(await page.locator('#opacityTrack').getAttribute('aria-valuenow'),'6');
   await clickControl(page,'opacityBtn');
@@ -113,7 +122,7 @@ async function testIK(name,browser){
   await page.waitForFunction(y=>Math.abs(window.ikOverlay.dot.y-y)<.01,before.dot.y);
 
   // The head and chin hit areas overlap. A pointer nearer the head must move it.
-  const head=before.rings[8],nearHead={x:head.x+(before.dot.x-head.x)*.35,y:head.y+(before.dot.y-head.y)*.35};
+  const head=before.rings[4],nearHead={x:head.x+(before.dot.x-head.x)*.35,y:head.y+(before.dot.y-head.y)*.35};
   assert(distance(nearHead,before.dot)<22);
   await page.mouse.move(nearHead.x,nearHead.y);
   await page.mouse.down();
@@ -136,11 +145,11 @@ async function testIK(name,browser){
     await touch('touchStart',p,q);
     await touch('touchMove',{...p,x:p.x-16,y:p.y-20},{...q,x:q.x+16,y:q.y+20});
     await touch('touchEnd');
-    const spacing=distance(prior.dot,prior.rings[8]);
+    const spacing=distance(prior.dot,prior.rings[4]);
     await page.waitForFunction(([initial,headIndex])=>{
       const {dot,rings}=window.ikOverlay,head=rings[headIndex];
       return Math.hypot(dot.x-head.x,dot.y-head.y)>initial*1.3;
-    },[spacing,8]);
+    },[spacing,4]);
     await angle(0);
     const dot=(await overlay()).dot;
     await touch('touchStart',{x:dot.x,y:dot.y,id:1});
@@ -170,11 +179,62 @@ async function testIK(name,browser){
   for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
   assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
-  const pelvis=(await overlay()).rings[9];await drag(pelvis,8);
+  const pelvis=(await overlay()).rings[5];await drag(pelvis,8);
   await page.waitForFunction(n=>window.anatomyPelvisIK().solves>n,pelvisBefore.solves);
   const pelvisAfter=await page.evaluate(()=>window.anatomyPelvisIK());
   assert(pelvisAfter.feet.every(f=>f.errorMm===null||f.errorMm<5));
   console.log('PELVIS_PROBE_AUDIT '+JSON.stringify({name,totalAnchors:pelvisAfter.totalAnchors,audit,dragProbes:pelvisAfter.probes-pelvisBefore.probes}));
+  await clickControl(page,'resetView');
+  // Test actual gestures on both hands and feet, including local rotation.
+  const settled=async()=>{await page.waitForFunction(()=>!window.anatomyPhysicsQueue().pending);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+  const resetDistal=async()=>{await clickControl(page,'resetView');if(await page.locator('#toolsToggle').getAttribute('aria-expanded')==='true')await page.locator('#toolsToggle').click();await settled();};
+  const move=async(a,b)=>{
+    await page.mouse.move(a.x,a.y);await page.mouse.down();
+    await page.mouse.move(b.x,b.y);await page.mouse.up();await settled();
+  };
+  const distalState=()=>page.evaluate(()=>window.anatomyDistalIK().filter(h=>h.curl));
+  for(const [index,kind,side] of [[7,'hand','left'],[8,'foot','left'],[9,'hand','right'],[10,'foot','right']]){
+    await resetDistal();
+    const state=async()=> (await distalState()).find(h=>h.kind===kind&&h.side===side);
+    const handle=(await overlay()).rings[index],original=await state();
+    const otherBefore=(await distalState()).filter(h=>h.kind!==kind||h.side!==side);
+    const hit=await page.evaluate(({x,y})=>{
+      const el=document.elementFromPoint(x,y),rect=id=>{const r=document.getElementById(id)?.getBoundingClientRect();return r?{x:r.x,y:r.y,w:r.width,h:r.height}:null;};
+      return {id:el?.id,tag:el?.tagName,cls:el?.getAttribute('class'),canvas:rect('c'),overlay:rect('r'),stage:document.querySelector('.stage').getBoundingClientRect().toJSON(),stack:document.elementsFromPoint(x,y).slice(0,5).map(e=>[e.tagName,e.id,e.getAttribute('class')])};
+    },handle);
+    const target=hit.id;
+    assert.equal(target,'c',kind+' '+side+' center must reach canvas '+JSON.stringify({handle,hit}));
+    assert.deepEqual(hit.canvas,hit.overlay,'canvas and overlay must share identical CSS bounds');
+    await drag(handle,44,false);await settled();
+    const closed=await state();
+    console.log('DISTAL_GRIP '+JSON.stringify({name,kind,side,handle,target,original,closed}));
+    assert(closed.curl.every(v=>Math.abs(v-(kind==='hand'?90:45))<1),kind+' '+side+' center closure');
+    assert.equal(closed.rotation,original.rotation);
+    assert.deepEqual((await distalState()).filter(h=>h.kind!==kind||h.side!==side),otherBefore);
+    await drag((await overlay()).rings[index],-44,false);await settled();
+    assert((await state()).curl.every(v=>Math.abs(v)<1),kind+' '+side+' center release');
+    const layout=await overlay(),ring=layout.rings[index];
+    const candidates=Array.from({length:16},(_,i)=>{
+      const theta=i*Math.PI/8;
+      return {theta,x:ring.x+ring.r*Math.cos(theta),y:ring.y+ring.r*Math.sin(theta)};
+    });
+    const available=await page.evaluate(points=>points.filter(({x,y})=>document.elementFromPoint(x,y)?.id==='c'),candidates);
+    const rim=available.find(p=>[...layout.rings.filter((_,i)=>i!==index),...layout.dots].every(q=>distance(p,q)>8));
+    assert(rim,'unobstructed '+kind+' '+side+' rim');
+    await move(rim,ring);
+    assert((await state()).curl.every(v=>v>(kind==='hand'?85:42)),kind+' '+side+' radial closure');
+    assert.equal((await state()).rotation,original.rotation);
+    await resetDistal();
+    const live=(await overlay()).rings[index];
+    const start={x:live.x+live.r*Math.cos(rim.theta),y:live.y+live.r*Math.sin(rim.theta)};
+    const end={x:live.x+live.r*Math.cos(rim.theta+Math.PI/6),y:live.y+live.r*Math.sin(rim.theta+Math.PI/6)};
+    await move(start,end);
+    const turned=await state();
+    assert(turned.rotation>10,kind+' '+side+' tangential rotation');
+    assert(turned.curl.every(v=>v===0),kind+' '+side+' rotation must not curl');
+  }
+  await resetDistal();
+  assert((await distalState()).every(h=>h.rotation===0&&h.curl.every(v=>v===0)));
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
   assert(pointerEvents.some(e=>e.type==='lostpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
