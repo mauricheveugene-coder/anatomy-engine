@@ -182,3 +182,6 @@ body{margin:0;padding:0 max(10px,env(safe-area-inset-right,0px)) 10px max(10px,e
 .ae-assembly-grid #organLayer[aria-pressed=mixed]{background:#d8b77933;outline:1px solid #d8b779;color:#dfc28b}
 @media(max-width:365px){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.stage #fpsMeter{max-width:40px;font-size:9px}}
 @media(max-height:500px) and (orientation:landscape){.stage .ae-assembly{left:89px}.stage .ae-organ-menu{left:169px}.stage #assemblyToggle{width:75px;font-size:11px}.stage #organMenuToggle{width:70px;font-size:11px}.ae-organ-scroll{max-height:calc(100dvh - 105px)}}
+
+/* Both canvases must share the actual stage bounds, not intrinsic flex sizing. */
+#anatomyScreen .stage > #c{position:absolute;inset:0;width:100%;height:100%;}
