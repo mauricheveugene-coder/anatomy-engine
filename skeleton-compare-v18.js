@@ -4,7 +4,8 @@
    V38 derived experimental LOD, not clinical or collision geometry. */
 globalThis.AnatomySkeletonCompareV18=(()=>{
 'use strict';
-const PACK_SHAS=new Set(['737e4d5ca415e20ae3edd69e828af38922f62594f6b03c5d7164812978c49c4d']);
+const SMOOTH_SHA='6d065673cc40fb484fba018fc4b784a925ff4d2cd7061af5b232d0acfeddd5b0';
+const PACK_SHAS=new Set(['737e4d5ca415e20ae3edd69e828af38922f62594f6b03c5d7164812978c49c4d',SMOOTH_SHA]);
 const PACK_BYTES=31052449, TRIANGLES=2056486;
 const SOURCE_IDS=new Set(['55a8d22','c586f87d']);
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join('');
@@ -32,7 +33,7 @@ async function parsePack(blob,bones,fingerprint){
   assert(SOURCE_IDS.has(fingerprint),'Скелет приложения изменился: нужна повторная регистрация V38');
   assert(blob.size===PACK_BYTES,'Выбери файл Skeleton-38-Locked-Candidate.aev38');
   const buffer=await blob.arrayBuffer(),bytes=new Uint8Array(buffer);
-  assert(PACK_SHAS.has(hex(await crypto.subtle.digest('SHA-256',buffer))),'Контрольная сумма V38 не совпадает');
+  const digest=hex(await crypto.subtle.digest('SHA-256',buffer));assert(PACK_SHAS.has(digest),'Контрольная сумма V38 не совпадает');
   assert(new TextDecoder().decode(bytes.subarray(0,8))==='AEV38LOD','Неверный формат');
   const len=new DataView(buffer).getUint32(8,true),base=12+len;
   assert(len>0&&len<200000&&base<buffer.byteLength,'Неверный заголовок');
@@ -53,7 +54,7 @@ async function parsePack(blob,bones,fingerprint){
     const out={...e,v,ix,baseVertex:nv,firstIndex:ni};nv+=e.vertices;ni+=e.indices;return out;
   });
   assert(ni/3===TRIANGLES&&meta.triangleCount===TRIANGLES,'Неверное количество треугольников');
-  return {entries,nv,ni};
+  return {entries,nv,ni,smooth:digest===SMOOTH_SHA};
 }
 function packVertices(v,ix){
   const n=v.length/3,out=new Float32Array(n*6);
@@ -86,15 +87,18 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
   const a=document.createElement('button'),b=document.createElement('button'),status=document.createElement('output'),input=document.createElement('input');
   a.type=b.type='button';a.textContent='Исходный';b.textContent='Skeleton 38';a.title='Исходная модель приложения';b.title='Экспериментальная геометрия V38 — только отображение';
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
-  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,application/octet-stream';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
+  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
+  const variantLabel=()=>ready?.smooth?'V38 · Sculpt Smooth1 · эксперимент':'V38 · только внешний вид';
+  async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
+  async function fetchSmooth(){try{const response=await fetch('./Skeleton-38-Sculpt-Smooth1.aev38.gz',{cache:'no-store'});if(!response.ok)return null;const blob=await unpack(await response.blob());if(blob.size!==PACK_BYTES||hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))!==SMOOTH_SHA)return null;return blob}catch{return null}}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
   const dispose=m=>{if(!m)return;gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo);gl.deleteProgram(m.shader.p)};
   const originalMode=(msg='')=>{wanted=false;active=false;importButton.hidden=true;status.textContent=msg;sync();render()};
   a.onclick=()=>originalMode();
   importButton.onclick=()=>{wanted=true;input.click()};
-  b.onclick=async()=>{if(loading)return;wanted=true;importButton.hidden=true;if(ready){active=true;status.textContent='V38 · только внешний вид';sync();render();return;}loading=true;sync();status.textContent='Загрузка Skeleton 38…';let blob=null;try{await cacheRead;blob=cached;if(!blob){let response=await fetch('./Skeleton-38-Locked-Candidate.aev38',{cache:'no-store'});if(response.ok){blob=await response.blob()}else{response=await fetch('./Skeleton-38-Locked-Candidate.aev38.gz',{cache:'no-store'});assert(response.ok,'Файл V38 ещё не опубликован');assert(typeof DecompressionStream==='function'&&response.body,'Браузер не поддерживает распаковку V38');blob=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).blob()}}}catch(error){if(wanted){status.textContent='V38 недоступен на сервере · импортируй файл один раз';importButton.hidden=false;}wanted=false;}finally{loading=false;sync();}if(blob&&wanted)await load(blob,true);};
-  input.onchange=()=>{const file=input.files&&input.files[0];input.value='';if(file)load(file,true);else originalMode()};
+  b.onclick=async()=>{if(loading)return;wanted=true;importButton.hidden=true;if(ready){active=true;status.textContent=variantLabel();sync();render();return;}loading=true;sync();status.textContent='Загрузка Skeleton 38…';let blob=null;try{await cacheRead;blob=await fetchSmooth()||cached;if(!blob){let response=await fetch('./Skeleton-38-Locked-Candidate.aev38',{cache:'no-store'});if(response.ok){blob=await response.blob()}else{response=await fetch('./Skeleton-38-Locked-Candidate.aev38.gz',{cache:'no-store'});assert(response.ok,'Файл V38 ещё не опубликован');assert(typeof DecompressionStream==='function'&&response.body,'Браузер не поддерживает распаковку V38');blob=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).blob()}}}catch(error){if(wanted){status.textContent='V38 недоступен на сервере · импортируй файл один раз';importButton.hidden=false;}wanted=false;}finally{loading=false;sync();}if(blob&&wanted)await load(blob,true);};
+  input.onchange=async()=>{const file=input.files&&input.files[0];input.value='';if(!file){originalMode();return}try{await load(await unpack(file),true)}catch(error){status.textContent='V38: '+(error.message||error);importButton.hidden=false}};
   input.addEventListener('cancel',()=>originalMode());
   async function load(blob,persist){
     if(loading)return;loading=true;sync();status.textContent='Проверка V38…';
@@ -116,9 +120,9 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
-      status.textContent=active?'V38 · только внешний вид':'';
+      status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
     }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V38: '+(error.message||error)}
     finally{restore();loading=false;sync();render()}
