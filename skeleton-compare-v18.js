@@ -244,6 +244,16 @@ async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
   }
   return {vertices:n,triangles:ix.length/3,moved,normalChanged,maxMove,rmsMove:Math.sqrt(sumMove2/n),maxNormalAngle,normalSamples,protectedChanges,maxAreaChange,areaSamples,flipped,degenerateBefore,degenerateAfter};
 }
+// Body10: scale skull corrections by isolated curvature excess, not global smoothing.
+const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true});
+function body10Strength(i,curvature,adj,profile){
+  if(!profile.adaptive)return profile.strength;
+  const c=curvature[i];let sum=0,count=0;
+  for(const j of adj[i])if(Number.isFinite(curvature[j])){sum+=Math.abs(curvature[j]);count++;}
+  if(!(c>0&&count>=4&&count>=adj[i].length*.75))return 0;
+  const excess=Math.max(0,Math.min(1,1-(sum/count)/c));
+  return profile.strength*excess;
+}
 async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null,diagnostics=null){
   // Face2c: conservative single pass on original cranial vault meshes, in mm.
   const n=packed.length/6;
@@ -324,7 +334,8 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     signed/=neighbors.length;if(!convex||signed>-.005||minEdge<.05)continue;
     const dir=A.map(v=>-v),t=thickness(pts[i],dir,i,pts);
     if(t===null||t<2.5)continue;
-    const step=Math.min(-signed*(profile?.strength??.18),profile?.maxMove??.035,minEdge*.025,t*.01);
+    const strength=profile?body10Strength(i,curvature,adj,profile):.18;
+    const step=Math.min(-signed*strength,profile?.maxMove??.035,minEdge*.025,t*.01);
     if(step<.002)continue;
     candidate[i]=pts[i].map((v,k)=>Math.fround(v+dir[k]*step));changed.push(i);oldThickness.set(i,t);
   }
@@ -612,7 +623,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         if(e.packed&&face2Eligible(e.label)){
           let slice=performance.now();const pause=async()=>{if(performance.now()-slice>=7){await new Promise(r=>setTimeout(r,0));slice=performance.now()}};
           const contact=await body9ReliefMask(verts,e.ix,await face2ContactMask(e,p.entries,pause),pause);
-          const geometry=await face2Geometry(verts,e.ix,pause,contact);
+          const geometry=await face2Geometry(verts,e.ix,pause,contact,BODY10_SKULL_PROFILE);
           if(geometry){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
           const result=face2Normals(verts,e.ix,contact,0.965925826,e.label==='Occipital bone');
           if(result){verts=result.packed;face2NormalVertices+=result.changed;}
@@ -683,5 +694,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE};
 })();
