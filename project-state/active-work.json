@@ -569,7 +569,7 @@
       "branch": "sculpt-body21-3-render-preparation",
       "base": "3d70d504c5b6f6d1421accf74e0dd0d5a8d22447",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/146",
-      "merged": false,
+      "merged": true,
       "mergeable": true,
       "runs": [
         {
@@ -585,28 +585,28 @@
           "conclusion": "success"
         },
         {
-          "name": "Import C11 and C12 validated geometry",
-          "id": 47067947938,
+          "name": "Modular smoke tests",
+          "id": 47067948139,
           "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Browser regression tests",
-          "id": 47067948192,
-          "status": "in_progress",
-          "conclusion": null
+          "conclusion": "success"
         },
         {
           "name": "Sculpt Body21 constrained bone fit",
           "id": 47067948341,
-          "status": "in_progress",
-          "conclusion": null
+          "status": "completed",
+          "conclusion": "success"
         },
         {
-          "name": "Modular smoke tests",
-          "id": 47067948139,
-          "status": "in_progress",
-          "conclusion": null
+          "name": "Browser regression tests",
+          "id": 47067948192,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47067947938,
+          "status": "completed",
+          "conclusion": "skipped"
         },
         {
           "name": "Import B1 rebuilt coccyx",
@@ -650,7 +650,22 @@
           }
         ]
       },
-      "next": "Check exact current head mandatory CI and main compatibility; merge only on success, then post-merge checks; Body21.4 offline candidate loading into experimental renderer, visual and device validation pending."
+      "next": "Check post-merge exact SHA CI, then Body21.4 experimental render integration, preserve anatomical details; visual/device acceptance pending.",
+      "mergeCommit": "aa34fc9a04666e955bfd3f28912befad8c3ef5d7",
+      "mainRuns": [
+        {
+          "name": "Modular smoke tests",
+          "id": 47069494841,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47069494765,
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ]
     },
     {
       "pr": 148,
