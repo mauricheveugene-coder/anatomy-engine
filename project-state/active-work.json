@@ -1,21 +1,8 @@
 {
   "schema": 1,
   "date": "2026-12-03",
-  "main": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
-  "mainRuns": [
-    {
-      "name": "Modular smoke tests",
-      "id": 47044675852,
-      "status": "completed",
-      "conclusion": "success"
-    },
-    {
-      "name": "Browser regression tests",
-      "id": 47044676518,
-      "status": "completed",
-      "conclusion": "success"
-    }
-  ],
+  "main": "a86acc9dd71918be42a4fd53dfa8940075862a91",
+  "mainRuns": [],
   "tracks": [
     {
       "pr": 128,
@@ -122,13 +109,116 @@
     {
       "pr": 133,
       "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
-      "head": "8f11088f1b4de8b882c74903d6f8d36253dac2a0",
+      "head": "54dbd50c3c31a19b3960946e8e13ae81e369a37c",
       "branch": "perf/all-ik-scoped-frame-budget",
-      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "base": "a86acc9dd71918be42a4fd53dfa8940075862a91",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/133",
       "merged": false,
-      "mergeable": false,
-      "runs": [],
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47048358907,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47048358901,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47048358930,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47048359066,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47048359042,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47048358919,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47048358970,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47048358923,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47048358948,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47048358993,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47048359027,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47048359026,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47048358967,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47048358914,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47048358926,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47048359119,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47048358908,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
       "previousEvidence": {
         "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
         "runs": [
@@ -501,9 +591,9 @@
     {
       "pr": 133,
       "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
-      "head": "8f11088f1b4de8b882c74903d6f8d36253dac2a0",
+      "head": "54dbd50c3c31a19b3960946e8e13ae81e369a37c",
       "branch": "perf/all-ik-scoped-frame-budget",
-      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "base": "a86acc9dd71918be42a4fd53dfa8940075862a91",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/133"
     },
     {
@@ -1203,7 +1293,7 @@
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/6"
     }
   ],
-  "notes": "Live snapshot at retrieval; full open PR inventory refreshed, detailed CI checked for five current tracked PRs only; older PRs not individually re-audited. No test reruns, code changes or merges. Refresh changed/pending checks before continuing.\nMP82 update: main advanced since full inventory; other tracks retain their previous snapshots, refresh before work. Only IK candidate changed in this turn.",
+  "notes": "Partial refresh of IK/performance direction only; other tracks retain historical snapshots. Current main CI not queried in this update. Workflow list may be incomplete while registering. No new performance or device measurement yet.",
   "registry": {
     "implemented": 24,
     "total": 40,
@@ -1279,6 +1369,6 @@
     },
     "note": "Headless pointer timing, not physical iPhone/display FPS; unified IK included in frame CPU, unlike MP80. Stage profiling enabled in MP81. MP80/81 not controlled A/B."
   },
-  "previousStateCommit": "62c592647a638e3850e45bf3f88feef6e73ad592",
+  "previousStateCommit": "bf6320ec68dd01291465bcb983259749b492628d",
   "mainObservedAfterSnapshot": "d5c9cb9627bc7949bb2c00b9fa22df16058f2fab"
 }
