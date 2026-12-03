@@ -1,0 +1,23 @@
+name: Frame and worker budget regression
+on:
+  push:
+    paths:
+      - 'engine.js'
+      - 'tests/mp58-frame-budget.test.cjs'
+      - '.github/workflows/mp58-frame-budget.yml'
+  pull_request:
+    paths:
+      - 'engine.js'
+      - 'tests/mp58-frame-budget.test.cjs'
+      - '.github/workflows/mp58-frame-budget.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --version
+      - run: node tests/mp58-frame-budget.test.cjs
