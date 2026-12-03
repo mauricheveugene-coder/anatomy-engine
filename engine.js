@@ -893,7 +893,12 @@ if(mp45Budget){
  mp45Budget.register('ligaments',{bytes:mp45Bytes(mp11LigamentBytes),visible:()=>showJoints,release:mp11ReleaseLigaments});
  for(const kind of mp27Kinds)mp45Budget.register('cartilage:'+kind,{bytes:mp45Bytes(()=>mp27RegionBytes(kind)),visible:()=>mp27RegionVisible(kind),release:()=>mp27ReleaseRegion(kind)});
  mp45Budget.register('sdf:regional',{bytes:()=>regionalLoader.bytes()});
- mp45Budget.register('organs:uploadScratch',{bytes:()=>AnatomyRenderer.organUploadStats(gl)?.scratchBytes||0});
+ // MP45b: reclaim deterministic caches only when their owning layers are hidden.
+ mp45Budget.register('organs:uploadScratch',{bytes:()=>AnatomyRenderer.organUploadStats(gl)?.scratchBytes||0,visible:()=>organVisibility().some(Boolean)||showNerves||mp20OtherTissueButtons.some(b=>b?.getAttribute('aria-pressed')==='true')||!!faceMuscles?.isSkinVisible(),release:()=>AnatomyRenderer.clearOrganUploadScratch(gl)});
+ mp45Budget.register('ligaments:clearContact',{bytes:()=>mp36ClearContact?.stats().bytes||0,visible:()=>showJoints,release:()=>mp36ClearContact?.clear()});
+ for(const kind of ['skin','atlas','restTargets'])mp45Budget.register('musclePreview:'+kind,{bytes:()=>musclePreview?.memoryCacheBytes(kind)||0,visible:()=>showMuscles,release:()=>musclePreview?.clearMemoryCache(kind)});
+ mp45Budget.register('sdf:visualization',{bytes:()=>{let bytes=sdfVisualCount*24;for(const p of sdfSurfaceCache.values())bytes+=p.byteLength;return bytes;}});
+
 }
 let mp45Timer=null;
 function mp45AfterDraw(){if(!mp45Budget||mp45Timer!==null)return;mp45Timer=setTimeout(()=>{mp45Timer=null;if(!document.hidden&&!gl.isContextLost())mp45Budget.enforce();},250);}
