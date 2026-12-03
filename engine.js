@@ -1842,7 +1842,26 @@ function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}
 function drawIK(){const view=ikView();for(const h of ikHandles){const [x,y]=projectIK(h.a.now,view);ctx.beginPath();ctx.arc(x,y,h.r,0,Math.PI*2);ctx.lineWidth=7;ctx.strokeStyle=`rgba(75,190,255,${ringOpacity/100})`;ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;ctx.stroke();if(h.twist){ctx.beginPath();ctx.arc(x,y,h.r+5,-1.1,-.3);ctx.stroke();}ctx.beginPath();ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();}}
 function startIK(e){const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,view=ikView();let best=null,dist=Infinity;for(const h of ikHandles){const p=projectIK(h.a.now,view),d=Math.hypot(x-p[0],y-p[1]);if(d<=h.r+9&&d<dist){best=h;dist=d}}if(!best)return false;stopPoseLoop(true);stopCamera();const p=projectIK(best.a.now,view);ikDrag={id:e.pointerId,h:best,dx:p[0]-x,dy:p[1]-y,twist:!!best.twist&&dist>=best.r-7,cx:p[0],cy:p[1],angle:Math.atan2(y-p[1],x-p[0])};c.setPointerCapture(e.pointerId);return true}
 function queueIK(e){const r=c.getBoundingClientRect(),d=ikDrag,x=e.clientX-r.left,y=e.clientY-r.top;if(d.twist){const angle=Math.atan2(y-d.cy,x-d.cx),delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));d.angle=angle;const m=d.h.twist,old=m.value;m.value=Math.max(m.lo,Math.min(m.hi,m.value+delta*180/Math.PI));syncJoint(false);if(d.h===pelvisHandle){constrainPelvisRotation(m,old);syncJoint(false);applyPose()}else{schedulePose(footLocks.some(f=>f.h===d.h))}return;}ikTarget={h:d.h,x:x+d.dx,y:y+d.dy};if(ikQueued)return;ikQueued=true;requestAnimationFrame(()=>{ikQueued=false;const t=ikTarget;ikTarget=null;if(t&&zoomMode)solveIK(t)})}
-function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP75: reversible finite-difference probes of coupled joint coordinates.
+function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
+function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3){
+ const before=modes.map(m=>m.value);
+ const restore=()=>{for(const i of restoreOrder)modes[i].value=before[i];};
+ if(!Number.isFinite(errorBefore)||errorBefore<=0||deltas.length!==modes.length||!deltas.every(Number.isFinite))return {accepted:false,trials:0,error:errorBefore};
+ let accepted=false,trials=0,error=errorBefore;
+ try{
+  for(let trial=0;trial<maxTrials;trial++){
+   restore();const gain=2**(-trial);
+   for(const i of restoreOrder)modes[i].value=before[i]+gain*deltas[i];
+   if(modes.every((m,i)=>Object.is(m.value,before[i])))continue;
+   trials++;const next=evaluate();
+   if(Number.isFinite(next)&&next+1e-6<errorBefore){accepted=true;error=next;break;}
+  }
+  return {accepted,trials,error};
+ }finally{if(!accepted)restore();}
+}
+
+const mp76IkStats={accepted:0,rejected:0,trials:0};window.anatomyIkStepStats=()=>({...mp76IkStats});
+// MP75: reversible finite-difference probes of coupled joint coordinates.
 function mp75Probe(m,group,restoreOrder,evaluate){
  const before=group.map(q=>q.value),index=group.indexOf(m);if(index<0)throw Error('Missing probe mode');
  const old=before[index],step=old+1<=m.hi?1:-1;
@@ -1880,25 +1899,6 @@ function mp75ModeAudit(joints){
  return {joints:joints.length,modes,checks,issues,scope:'Configured scalar constraints and reversible probes only; not anatomical range or collision validation.'};
 }
 
-// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
-function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3){
- const before=modes.map(m=>m.value);
- const restore=()=>{for(const i of restoreOrder)modes[i].value=before[i];};
- if(!Number.isFinite(errorBefore)||errorBefore<=0||deltas.length!==modes.length||!deltas.every(Number.isFinite))return {accepted:false,trials:0,error:errorBefore};
- let accepted=false,trials=0,error=errorBefore;
- try{
-  for(let trial=0;trial<maxTrials;trial++){
-   restore();const gain=2**(-trial);
-   for(const i of restoreOrder)modes[i].value=before[i]+gain*deltas[i];
-   if(modes.every((m,i)=>Object.is(m.value,before[i])))continue;
-   trials++;const next=evaluate();
-   if(Number.isFinite(next)&&next+1e-6<errorBefore){accepted=true;error=next;break;}
-  }
-  return {accepted,trials,error};
- }finally{if(!accepted)restore();}
-}
-
-const mp76IkStats={accepted:0,rejected:0,trials:0};window.anatomyIkStepStats=()=>({...mp76IkStats});
 function mp28SolveIK(t){if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView(),groups=[joints[0].m,joints[6].m].filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);const previousProbe=ikProbe;ikProbe=true;try{for(let n=0;n<4;n++){applyPose();const p=projectIK(t.h.a.now,view),ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=ms.map(m=>{const shoulder=[0,6].map(k=>joints[k].m).find(g=>g.includes(m)),group=shoulder||[m],order=shoulder?[1,0,2]:[0];const probe=mp75Probe(m,group,order,()=>{applyPose();return projectIK(t.h.a.now,view);});return probe?[(probe.value[0]-p[0])/probe.delta,(probe.value[1]-p[1])/probe.delta]:[0,0];});const [u,v]=ikSolve2(J,ex,ey),deltas=trialModes.map(m=>{const i=ms.indexOf(m);return i<0?0:Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v));});const q=mp76TryStep(trialModes,order,deltas,Math.hypot(ex,ey),()=>{applyPose();const p=projectIK(t.h.a.now,view);return Math.hypot(t.x-p[0],t.y-p[1]);});mp76IkStats.trials+=q.trials;if(q.accepted)mp76IkStats.accepted++;else{mp76IkStats.rejected++;break;}}}finally{ikProbe=previousProbe;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
 ;(()=>{
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a),z=[0,0,0];
