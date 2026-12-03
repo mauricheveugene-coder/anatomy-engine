@@ -206,3 +206,26 @@ Candidate `7f6333b8`: 11 active workflows passed; [browser regression](https://g
 ### IK Grip — enlarged distal rings
 
 Branch from `a86acc9d` (5/5 main push workflows successful). Four palm/forefoot ring radii 15 → 22 CSS px (diameter 30 → 44); touch square 44 → 60 CSS px. Preserve elbow/knee/jaw point size and proximal rings; increase distal separation target to 50 CSS px and viewport margin to 32. Existing grip/rotation tests preserved and assert larger geometry and touch size. Commits `285cf442`, `294e5aa6`, `9352df56`; cache grip3. CI and actual iPhone usability pending; no milestone change. Physical round-surface contact not implemented in this batch.
+
+## MP80 — GPU rigid skeleton and sparse comparison frames
+
+Previous 12/12 CI passed but chest mean pose commit was 56.74 ms Chromium / 121.56 ms WebKit. Enable existing rigid GPU skeleton and lazy exact CPU position mirror by default for mobile profile, preserving explicit CPU fallback and shader failure fallback. Original skeleton-only scene uses full visible bone ranges instead of CPU triangle chunk materialization (bone-level culling and LOD retained). Skeleton V38 comparison reads three exact Float32-replayed frame points per bone, rather than materializing all CPU vertices. Main Body18 parallel changes preserved. New CI must verify no CPU mesh materialization during chest drag; physical iPhone acceptance remains pending.
+
+MP80 CI repair: the isolated palette test now ends extraction before the mobile environment policy, avoiding access to browser globals in Node. Added 1,440 exact sparse point comparisons across 40 poses to the existing test (no relaxed assertions). Local execution of the actual regression source passed before pushing. Full CI still required.
+
+## MP81 — mobile GPU palette, rigid teeth, unified IK frame
+
+MP80 browser results: exact sparse CPU mesh preservation; chest pose commits improved to 2.86 ms Chromium / 6.31 ms WebKit. WebKit draw wall time remained 35.13 ms. Activate existing capability-checked matrix palette and rigid dental rendering in automatic mobile GPU mode, with explicit opt-outs and existing shader fallback. Consume latest queued IK target inside the render frame, suppress redundant pose-triggered invalidation, keep non-scheduler fallback. No mesh/LOD thresholds changed. Add per-stage CPU rendering metrics, draw calls, queue and palette diagnostics to actual chest pointer regression. Preserve parallel Body19 surface gate. Full CI and device FPS pending.
+
+## MP82 — isolated bone shader and controlled rendering comparison
+
+MP81 passed 13 active checks but WebKit CPU frame mean 60.375 ms and render stages 45.44 ms, so not accepted. Restore opt-in palette and rigid dental policies until controlled comparisons support automatic selection. Skeleton-only GPU mode now uses a dedicated shader with identical projection and light equations and no soft-tissue material branches. Original generic shader remains fallback, V38 and other layers unchanged. Add four same-motion fresh-page comparisons (reference/compact/palette/dental), stage timing, submitted triangles, pixels, draw calls. No LOD threshold/mesh changes. Syntax checked; CI and physical device results pending. New main includes independent distal IK; this isolated candidate needs conflict reconciliation before integration. No claim of FPS gain yet.
+
+MP82 integration: reconciled main a86acc9 distal controls and Body20 reference meshes with scoped IK, compact shader and four-mode A/B. Distal local gestures are not ordinary IK solver targets; all existing 20 solver scenarios retained. Updated chest/pelvis overlay indices to 6/5 and retained all four hand/foot interaction tests. Actual browser CI pending; no merge or device acceptance.
+
+
+## MP82–MP84 — combined integration gate
+
+MP82 PR #133 head 54dbd50 passed 13 applicable PR workflows. MP83.1 da534b4e dedicated Chromium and WebKit jobs both passed (run 47050746206): mean CPU frame time reference/automatic 19.1375/8.60 ms Chromium, 47.4375/36.4375 ms WebKit. All modes submitted 269201 bone triangles; these are headless CPU timings, not physical iPhone FPS. MP84 opt-in direct rigid shader and combined palette/dental experiment are unaccepted pending A/B and full integration CI. The combined PR #141 now targets main a86acc9; MP82 is already included in its ancestry and must not be merged separately. No AAA certification or device FPS claim. Require fresh applicable CI including modular smoke, browser regressions, mobile A/B, frame budget, recovery/PWA, and geometry guards for the exact combined head before merging.
+
+MP84 integration synchronization: retain enlarged distal grip rings from main f6a4bb26 with all size/clearance tests. New combined CI required; no release yet.

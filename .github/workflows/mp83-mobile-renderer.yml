@@ -1,0 +1,54 @@
+name: MP83 mobile renderer acceptance
+on:
+  push:
+    branches: [perf/mp83-mobile-dental]
+  pull_request:
+    branches: [main, perf/all-ik-scoped-frame-budget]
+    paths:
+      - 'engine.js'
+      - 'renderer.js'
+      - 'dental-engine.js'
+      - 'tests/mobile-ik-browser.cjs'
+      - '.github/workflows/mp83-mobile-renderer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run existing mobile IK and MP83 A/B acceptance
+        env:
+          ANATOMY_TEST_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -o pipefail
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/index.html > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/mobile-ik-browser.cjs 2>&1 | tee mp83-browser.log
+          grep '^MP83_RENDER_AB ' mp83-browser.log > mp83-render.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mp83-${{ matrix.browser }}-evidence
+          path: |
+            mp83-browser.log
+            mp83-render.jsonl
+            /tmp/anatomy-http.log
