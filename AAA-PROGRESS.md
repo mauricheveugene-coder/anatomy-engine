@@ -31,3 +31,9 @@
 MP53 — ограниченное повторное использование SDF-сеток в рабочем потоке связок. Коммиты основной ветки: [engine.js](https://github.com/mauricheveugene-coder/anatomy-engine/commit/6095001d6f180ac91a1bb5063ac16215111f504f), [worker](https://github.com/mauricheveugene-coder/anatomy-engine/commit/e8bb279e6f25e9f1b39eed78689dac7bfd5aa370), [PWA cache](https://github.com/mauricheveugene-coder/anatomy-engine/commit/a3e9a75feb6575729dbb53627c6c59e7262160db). 629 синтетических проверок кэша; реальный FPS и публикация на GitHub Pages не подтверждены этим тестом.
 
 Следующий архитектурный этап: Worker Pool / общий диспетчер независимых задач. 
+
+## MP54 — экспериментальный пул Worker для связок
+
+Два независимых слота по параметру `ligamentPool=2`, суммарный лимит SDF-кэша 24 МиБ (12 МиБ на слот), отдельные снимки локальной позы, приоритет готовых результатов. По умолчанию остаётся один Worker. 14 программных проверок слотов, очереди и локальных снимков пройдены; реальная работа браузерных Worker, FPS и деплой не проверены. [engine.js](https://github.com/mauricheveugene-coder/anatomy-engine/commit/c6a416cec67e35df1b7388540273d501a0184fed), [ligament-engine.js](https://github.com/mauricheveugene-coder/anatomy-engine/commit/fb6a2ce3fe2c52f5e77598bf6d49eee45949f421), [PWA](https://github.com/mauricheveugene-coder/anatomy-engine/commit/12d82b048bb1c6feb12d1de25251fef41d44f160). Готовность по 10 критериям не повышена этим тестом.
+
+Далее: проверка реальных кадров и расширение общего диспетчера на независимые системы.
