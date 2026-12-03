@@ -201,6 +201,13 @@ function liverV161Parts(mesh,m){
   const t=j/(rings-1),gain=1-.69*smooth(t/.16)*smooth((1-t)/.16);
   for(let i=0;i<ring;i++){const p=fv[b+i],d=p.map((x,k)=>x-root[k]),u=d.reduce((s,x,k)=>s+x*axis[k],0)/len;fv[b+i]=root.map((x,k)=>x+u*axis[k]+gain*(d[k]-u*axis[k]));}
  }
+ // V161.1: original cap centers coincided with the free crest (four zero-area faces).
+ // Move only the two fan centers inside the end cross-sections; retain all ring vertices,
+ // attachment coordinates, round-ligament junction and original index ordering.
+ for(const j of [0,rings-1]){
+  const center=[0,1,2].map(d=>fv.slice(j*ring,(j+1)*ring).reduce((sum,p)=>sum+p[d],0)/ring);
+  fv[rings*ring+(j===0?0:1)]=center;
+ }
  fold.mesh=mesh(fv,Array.from(fold.mesh.tri));
  return parts;
 }
