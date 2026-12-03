@@ -218,7 +218,14 @@ boneVertexSource(){return `attribute vec3 pos,norm;uniform vec2 rot,scale,tilt,t
  createBoneProgram(gl,palette=0,locations={},direct=false){const p=gl.createProgram(),shaders=[];try{for(const [type,src] of [[gl.VERTEX_SHADER,direct?this.boneDirectVertexSource(this.boneVertexSource(),palette):this.rigidVertexSource(this.boneVertexSource(),palette)],[gl.FRAGMENT_SHADER,'precision mediump float;uniform vec3 tint;varying float light;void main(){gl_FragColor=vec4(tint*light,1.0);}']]){const sh=gl.createShader(type);if(!sh)throw Error('Bone shader allocation failed');shaders.push(sh);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}for(const [name,loc] of Object.entries(locations))if(loc>=0)gl.bindAttribLocation(p,loc,name);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const sh of shaders)gl.deleteShader(sh);}},
 createProgram(gl,rigid=false,palette=0){function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}const p=gl.createProgram();const vertexSource=`attribute vec3 pos,norm;attribute float tendonMask;attribute vec3 fibreCoord;varying mediump vec3 fibreShade;varying float tendonShade;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;uniform float hepaticEnabled;uniform vec3 hepaticOrigin;uniform mediump mat3 hepaticBasis;varying float light;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;void main(){fibreShade=fibreCoord;tendonShade=tendonMask;float x=pos.x*rot.x+(pos.y+100.0)*rot.y;float z=-pos.x*rot.y+(pos.y+100.0)*rot.x;float y=pos.z-782.895; vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x); q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x); gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);organNormal=n;vec3 hp=pos-hepaticOrigin;organPoint=vec4((hepaticEnabled>0.5?vec3(dot(hp,hepaticBasis[0]),dot(hp,hepaticBasis[1]),dot(hp,hepaticBasis[2])):pos)*0.05,camera.x);organRotC=vec3(rot.x,tilt.x,twist.x);organRotS=vec3(rot.y,tilt.y,twist.y);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}`;gl.attachShader(p,shader(gl.VERTEX_SHADER,rigid?this.rigidVertexSource(vertexSource,palette):vertexSource));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 tint;uniform vec3 organSurface;uniform vec3 organDetail;uniform vec3 organHepatic;uniform mediump mat3 hepaticBasis;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;varying float light;varying float tendonShade;varying mediump vec3 fibreShade;uniform float fibreStrength;uniform float ligamentMaterial;uniform float ligamentStrain;
  // Bounded 3D value noise; analytic gradient avoids extra samples and periodic bands.
- float hepaticHash(vec3 c){vec3 p=fract(c*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
+ float hepaticHash(vec3 c){
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+ highp vec3 p=fract(c*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);
+#else
+ // Keep products small enough for a genuine 16-bit fragment implementation.
+ vec3 p=fract(c*vec3(.1031,.1030,.0973));p=fract(p*2.7+dot(p,p.yzx+1.91));return fract((p.x+p.y)*p.z*3.1);
+#endif
+ }
  vec4 hepaticNoise(vec3 x){
  vec3 i=floor(x),f=fract(x),u=f*f*(3.-2.*f),du=6.*f*(1.-f);
  float a=hepaticHash(i),b=hepaticHash(i+vec3(1,0,0)),c=hepaticHash(i+vec3(0,1,0)),d=hepaticHash(i+vec3(1,1,0));
@@ -287,11 +294,11 @@ if(organHepatic.x>0.5){
  if(closeFade>.01)tiny=hepaticNoise(p*24.0+vec3(8.7,4.2,16.9));
  float wet=organHepatic.y;
  float pigment=(low.x-.5)*.74+(mid.x-.5)*.46+(fine.x-.5)*.13*fade;
- vec3 gradient=hepaticViewGrad(mid.yzw*.11+fine.yzw*.17*fade+tiny.yzw*.10*closeFade);
+ vec3 gradient=hepaticViewGrad(mid.yzw*.048+fine.yzw*.085*fade+tiny.yzw*.045*closeFade);
  n=normalize(n-(gradient-n*dot(n,gradient)));
  vec3 base=tint;
  if(organHepatic.x<1.5){
-  base=mix(vec3(.43,.090,.061),vec3(.66,.235,.145),clamp(.5+pigment*.88,0.,1.));
+  base=mix(vec3(.37,.067,.048),vec3(.63,.178,.105),clamp(.5+pigment*.88,0.,1.));
   base=mix(base,vec3(.36,.075,.065),clamp((.26-mid.x)*.46,0.,.11));
  }else if(organHepatic.x<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
  else base=mix(vec3(.55,.36,.25),vec3(.82,.66,.51),clamp(.5+pigment*.65,0.,1.));
@@ -301,13 +308,13 @@ if(organHepatic.x>0.5){
  float nh=max(dot(n,normalize(keyH+view)),0.),nf=max(dot(n,normalize(fillH+view)),0.);
  float fres=.04+.96*pow(1.-ndv,5.);
  float rough=mix(0.20,0.36,clamp(.55*mid.x+.45*fine.x,0.,1.));
- float exponent=mix(105.,25.,rough*2.3);
- float broadSpec=pow(nh,9.)*.085+pow(nf,12.)*.038;
- float coat=wet*(.50*pow(nh,exponent)+.23*pow(nf,exponent*.72));
+ float exponent=mix(165.,48.,rough*2.3);
+ float broadSpec=pow(nh,16.)*.034+pow(nf,21.)*.015;
+ float coat=wet*(.38*pow(nh,exponent)+.14*pow(nf,exponent*.80));
  float diffuseH=.37+.61*ndl+.19*ndf;
- vec3 rim=base*(.10*max(dot(n,rimH),0.)+.10*fres);
+ vec3 rim=base*(.13*max(dot(n,rimH),0.)+.075*fres);
  vec3 lightTint=vec3(1.,.94,.88);
- gl_FragColor=vec4(clamp(base*diffuseH+rim+(broadSpec+coat+wet*fres*.055)*lightTint,0.,1.),1.);
+ gl_FragColor=vec4(clamp(base*diffuseH+rim+(broadSpec+coat+wet*fres*.035)*lightTint,0.,1.),1.);
  return;
 }
 

@@ -1,4 +1,4 @@
-name: Liver V160 material regression
+name: Liver V160.1 material regression
 on:
   pull_request:
     branches: [main]
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hepatic-v160-renders
+          name: hepatic-v160a-renders
           path: hepatic-renders/
