@@ -1660,5 +1660,27 @@
       "FPS": "FPS",
       "policy": "Keep these two English identifiers as-is without translation or parentheses in every user-facing report; all other Russian explanation rules unchanged"
     }
+  },
+  "reportVisualStandard": {
+    "date": "2026-12-03",
+    "source": "project-state/REPORT-VISUALS.md",
+    "scope": "all project work reports across all engines",
+    "requiredImageCount": 2,
+    "images": [
+      {
+        "id": "result",
+        "label": "Что сделано",
+        "content": "current verified result"
+      },
+      {
+        "id": "difference",
+        "label": "Что изменено",
+        "content": "verified comparison against previous version",
+        "differenceColor": "#D93636",
+        "noDifferenceLabel": "Изменений нет"
+      }
+    ],
+    "fallback": "two separately labelled factual technical schematics if real images unavailable; disclose if even schematics cannot be produced",
+    "preserveOtherRules": true
   }
 }
