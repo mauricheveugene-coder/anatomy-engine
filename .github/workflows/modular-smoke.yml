@@ -20,7 +20,7 @@ jobs:
       - run: node tests/ligaments.test.cjs
 
       - run: node --check engine.js && node tests/ligament-study.test.cjs
-      - run: node --check skeleton-compare-v18.js && node tests/sculpt-face2c.cjs
+      - run: node --check skeleton-compare-v18.js && node tests/sculpt-face2c.cjs && node tests/sculpt-body3.cjs && node tests/sculpt-body7.cjs
       - run: node tests/ligament-geometry-mp58.test.cjs
       - run: node tests/ligament-geometry-mp59.test.cjs
       - run: node tests/ligament-retained-mp60.test.cjs
