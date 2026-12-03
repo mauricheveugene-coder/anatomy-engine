@@ -1,3 +1,4 @@
+const anatomyMp28dRanges=new WeakMap();const anatomyMp28dStats={hits:0,misses:0,invalidations:0,occlusionBypasses:0};
 const anatomyOrganUploadScratch=new WeakMap();
 // WebGL mesh preparation and shader initialization; original operations preserved.
 // V155: gross external tissue appearance, not a histological or cutaway material.
@@ -154,7 +155,9 @@ const update=i=>{if(i<=lastLeaf)return;this.refitLeaf(data,previous[i]);lastLeaf
 const updateGroup=i=>{if(i<=lastGroup)return;this.refitGroup(previous,previous.groups[i]);lastGroup=i;groups++;};
 if(valid===null){for(let i=0;i<previous.length;i++)update(i);for(let i=0;i<previous.groups.length;i++)updateGroup(i);}
 else{for(const {start,end} of valid){const first=Math.floor(start/previous.clusterFloats),last=Math.floor((end-1)/previous.clusterFloats);for(let i=first;i<=last;i++)update(i);}for(const {start,end} of valid){const first=Math.floor(start/previous.clusterFloats/8),last=Math.floor((end-1)/previous.clusterFloats/8);for(let i=first;i<=last;i++)updateGroup(i);}}
-return {clusters:previous,leaves,groups,reused:true};},
+if((leaves||groups)&&anatomyMp28dRanges.delete(previous))anatomyMp28dStats.invalidations++;return {clusters:previous,leaves,groups,reused:true};},
+visibleTriangleRangesCached(clusters,view){if(view.cameraOcclusion){anatomyMp28dStats.occlusionBypasses++;return this.visibleTriangleRanges(clusters,view);}const p=view.projection||this.projection(view),key=[...p.x,...p.y,p.ox,p.oy,p.w,p.h],entry=anatomyMp28dRanges.get(clusters);if(entry&&key.every((v,i)=>Object.is(v,entry.key[i]))){anatomyMp28dStats.hits++;return entry.value;}const value=this.visibleTriangleRanges(clusters,view);anatomyMp28dRanges.set(clusters,{key,value});anatomyMp28dStats.misses++;return value;},
+triangleVisibilityCacheStats(){return {...anatomyMp28dStats};},
 visibleTriangleRanges(clusters,view){const ranges=[];let submitted=0,hidden=0;const p=view.projection||this.projection(view),v={projection:p};const add=(first,count)=>{submitted+=count;const prev=ranges[ranges.length-1];if(prev&&prev.first+prev.count===first)prev.count+=count;else ranges.push({first,count});};const leaf=c=>{if(c.finite&&(!this.projectBounds(c,v).visible||this.cameraOccluded(c,view,c.count/3)))hidden+=c.count;else add(c.first,c.count);};if(!clusters.groups){for(const c of clusters)leaf(c);return {ranges,submitted,hidden};}for(const g of clusters.groups){if(g.finite){const b=this.projectBounds(g,v);if(!b.visible||this.cameraOccluded(g,view,g.count/3)){hidden+=g.count;continue;}if(!view.cameraOcclusion&&b.minX>=-1&&b.maxX<=p.w+1&&b.minY>=-1&&b.maxY<=p.h+1){add(g.first,g.count);continue;}}for(let i=g.start;i<g.end;i++)leaf(clusters[i]);}return {ranges,submitted,hidden};},
 // Experimental conservative occlusion: a tile is trusted only if one real
 // rendered triangle covers its entire area plus a pixel margin. No AABB occluders.
