@@ -29,3 +29,4 @@ jobs:
       - run: node tests/ligament-pipeline-mp64.test.cjs
       - run: node tests/ligament-spatial-mp65.test.cjs
       - run: node tests/ligament-surfaces-mp66.test.cjs
+      - run: node tests/ligament-queue-mp68.test.cjs
