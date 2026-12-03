@@ -2418,18 +2418,18 @@ function createClearContactCache(limit=8*1024*1024){
 function createPackedCache(){
  let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0;
  let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0;
- function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null}={}){
+ function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null,skipWaiting=false,maxAttempts=Infinity}={}){
   const seen=new Set(),offsets=[];let total=0;
   for(const e of entries){if(typeof e.key!=='string'||seen.has(e.key)||!Number.isSafeInteger(e.size)||e.size<0||typeof e.signature!=='string'||typeof e.build!=='function')throw Error('Invalid packed ligament entry');seen.add(e.key);offsets.push(total);total+=e.size;}
   const full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
   if(full){data=new Float32Array(total);layout=entries.map(e=>({key:e.key,size:e.size}));signatures=[];cursor=0;fullBuilds++;}
-  const changed=[];let rebuilt=0,reused=0,visited=0;
+  const changed=[];let rebuilt=0,reused=0,visited=0,attempts=0;
   const start=clock(),n=entries.length,priority=priorityKey===null?-1:entries.findIndex(e=>e.key===priorityKey),begin=priority>=0?priority:n?cursor%n:0;
   while(visited<n){
    const i=(begin+visited)%n,e=entries[i];
    if(signatures[i]!==e.signature){
-    if(rebuilt>0&&(rebuilt>=maxBuilds||clock()-start>=budgetMs))break;
-    const t=clock(),part=e.build(e.signature);if(part===null)break;if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
+    if(attempts>0&&(rebuilt>=maxBuilds||attempts>=maxAttempts||clock()-start>=budgetMs))break;
+    attempts++;const t=clock(),part=e.build(e.signature);if(part===null){if(!skipWaiting)break;visited++;continue;}if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
     data.set(part,offsets[i]);signatures[i]=e.signature;rebuilt++;
     maxBuildMs=Math.max(maxBuildMs,clock()-t);
     if(e.size)changed.push({start:offsets[i],count:e.size});
