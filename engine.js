@@ -803,6 +803,12 @@ const ligamentFibreBuf=gl.createBuffer(),ligamentFibreLoc=gl.getAttribLocation(p
 window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),fibreCache:mp9FibreCache?.stats()||null,sharedContactQueries:{...mp22ContactStats},clearContactCache:mp36ClearContact?.stats()||null,triangles:jointCount/3,fibreVertices:ligamentFibreCount,material:'collagen-v6',overviewDrawRuns:ligamentDrawRuns.length,detailDrawRuns:ligamentStrainRuns.length,studyModels:ligamentStudyCount});
 const mp28fUniformStats={skeletonWrites:0,skeletonSkipped:0,ligamentWrites:0,ligamentSkipped:0};
 function mp28fDrawLigamentRuns(gl,runs,tint,strain,strength,fibres,detail,stats){let color=null,level=undefined,previousStrength=undefined,levelSet=false,strengthSet=false;for(const r of runs){if(strain!==null){const value=r.level/4;if(!levelSet||!Object.is(level,value)){gl.uniform1f(strain,value);level=value;levelSet=true;stats.ligamentWrites++;}else stats.ligamentSkipped++;}if(color!==r.color){const n=parseInt(r.color.slice(1),16);gl.uniform3f(tint,(n>>16)/255,((n>>8)&255)/255,(n&255)/255);color=r.color;stats.ligamentWrites++;}else stats.ligamentSkipped++;if(fibres){const value=(r.color==='#dfd2bd'?.055:.23)*detail;if(!strengthSet||!Object.is(previousStrength,value)){gl.uniform1f(strength,value);previousStrength=value;strengthSet=true;stats.ligamentWrites++;}else stats.ligamentSkipped++;}gl.drawArrays(gl.TRIANGLES,r.first,r.count);}}
+// MP51: cooperative ligament construction; preserve exact meshes and SDF corrections.
+const mp51Param=new URLSearchParams(location.search).get('ligamentBudget'),mp51Enabled=mp51Param!=='0'&&(!c20TestMode||mp51Param==='1');
+let mp51Frame=0;
+function mp51Continue(){if(mp51Frame||!showJoints||document.hidden||gl.isContextLost())return;mp51Frame=requestAnimationFrame(()=>{mp51Frame=0;if(showJoints&&jointDirty)render();});}
+function mp51ClipRuns(runs,ready){const out=[];let j=0;for(const r of runs){while(j<ready.length&&ready[j].first+ready[j].count<=r.first)j++;for(let k=j;k<ready.length&&ready[k].first<r.first+r.count;k++){const a=Math.max(r.first,ready[k].first),b=Math.min(r.first+r.count,ready[k].first+ready[k].count);if(b>a)out.push({...r,first:a,count:b-a});}}return out;}
+window.anatomyLigamentQueue=()=>({enabled:mp51Enabled,budgetMs:4,maxBuildsPerSlice:8,...ligamentPackedCache.stats()});
 function drawJoints(){
  if(jointDirty){
   if(ligamentAutoContact||ligamentCorrectionGroup!==null||ligamentIndividualKeys.size)prepareSdfContact();
@@ -832,7 +838,8 @@ function drawJoints(){
    if(ligamentSelections.size&&!ligamentSelections.has(key))continue;
    const visual=legacyVisualBands[v6Bands.indexOf(b)];ligamentContactVisible.push({key,b:visual});entries.push({key,size:208*18,signature:mp48bSignature(visual,[visual.A.now,visual.B.now,visual.axis.now,visual.attachmentFrames?.map(f=>f?.frame.map(a=>a.now)),ligamentAutoContact,ligamentSettleRevision.get(visual)||0],ligamentAutoContact),build:()=>automaticLigamentMesh(visual,AnatomyLigaments.legacyVisualMesh(visual),12,8)});fibreSpecs.push([12,8,1.6,1.6,true,false]);levels.push(mp9FibreLevel(visual));colors.push('#eee7d9');
   }
-  const {data,full,ranges,rebuilt,reused}=ligamentPackedCache.update(entries);if(c20Enabled)mp14LigamentClusters=AnatomyRenderer.updateTriangleClusters(data,mp14LigamentClusters,full?null:ranges.map(q=>({start:q.start,end:q.start+q.count}))).clusters;
+  const {data,full,ranges,rebuilt,reused,pending,readyRanges}=ligamentPackedCache.update(entries,mp51Enabled?{budgetMs:4,maxBuilds:8}:undefined);
+  if(pending)mp14LigamentClusters=null;else if(c20Enabled)mp14LigamentClusters=AnatomyRenderer.updateTriangleClusters(data,mp14LigamentClusters,full||!mp14LigamentClusters?null:ranges.map(q=>({start:q.start,end:q.start+q.count}))).clusters;
   const fibreKey=JSON.stringify(entries.map((x,i)=>[x.key,x.size,fibreSpecs[i]]));
   if(fibreKey!==ligamentFibreKey){
    const coords=new Float32Array(data.length/2);let offset=0;
@@ -841,7 +848,7 @@ function drawJoints(){
    gl.bindBuffer(gl.ARRAY_BUFFER,ligamentFibreBuf);gl.bufferData(gl.ARRAY_BUFFER,coords,gl.STATIC_DRAW);
    ligamentFibreKey=fibreKey;ligamentFibreCount=offset/3;
   }
-  ligamentDrawRuns=AnatomyLigaments.fibreDrawRuns(entries,colors);ligamentStrainRuns=AnatomyLigaments.fibreDrawRuns(entries,colors,levels);
+  ligamentDrawRuns=AnatomyLigaments.fibreDrawRuns(entries,colors);ligamentStrainRuns=AnatomyLigaments.fibreDrawRuns(entries,colors,levels);if(pending){ligamentDrawRuns=mp51ClipRuns(ligamentDrawRuns,readyRanges);ligamentStrainRuns=mp51ClipRuns(ligamentStrainRuns,readyRanges);}
   const bytes=ranges.reduce((n,r)=>n+r.count*4,0);
   gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);
   let uploaded=0;
@@ -853,7 +860,7 @@ function drawJoints(){
   }
   ligamentTransfer.uploadedBytes+=uploaded;ligamentTransfer.avoidedBytes+=data.byteLength-uploaded;
   ligamentTransfer.lastRebuilt=rebuilt;ligamentTransfer.lastReused=reused;
-  jointCount=data.length/6;jointDirty=false;
+  jointCount=data.length/6;jointDirty=pending>0;if(jointDirty)mp51Continue();
  }else ligamentTransfer.idleDraws++;
  gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);bindOffset(0);
  gl.uniform3f(tint,.94,.925,.885);
@@ -892,7 +899,7 @@ window.anatomyLigamentCollisionAudit=({group=null,toleranceMm=0.5,corrected=fals
  }
  return {corrected,mechanics,models:reports.length,loadedBoneFields:fieldIds.size,totalBones:bones.length,completeFieldCoverage:complete,flaggedModels:reports.filter(x=>x.penetrating>0).length,unknownSamples:reports.reduce((n,x)=>n+x.unknown,0),reports,legacyShoulderBandsExcluded:true,clinicalValidated:false};
 };
-const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
+const jointToggle=document.getElementById('jointLayer');jointToggle.onclick=()=>{showJoints=!showJoints;if(!showJoints&&mp51Frame){cancelAnimationFrame(mp51Frame);mp51Frame=0;}jointToggle.setAttribute('aria-pressed',String(showJoints));render();};
 
 const anatomyMeshes=anatomyMeshData.filter(([name])=>/FJ(?:146[78]|151[23]|147[789]|1480)M?\.obj$/.test(name)).map(([name,a,b,v,f])=>{const decode=x=>AnatomyRenderer.decodeBase64(x).buffer;const points=new Float32Array(decode(v)),faces=new Uint32Array(decode(f));const frame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(p=>anchor(id,p));const left=name.includes('M.obj'),h=left?77:172,k=left?0:6;return {name,points,faces,A:frame(a),B:frame(b),H:frame(h),k,del:/FJ146[78]|FJ1513/.test(name),bic:/FJ1512|FJ1478/.test(name),pos:new Float32Array(points.length/4*3)};});
 for(const m of anatomyMeshes){const p=m.points,n=p.length/4;let lo=[0,0,0],hi=[0,0,0],nl=0,nh=0;const adj=Array.from({length:n},()=>new Set());for(let i=0;i<m.faces.length;i+=3){const a=m.faces[i],b=m.faces[i+1],c=m.faces[i+2];adj[a].add(b).add(c);adj[b].add(a).add(c);adj[c].add(a).add(b);}for(let i=0;i<n;i++){const w=p[i*4+3];if(w<.25){nl++;for(let k=0;k<3;k++)lo[k]+=p[i*4+k];}if(w>.75){nh++;for(let k=0;k<3;k++)hi[k]+=p[i*4+k];}}m.lo=lo.map((x,k)=>nl?x/nl:p[k]);m.hi=hi.map((x,k)=>nh?x/nh:p[k]);m.adj=adj.map(a=>Uint32Array.from(a));m.tmp=new Float32Array(n*3);}

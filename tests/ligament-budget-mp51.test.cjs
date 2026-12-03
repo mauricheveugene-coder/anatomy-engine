@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const A=require('../ligament-engine.js');
+let t=0,calls=0;const cache=A.createPackedCache();
+const entries=(rev=0,n=5)=>Array.from({length:n},(_,i)=>({key:'b'+i,size:18,signature:String(rev),build(){calls++;t+=3;return new Float32Array(18).fill(i+1+rev);}}));
+const step=(rev=0,n=5)=>cache.update(entries(rev,n),{budgetMs:4,maxBuilds:8,clock:()=>t});
+let q=step();assert.equal(q.rebuilt,2);assert.equal(q.pending,3);assert.equal(q.readyTriangles,2);
+q=step();assert.equal(q.pending,1);q=step();assert.equal(q.pending,0);assert.equal(calls,5);assert.equal(q.data[72],5);
+q=step();assert.equal(q.reused,5);assert.equal(q.rebuilt,0);
+q=step(1);assert.equal(q.pending,3);assert.equal(q.readyTriangles,2);const first=q.readyRanges.map(r=>({...r}));
+q=step(2);assert.equal(q.pending,3);assert.equal(q.readyTriangles,2);
+for(const a of first)for(const b of q.readyRanges)assert(a.first+a.count<=b.first||b.first+b.count<=a.first);
+q=step(2,2);assert(q.full);assert.equal(q.pending,0);assert.equal(q.data.length,36);
+cache.clear();q=cache.update(entries(),{clock:()=>t});assert.equal(q.pending,0);assert.equal(q.rebuilt,5);
+console.log('PASS budgeted ligament construction, current-only ranges, fair queue, layout reset and synchronous compatibility');
