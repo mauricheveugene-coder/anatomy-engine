@@ -2,7 +2,7 @@
 const fs=require('node:fs'),zlib=require('node:zlib'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {bvh,direction,fixtures}=require('./sculpt-body19-surface.cjs');
 const labels=new Set(['Left femur','Right femur','Left hip bone','Right hip bone']);
-const CAP=.15, AREA=.059;
+const CAP=.15, TOTAL_CAP=.45, AREA=.059;
 const sub=(a,b)=>a.map((v,k)=>v-b[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 function closest(p,a,b,c){
  const u=sub(b,a),v=sub(c,a),w=sub(p,a),uu=dot(u,u),uv=dot(u,v),vv=dot(v,v),wu=dot(w,u),wv=dot(w,v),det=uu*vv-uv*uv;
@@ -56,6 +56,53 @@ function correction(before,ix,anchor,ref,ri,mask,tree){
  }
  return before.slice(); // fail closed on nonconvergence
 }
+// Body21.1: preserve the first proven fit; only accept further monotone steps.
+// The original mesh remains the reference for cumulative quality and contact locks.
+function noWorse(next,old){
+ return next.p95<=old.p95+1e-5&&next.max<=old.max+1e-5&&next.rms<old.rms-1e-6&&next.forward.rmsMm<=old.forward.rmsMm+1e-5&&next.reverse.rmsMm<=old.reverse.rmsMm+1e-5;
+}
+function edgeGuard(original,previous,candidate,ix){
+ // Guard both edge stretch and triangle normal direction relative to original.
+ // Allow existing first-pass strain, but never worsen it beyond the tolerance.
+ for(let j=0;j<ix.length;j+=3){
+  const ids=[ix[j],ix[j+1],ix[j+2]];
+  const changed=ids.some(i=>[0,1,2].some(k=>previous[i*6+k]!==candidate[i*6+k]));
+  if(!changed)continue;
+  for(let k=0;k<3;k++){
+   const a=ids[k],b=ids[(k+1)%3],l=Math.hypot(...sub(point(original,a),point(original,b)));
+   if(l<1e-6)continue;
+   const strain=p=>Math.abs(Math.hypot(...sub(point(p,a),point(p,b)))/l-1);
+   if(strain(candidate)>Math.max(.06,strain(previous))+1e-6)return false;
+  }
+  const face=p=>cross(sub(point(p,ids[1]),point(p,ids[0])),sub(point(p,ids[2]),point(p,ids[0])));
+  const a=face(original),b=face(previous),c=face(candidate),la=Math.hypot(...a),lb=Math.hypot(...b),lc=Math.hypot(...c);
+  if(la>1e-10&&lb>1e-10&&lc>1e-10){
+   if(dot(a,c)/(la*lc)<Math.min(Math.cos(5*Math.PI/180),dot(a,b)/(la*lb))-1e-6)return false;
+  }
+ }
+ return true;
+}
+async function refine(S,before,first,e,ref,ri,mask,tree,firstScore){
+ let current=first,score=firstScore;const steps=[];
+ for(let pass=0;pass<4;pass++){
+  const target=correction(current,e.ix,e.anchor,ref,ri,mask,tree);
+  let picked=false;
+  for(const fraction of [1,.5,.25,.125,.0625]){
+   const candidate=current.slice();
+   for(let j=0;j<candidate.length;j+=6){
+    if(mask[j/6])continue;
+    for(let k=0;k<3;k++)candidate[j+k]=current[j+k]+fraction*(target[j+k]-current[j+k]);
+   }
+   if(!await S.body14Accept(before,candidate,e.ix,async()=>{},mask,TOTAL_CAP)||!edgeGuard(before,current,candidate,e.ix))continue;
+   const next=measure(world(candidate,e.anchor),e.ix,ref,ri,tree);
+   if(!noWorse(next,score))continue;
+   steps.push({pass:pass+1,fraction,beforeRms:score.rms,afterRms:next.rms,beforeP95:score.p95,afterP95:next.p95});
+   current=candidate;score=next;picked=true;break;
+  }
+  if(!picked)break;
+ }
+ return {packed:current,score,steps};
+}
 async function main(){
  fixtures();assert.deepEqual(closest([.2,.3,2],[0,0,0],[1,0,0],[0,1,0]),[.2,.3,0]);
  globalThis.crypto??=crypto.webcrypto;
@@ -74,12 +121,16 @@ async function main(){
   const ri=indices.subarray(b[4],b[4]+b[5]),tree=bvh(ref,ri);
   const mask=await S.body5ContactMask(e,before,display.entries,bounds,i,{margin:4});
   const old=measure(world(before,e.anchor),e.ix,ref,ri,tree);
-  const proposed=correction(before,e.ix,e.anchor,ref,ri,mask,tree);
+  const first=correction(before,e.ix,e.anchor,ref,ri,mask,tree);
+  const firstScore=measure(world(first,e.anchor),e.ix,ref,ri,tree);
+  assert(await S.body14Accept(before,first,e.ix,async()=>{},mask,CAP),'First fit regressed: '+e.label);
+  assert(noWorse(firstScore,old),'First fit accuracy regressed: '+e.label);
+  const result=await refine(S,before,first,e,ref,ri,mask,tree,firstScore);
+  const proposed=result.packed,next=result.score;
   const audit=await S.body7MeshAudit(before,proposed,e.ix,async()=>{},mask);
-  const next=measure(world(proposed,e.anchor),e.ix,ref,ri,tree);
-  const quality=await S.body14Accept(before,proposed,e.ix,async()=>{},mask,CAP);
+  const quality=await S.body14Accept(before,proposed,e.ix,async()=>{},mask,TOTAL_CAP);
   const accepted=Boolean(quality&&audit&&audit.moved>0&&audit.protectedChanges===0&&audit.flipped===0&&audit.newDegenerate===0&&audit.maxAreaChange<=.060001&&next.p95<=old.p95+1e-5&&next.max<=old.max+1e-5&&next.rms<old.rms-1e-6&&next.forward.rmsMm<=old.forward.rmsMm+1e-5&&next.reverse.rmsMm<=old.reverse.rmsMm+1e-5);
-  const row={label:e.label,vertices:e.vertices,triangles:e.ix.length/3,locked:mask.reduce((s,x)=>s+x,0),accepted,quality,audit,before:old,proposed:next};
+  const row={label:e.label,vertices:e.vertices,triangles:e.ix.length/3,locked:mask.reduce((s,x)=>s+x,0),accepted,quality,audit,before:old,firstPass:firstScore,steps:result.steps,proposed:next};
   if(accepted){
    const name=e.label.toLowerCase().replace(/ /g,'-')+'.f32le',buf=Buffer.alloc(proposed.length*4);
    for(let j=0;j<proposed.length;j++)buf.writeFloatLE(proposed[j],j*4);
@@ -90,7 +141,8 @@ async function main(){
  assert.equal(rows.length,4);
  const report={asset:path,sha256,sourceFingerprint:fingerprint,rows,limitations:['Offline candidates only, not loaded by browser.','Contact mask uses expanded neighboring AABBs and elongated bone end locks, not exact articular or attachment segmentation.','No exhaustive self-intersection or visual acceptance; normals unchanged pending a separate shading pass.','Sample distances are not exhaustive Hausdorff bounds.']};
  fs.writeFileSync('body21-evidence/report.json',JSON.stringify(report,null,2));
- console.log('BODY21 '+JSON.stringify(rows.map(r=>({label:r.label,accepted:r.accepted,locked:r.locked,vertices:r.vertices,triangles:r.triangles,moved:r.audit?.moved,maxMove:r.audit?.maxMove,flipped:r.audit?.flipped,newDegenerate:r.audit?.newDegenerate,beforeP95:r.before.p95,afterP95:r.proposed.p95,beforeRms:r.before.rms,afterRms:r.proposed.rms,beforeMax:r.before.max,afterMax:r.proposed.max}))));
- assert(rows.some(r=>r.accepted),'No candidate accepted; do not integrate');
+ console.log('BODY21 '+JSON.stringify(rows.map(r=>({label:r.label,accepted:r.accepted,locked:r.locked,vertices:r.vertices,triangles:r.triangles,moved:r.audit?.moved,maxMove:r.audit?.maxMove,flipped:r.audit?.flipped,newDegenerate:r.audit?.newDegenerate,beforeP95:r.before.p95,firstP95:r.firstPass.p95,afterP95:r.proposed.p95,beforeRms:r.before.rms,firstRms:r.firstPass.rms,afterRms:r.proposed.rms,extraPasses:r.steps.length,beforeMax:r.before.max,afterMax:r.proposed.max}))));
+ assert(rows.every(r=>r.accepted),'One or more original candidates regressed; do not integrate');
+ assert(rows.some(r=>r.steps.length>0),'No additional precision gain; retain Body21');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
