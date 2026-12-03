@@ -923,26 +923,26 @@ function createLocalSkinCache(maxBytes=12*1024*1024){
   const size=n*4+coords.length*8;if(valid&&size<=maxBytes){while(bytes+size>maxBytes&&entries.size){remove(entries.keys().next().value);evictions++;}entries.set(m,{v:m.v,n:m.n,fit,slots:fit?.slots,weights:fit?.weights,axis:m.axis,lo:m.lo,span:m.span,coords,data:vertices.slice(start,start+n),bytes:size});bytes+=size;}
   return false;
  }
- return {update,stats:()=>({hits,misses,reusedVertices,computedVertices,bytes,limitBytes:maxBytes,evictions,entries:entries.size})};
+ return {update,clear(){entries.clear();bytes=0;},stats:()=>({hits,misses,reusedVertices,computedVertices,bytes,limitBytes:maxBytes,evictions,entries:entries.size})};
 }
 
 // MP39: compare final Float32 positions AND normals bitwise against the GPU mirror.
 // No approximate thresholds, no reuse of unfinished physical geometry.
 function createAtlasUploadCache(maxBytes=16*1024*1024){
  const mirrors=new Map();let bytes=0,fullUploads=0,partialUploads=0,uploadCalls=0,uploadedBytes=0,avoidedBytes=0,unchangedGroups=0,evictions=0;
- function remove(g){const q=mirrors.get(g);if(q){bytes-=q.byteLength;mirrors.delete(g);}}
+ function remove(g){const q=mirrors.get(g);if(q){bytes-=q.bits.byteLength;mirrors.delete(g);}}
  function upload(gl,g){
-  const v=g.vertices,size=v.byteLength,bits=new Uint32Array(v.buffer,v.byteOffset,v.length),old=mirrors.get(g);let ranges=[],changed=0;
+  const v=g.vertices,size=v.byteLength,bits=new Uint32Array(v.buffer,v.byteOffset,v.length);if(gl.isContextLost?.()){remove(g);return;}const cached=mirrors.get(g),old=cached?.buffer===g.vb?cached.bits:null;let ranges=[],changed=0;
   if(old&&old.length===bits.length){
    // Contiguous mesh ranges; include gaps only via a conservative full upload.
-   for(const m of g.meshes){const start=m.offset*6,end=start+m.v.length*2;let different=false;for(let i=start;i<end;i++)if(bits[i]!==old[i]){different=true;break;}if(different){changed+=end-start;const prior=ranges[ranges.length-1];if(prior&&prior.end===start)prior.end=end;else ranges.push({start,end});}}
-   if(!ranges.length){unchangedGroups++;avoidedBytes+=size;mirrors.delete(g);mirrors.set(g,old);return;}
+   let cursor=0,valid=true;for(const m of g.meshes){const start=m.offset*6,end=start+m.v.length*2;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start!==cursor||end<start||end>bits.length){valid=false;break;}cursor=end;let different=false;for(let i=start;i<end;i++)if(bits[i]!==old[i]){different=true;break;}if(different){changed+=end-start;const prior=ranges[ranges.length-1];if(prior&&prior.end===start)prior.end=end;else ranges.push({start,end});}}
+   if(!valid||cursor!==bits.length){ranges=[];changed=bits.length;}else if(!ranges.length){unchangedGroups++;avoidedBytes+=size;mirrors.delete(g);mirrors.set(g,cached);return;}
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);
-  if(!old||old.length!==bits.length||ranges.length>32||changed>v.length*.6){gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);fullUploads++;uploadCalls++;uploadedBytes+=size;}
+  if(!old||old.length!==bits.length||!ranges.length||ranges.length>32||changed>v.length*.6){gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);fullUploads++;uploadCalls++;uploadedBytes+=size;}
   else{for(const r of ranges){gl.bufferSubData(gl.ARRAY_BUFFER,r.start*4,v.subarray(r.start,r.end));uploadCalls++;}partialUploads++;uploadedBytes+=changed*4;avoidedBytes+=size-changed*4;}
-  if(old&&old.length===bits.length){old.set(bits);mirrors.delete(g);mirrors.set(g,old);}
-  else{remove(g);if(size<=maxBytes){while(bytes+size>maxBytes&&mirrors.size){remove(mirrors.keys().next().value);evictions++;}mirrors.set(g,bits.slice());bytes+=size;}}
+  if(old&&old.length===bits.length){old.set(bits);mirrors.delete(g);mirrors.set(g,cached);}
+  else{remove(g);if(size<=maxBytes){while(bytes+size>maxBytes&&mirrors.size){remove(mirrors.keys().next().value);evictions++;}mirrors.set(g,{buffer:g.vb,bits:bits.slice()});bytes+=size;}}
  }
  return {upload,clear(){mirrors.clear();bytes=0;},stats:()=>({bytes,maxBytes,fullUploads,partialUploads,uploadCalls,uploadedBytes,avoidedBytes,unchangedGroups,evictions,groups:mirrors.size})};
 }
@@ -979,7 +979,7 @@ g.meshes.push({id,v,n,f:faces,orbit:orbitProfile(id,name,headBoneId,bones),throa
 }const result=[...out.values()].filter(g=>g.nv);result.m35Suppressed=suppressed;return result;}
 function install(data,origin,corrections=null){const next=parse(data);if(!next.length)throw Error('Пустой пакет');if(corrections)m43AttachSnapshot(next,corrections);
 for(const g of next){g.vertices=new Float32Array(g.nv*6);g.indices=new Uint16Array(g.nf*3);let off=0;for(const m of g.meshes){m.A=frame(m.orbit?m.orbit.bone:m.b1);m.B=m.orbit?m.A:frame(m.b2);if(m.throat)m.throat.frames=m.throat.ids.map(frame);if(m.axial)m.axial.frames=m.axial.ids.map(frame);if(m.finalFit){m.finalFit.frames=m.finalFit.ids.map(frame);m.m35Edges=m35Edges(m.v,m.f);m.m38=m38Attach(m,bones,m38Surface);if(m.finalFit.role==='diaphragm')m.m35Breath=m35Diaphragm(m.v,m.m35Edges);}if(m.fit){m.fit.frames=m.fit.ids.map(frame);m.tendon=tendonProfile(m);m.motion=motionSetup(m);}for(let i=0;i<m.f.length;i++)g.indices[off++]=m.f[i]+m.offset;}g.vb=gl.createBuffer();g.ib=gl.createBuffer();if(fibreLoc>=0){const coords=new Float32Array(g.nv*3);for(const m of g.meshes)if(m.fit||fittedIds.has(Number(m.id.match(/^FJ(\d+)/)?.[1]))){coords.set(fibreCoordinates(m),m.offset*3);m.fibre=true;}if(g.meshes.some(m=>m.fibre)){g.fibreBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.fibreBuffer);gl.bufferData(gl.ARRAY_BUFFER,coords,gl.STATIC_DRAW);}}if(tendonLoc>=0&&g.meshes.some(m=>m.tendon?.count)){const masks=new Float32Array(g.nv);for(const m of g.meshes)if(m.tendon)masks.set(m.tendon.mask,m.offset);g.tendonBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.tendonBuffer);gl.bufferData(gl.ARRAY_BUFFER,masks,gl.STATIC_DRAW);}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.indices,gl.STATIC_DRAW);}
-mp39AtlasUpload?.clear();for(const g of groups){gl.deleteBuffer(g.vb);gl.deleteBuffer(g.ib);if(g.fibreBuffer)gl.deleteBuffer(g.fibreBuffer);if(g.tendonBuffer)gl.deleteBuffer(g.tendonBuffer);}groups=next;m35Suppressed=next.m35Suppressed;m35Quality=[];m38Quality=[];m39Quality=[];m39Loaded=0;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);count=groups.reduce((a,g)=>a+g.meshes.length,0);triangles=groups.reduce((a,g)=>a+g.nf,0);loaded=true;source=origin;last=-1;applyPose();onReady();report(count+' сеток · '+(origin==='chest-m43'?'Грудная клетка M43 · коррекция Sculpt':origin.startsWith('chest-')?'Грудная клетка M41 · резервная посадка':'Экспериментальный атлас')+' · скрыто дубликатов: '+m35Suppressed.length);render();}
+mp39AtlasUpload?.clear();mp35SkinCache?.clear();for(const g of groups){gl.deleteBuffer(g.vb);gl.deleteBuffer(g.ib);if(g.fibreBuffer)gl.deleteBuffer(g.fibreBuffer);if(g.tendonBuffer)gl.deleteBuffer(g.tendonBuffer);}groups=next;m35Suppressed=next.m35Suppressed;m35Quality=[];m38Quality=[];m39Quality=[];m39Loaded=0;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,baseIndex);gl.bindBuffer(gl.ARRAY_BUFFER,baseBuffer);bindOffset(0);count=groups.reduce((a,g)=>a+g.meshes.length,0);triangles=groups.reduce((a,g)=>a+g.nf,0);loaded=true;source=origin;last=-1;applyPose();onReady();report(count+' сеток · '+(origin==='chest-m43'?'Грудная клетка M43 · коррекция Sculpt':origin.startsWith('chest-')?'Грудная клетка M41 · резервная посадка':'Экспериментальный атлас')+' · скрыто дубликатов: '+m35Suppressed.length);render();}
 function matrix(f){const o=f[0].now;return [o,...f.slice(1).map(a=>a.now.map((x,k)=>x-o[k]))];}
 function updateOrbit(m,g,A,gaze,lid,globe){const center=eyeCenter?eyeCenter(m.orbit.side):null;if(center&&m.orbit.role==='levator-palpebrae')levatorTransform(m,A,g.vertices,center,lid.visible?lid.closure:0);else if(center&&rotateGaze)orbitGazeTransform(m,A,g.vertices,gaze,center,rotateGaze);else orbitTransform(m.v,m.n,A,g.vertices,m.offset);if(center)globeAudit(m,A,g.vertices,center,gaze,globe);}
 function update(){const external=getBreath?.();if(Number.isFinite(external)&&external!==breath)syncBreath(external);
