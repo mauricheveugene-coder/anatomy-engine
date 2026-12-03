@@ -1,6 +1,7 @@
 // Body9: real reference skull, exact dental preservation and signed relief.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')();
+const Q=process.env.BODY15_BASELINE?new Function(fs.readFileSync(process.env.BODY15_BASELINE,'utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
 const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRenderer;')();
 const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
 (async()=>{
@@ -25,6 +26,13 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
    const ap=ag?.packed??before;
    const an=S.face2Normals(ap,e.ix,mask,0.965925826,e.label==='Occipital bone');
    const aq=await S.body7MeshAudit(before,an?.packed??ap,e.ix,async()=>{},mask);
+   if(Q){
+    for(const [from,to,limit] of [[before,ap,.035],[ap,an?.packed??ap,0]]){
+     const old=await Q.body14Accept(from,to,e.ix,async()=>{},mask,limit);
+     const now=await S.body14Accept(from,to,e.ix,async()=>{},mask,limit);
+     assert.equal(now,old,'Body15 quality decision differs: '+e.label);
+    }
+   }
    assert(aq&&aq.protectedChanges===0&&aq.flipped===0&&aq.degenerateAfter<=aq.degenerateBefore&&aq.maxMove<=.03502);
    report.push({label:e.label,contact:contact.reduce((a,b)=>a+b,0),locked:mask.reduce((a,b)=>a+b,0),audit:a,adaptiveAudit:aq,adaptiveState:ag?'changed':diagnostics.reason??'rejected'});
   }else{
@@ -91,5 +99,18 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
  const normal14=base.slice();normal14[3]=Math.sin(.01);normal14[5]=Math.cos(.01);
  assert(await S.body14Accept(base,normal14,tri,pause));
  console.log('BODY14 independent quality gates passed');
+ if(Q){
+  let seed=123456;
+  for(let i=0;i<256;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const candidate=base.slice();candidate[seed%9<3?0:seed%9<6?6:12]=(seed%1000-500)/1000;
+   for(const limit of [0,.01,1]){
+    const old=await Q.body14Accept(base,candidate,tri,pause,null,limit);
+    const now=await S.body14Accept(base,candidate,tri,pause,null,limit);
+    assert.equal(now,old);
+   }
+  }
+  console.log('BODY15 768 deterministic quality decisions matched Body14; real skull stages compared');
+ }
  console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
