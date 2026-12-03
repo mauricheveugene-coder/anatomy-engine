@@ -49,3 +49,15 @@ console.log('C20_CONTACT_CACHE '+JSON.stringify({steps:180,referenceSamples:refC
  }
  assert.equal(referenceCalls,scalarCalls);assert.equal(scalarVectors.size,360);assert(referenceVectors.size>scalarVectors.size);
  console.log('MP873_CONTACT_SCALAR '+JSON.stringify({steps:360,exact:true,referenceCalls,scalarCalls,referenceVectors:referenceVectors.size,scalarVectors:scalarVectors.size}));
+
+// MP87.4: all triangles retained, local shape cache detects real Float32 changes.
+const localState=A.create(m),localCache={},firstLocal=A.localPacked(localState,localCache);
+assert(firstLocal.changed);assert.equal(firstLocal.data.length,m.tri.length*6);
+const firstCopy=firstLocal.data.slice();assert.equal(A.localPacked(localState,localCache).changed,false);
+A.step(localState,.7,.1);const compressedLocal=A.localPacked(localState,localCache);
+assert(compressedLocal.changed);assert(compressedLocal.data.some((v,i)=>!Object.is(v,firstCopy[i])));
+for(let i=0;i<m.tri.length;i++)for(let k=0;k<3;k++)assert.equal(compressedLocal.data[i*6+k],localState.pos[m.tri[i]*3+k]);
+assert.equal(A.localPacked(localState,localCache).changed,false);
+for(let i=0;i<200;i++){const a=i*.037,c=Math.cos(a),s=Math.sin(a),frame=[[i,-i,1400],[c,s,0],[-s,c,0],[0,0,1]];assert(A.rigidFrame(frame));}
+assert(!A.rigidFrame([[0,0,0],[1,0,0],[0,2,0],[0,0,1]]));assert(!A.rigidFrame([[0,0,0],[1,0,0],[0,1,0],[0,0,-1]]));assert(!A.rigidFrame([[0,0,0],[NaN,0,0],[0,1,0],[0,0,1]]));
+console.log('MP874_LOCAL_PACK exact topology, deformation invalidation, retained buffer and 200 rigid frames passed');
