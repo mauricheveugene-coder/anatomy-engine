@@ -1,0 +1,87 @@
+name: Anatomy CI Telegram notification
+on:
+  workflow_run:
+    workflows: ["*", "!Anatomy CI Telegram notification"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test Telegram message
+        type: boolean
+        default: true
+      sha:
+        description: Commit SHA (for manual CI summary, test=false)
+        required: false
+        type: string
+      event:
+        description: CI event (for manual summary)
+        type: choice
+        options: [pull_request, push]
+        default: pull_request
+permissions:
+  actions: read
+  contents: read
+  statuses: write
+concurrency:
+  group: telegram-ci-${{ github.event.workflow_run.head_sha || inputs.sha || github.run_id }}-${{ github.event.workflow_run.event || inputs.event }}
+  cancel-in-progress: false
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name != 'Anatomy CI Telegram notification' && (github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Summarize finished CI and notify Telegram
+        uses: actions/github-script@v8
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        with:
+          script: |
+            const {createHash}=require('node:crypto');
+            const name='Anatomy CI Telegram notification';
+            const r=context.payload.workflow_run;
+            const input=context.payload.inputs||{};
+            const full=context.repo.owner+'/'+context.repo.repo;
+            const token=process.env.TELEGRAM_BOT_TOKEN,chat=process.env.TELEGRAM_CHAT_ID;
+            if(!token||!chat){core.notice('Telegram is not connected: configure both repository Actions secrets.');return;}
+            async function send(message){
+              let response;
+              try {response=await fetch('https://api.telegram.org/bot'+token+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text:message,link_preview_options:{is_disabled:true}})});}
+              catch {throw Error('Telegram connection failed (details suppressed to protect token).');}
+              if(!response.ok)throw Error('Telegram rejected message, HTTP '+response.status+'. Check repository secrets and bot /start.');
+              const result=await response.json();
+              if(!result.ok)throw Error('Telegram did not confirm delivery.');
+            }
+            if(!r&&input.test==='true'){await send('✅ Anatomy Engine: тестовое уведомление GitHub Actions доставлено.');return;}
+            const sha=r?.head_sha||input.sha;
+            const event=r?.event||input.event;
+            if(r&&(r.name===name||r.head_repository?.full_name!==full))return;
+            if(!/^[a-f0-9]{40}$/.test(sha||'')||!['pull_request','push'].includes(event))return;
+            if(r&&event==='push'&&r.head_branch!=='main')return;
+            const params={...context.repo,head_sha:sha,event,per_page:100};
+            const snapshot=async()=> {
+             const all=await github.paginate(github.rest.actions.listWorkflowRunsForRepo,params);
+             const runs=all.filter(x=>x.name!==name&&x.event===event&&x.head_sha===sha&&x.head_repository?.full_name===full&&(event!=='push'||x.head_branch==='main'));
+             return runs.sort((a,b)=>a.id-b.id);
+            };
+            const signature=runs=>createHash('sha256').update(JSON.stringify(runs.map(x=>[x.id,x.run_attempt,x.status,x.conclusion]))).digest('hex');
+            const complete=runs=>runs.length>0&&runs.every(x=>x.status==='completed'&&x.conclusion);
+            const first=await snapshot();
+            if(!complete(first))return;
+            await new Promise(resolve=>setTimeout(resolve,10000));
+            const runs=await snapshot();
+            if(!complete(runs)||signature(first)!==signature(runs))return;
+            const fingerprint=signature(runs);
+            const statusContext='anatomy/telegram-delivery/'+(event==='push'?'main':'pr');
+            const prior=await github.paginate(github.rest.repos.listCommitStatusesForRef,{...context.repo,ref:sha,per_page:100});
+            if(prior.find(x=>x.context===statusContext)?.description===fingerprint)return;
+            const passed=runs.filter(x=>x.conclusion==='success');
+            const skipped=runs.filter(x=>['skipped','neutral'].includes(x.conclusion));
+            const failed=runs.filter(x=>!['success','skipped','neutral'].includes(x.conclusion));
+            const pr=r?.pull_requests?.[0]?.number||runs.flatMap(x=>x.pull_requests||[])[0]?.number;
+            const heading=failed.length?'❌ Проверки завершены с ошибками':passed.length?'✅ Все активные проверки пройдены':'⚪ Нет успешно выполненных проверок';
+            const link=pr?'https://github.com/'+full+'/pull/'+pr+'/checks':'https://github.com/'+full+'/commit/'+sha+'/checks';
+            const msg=[heading,'Anatomy Engine · '+(event==='push'?'main':pr?'PR #'+pr:'PR')+' · '+sha.slice(0,7),'Успешно: '+passed.length+' | Не прошли: '+failed.length+' | Пропущено/neutral: '+skipped.length,...failed.slice(0,10).map(x=>'• '+x.name.slice(0,150)+': '+x.conclusion),link,'Результат CI; публикация сайта и FPS на iPhone не подтверждаются.'].join('\n');
+            await send(msg);
+            await github.rest.repos.createCommitStatus({...context.repo,sha,state:'success',context:statusContext,description:fingerprint,target_url:link});
