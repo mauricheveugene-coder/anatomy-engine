@@ -1,0 +1,29 @@
+name: PWA lifecycle regression
+on:
+  push:
+    paths:
+      - 'sw.js'
+      - 'update.js'
+      - 'tests/mp71-pwa-lifecycle.cjs'
+      - '.github/workflows/mp71-pwa-lifecycle.yml'
+  pull_request:
+    paths:
+      - 'sw.js'
+      - 'update.js'
+      - 'tests/mp71-pwa-lifecycle.cjs'
+      - '.github/workflows/mp71-pwa-lifecycle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/mp71-pwa-lifecycle.cjs
