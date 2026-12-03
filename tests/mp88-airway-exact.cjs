@@ -34,6 +34,16 @@ function run(engine,rendererSource,organSource,tissueSource){
  const build=src=>new Function('smooth',src+';return epiglotticPoint;')(x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);});
  const old=build(previous),next=build(snippet);let epiglotticComponents=0;
  for(let i=0;i<400;i++){const p=[i%31-15,i%45-25,20+i*.1];for(const u of [0,.01,.3,.7,1]){const state={epiglottis:u,lift:(i%11)/10,closure:(i%7)/6},x=old(p,state),y=next(p,state);for(let k=0;k<3;k++){ck(Object.is(x[k],y[k]),'epiglottis geometry changed');epiglotticComponents++;}}}
- return {checks,queries,epiglotticComponents,scope:ids.length};
+ const T=new Function(tissueSource+';return AnatomySoftTissue;')(),local=T.createLarynxLocalCache(),models=T.larynx().map(m=>({id:m.id,local:new Float32Array(m.v),normal:T.check(m).normal}));
+ let localComponents=0;
+ for(const u of [0,.15,.4,.7,1,0]){const state=T.larynxState(u);for(const m of models){
+  const pos=local.get(m,state),both=local.get(m,state,true);
+  ck(pos===both&&local.get(m,{...state},true)===both,'identical local state did not reuse geometry');
+  for(let i=0;i<m.local.length;i+=3){const q=T.cartilagePose(m.id,Array.from(m.local.subarray(i,i+3)),Array.from(m.normal.subarray(i,i+3)),state);
+   for(let k=0;k<3;k++){ck(Object.is(q.p[k],both.positions[i+k]),'local cached position changed');ck(Object.is(q.n[k],both.normals[i+k]),'local cached normal changed');localComponents+=2;}
+  }
+ }}
+ ck(local.stats().positionBuilds===42&&local.stats().normalBuilds===42&&local.stats().hits===84,'unexpected local cache build counts');
+ return {checks,queries,epiglotticComponents,scope:ids.length,localComponents,localCache:local.stats()};
 }
 console.log('MP88 exact airway regression '+JSON.stringify(run(...['engine.js','renderer.js','organ-engine.js','soft-tissue-engine.js'].map(p=>fs.readFileSync(p,'utf8')))));
