@@ -283,8 +283,9 @@ if(organHepatic.x>3.5&&organHepatic.x<7.5){
 
 if(organHepatic.x>0.5){
  // V162.1: energy-aware capsule shading and smooth tissue normals; +8 pins V161.1.
- float family=organHepatic.x>7.5?organHepatic.x-8.:organHepatic.x;
- bool liverV162=organHepatic.x<1.5;
+ float family=organHepatic.x>11.5?organHepatic.x-12.:(organHepatic.x>7.5?organHepatic.x-8.:organHepatic.x);
+ bool liverV162=organHepatic.x<1.5||(organHepatic.x>12.5&&organHepatic.x<13.5);
+ bool liverV1622=organHepatic.x<1.5;
  vec3 p=organPoint.xyz;
  vec4 low=hepaticNoise(p*.72+vec3(7.1,3.8,11.3));
  vec4 mid=hepaticNoise(p*2.35+vec3(15.7,1.9,8.2));
@@ -299,15 +300,18 @@ if(organHepatic.x>0.5){
  // The liver capsule must not inherit generic organ striping or coarse microfolds.
  if(liverV162)n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));
  vec3 gradient=hepaticViewGrad(liverV162?(mid.yzw*.009+fine.yzw*.012*fade+tiny.yzw*.005*closeFade):(mid.yzw*.012+fine.yzw*.031*fade+tiny.yzw*.018*closeFade));
+ if(liverV1622)gradient=hepaticViewGrad(mid.yzw*.007+fine.yzw*.006*fade+tiny.yzw*.002*closeFade);
  n=normalize(n-(gradient-n*dot(n,gradient)));
  vec3 base=tint;
  if(family<1.5){
   base=mix(vec3(.34,.075,.058),vec3(.59,.205,.135),clamp(.5+pigment*.88,0.,1.));
   base=mix(base,vec3(.36,.075,.065),clamp((.26-mid.x)*.46,0.,.11));
+  // V162.2: smooth, warm red-brown parenchyma under a thin wet capsule.
+  if(liverV1622)base=mix(vec3(.325,.083,.068),vec3(.535,.184,.128),clamp(.5+(low.x-.5)*.49+(mid.x-.5)*.10,0.,1.));
  }else if(family<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
  else base=mix(vec3(.59,.40,.32),vec3(.82,.66,.55),clamp(.5+pigment*.65,0.,1.));
  // Keep broad tissue colour; reduce artificial fine pigment on the smooth liver capsule.
- base*=1.+organHepatic.z*(fine.x-.5)*fade*(liverV162?.25:1.);
+ base*=1.+organHepatic.z*(fine.x-.5)*fade*(liverV1622?.12:(liverV162?.25:1.));
  vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.50,.65,-.88)),fillH=normalize(vec3(.76,.15,-.66)),rimH=normalize(vec3(.15,.80,.52));
  float ndv=max(dot(n,view),0.),ndl=max(dot(n,keyH),0.),ndf=max(dot(n,fillH),0.);
  float nh=max(dot(n,normalize(keyH+view)),0.),nf=max(dot(n,normalize(fillH+view)),0.);
@@ -322,10 +326,16 @@ if(organHepatic.x>0.5){
   float visK=smoothstep(0.,.14,ndl)*smoothstep(0.,.10,ndv),visF=smoothstep(0.,.14,ndf)*smoothstep(0.,.10,ndv);
   broadSpec=pow(nh,19.)*.050*visK+pow(nf,25.)*.024*visF;
   coat=wet*(.48*pow(nh,exponent)*visK+.19*pow(nf,exponent*.80)*visF);
+  if(liverV1622){
+   // Broaden and lower the capsule highlight without adding light energy.
+   broadSpec=.038*pow(nh,15.)*visK+.018*pow(nf,20.)*visF;
+   coat=wet*(.32*pow(nh,exponent*.72)*visK+.13*pow(nf,exponent*.60)*visF);
+  }
  }
  float diffuseH=.39+.56*ndl+.16*ndf;
  vec3 rim=base*(.10*max(dot(n,rimH),0.)+.055*fres);
- vec3 lightTint=vec3(1.,.94,.88);
+ if(liverV1622)rim=base*(.078*max(dot(n,rimH),0.)+.036*fres);
+ vec3 lightTint=liverV1622?vec3(1.,.91,.84):vec3(1.,.94,.88);
  // The wet interface reflects part of incident light instead of adding white sheen
  // on top of an unchanged diffuse layer. Apply to the liver only, at every view angle.
  float transmitted=liverV162?1.-wet*(.04+.28*pow(1.-ndv,5.)):1.;

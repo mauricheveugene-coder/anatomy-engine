@@ -12,3 +12,6 @@ V162: liver-only roughness uses medium-scale noise with a smoothly faded 12% fin
 
 
 V162.1: browser failure in 47070897152 (side WebKit). Candidate corrects liver-only normal/pigment granularity and adds bounded view-dependent diffuse attenuation for wet capsule, rather than only modifying narrow specular lobes. V161.1 reference and other organ branches unchanged. Existing browser and Node test files retained byte-for-byte; thresholds and all three views unchanged. No claim of fixed CI until results.
+
+
+V162.2: inspected actual V162.1 WebKit front, side and inferior views (artifact 15703670377; all 12 applicable workflows passed). Capsule smoother, broad highlight still salmon/white, some fine procedural noise remains. Candidate reduces fine normal/pigment variation, uses warmer muted red-brown base and lower broader wet highlight, less rim. No mesh/light/camera changes. Pin V162.1 using +12 selector; retain original tests and add identical three-angle comparison against V162.1. Visual acceptance pending.
