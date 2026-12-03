@@ -1994,7 +1994,22 @@ function queueIK(e){
     if(target&&zoomMode)solveIK(target);
   });
 }
-function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
+function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{if(t.h===jawHandle){if(jawOpening.value!==t.angle){jawOpening.value=t.angle;syncJoint(false);applyPose();}return;}return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP77: accepted trial projection is exact for the next iteration's initial pose.
+// Do not carry projections across calls, changed targets, or rejected trials.
+function mp77IkPlan(ms,shoulders){
+ const groups=shoulders.filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];
+ for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));
+ for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);
+ const probes=ms.map(m=>{const group=groups.find(g=>g.includes(m));return {m,group:group||[m],order:group?[1,0,2]:[0]};});
+ return {trialModes,order,probes,indices:trialModes.map(m=>ms.indexOf(m))};
+}
+function mp77ProjectionReuse(){
+ let projection=null;
+ return {base(compute){const reused=projection!==null;const value=reused?projection:compute();projection=null;return {value,reused};},accept(value){projection=value;},clear(){projection=null;}};
+}
+
+const mp77Plans=new WeakMap(),mp77Reuse=rigidParams.get('ikProjectionReuse')!=='0',mp77Stats={planHits:0,planBuilds:0,baseProbesSaved:0};window.anatomyIkReuse=()=>({enabled:mp77Reuse,...mp77Stats});
+// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
 function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3){
  const before=modes.map(m=>m.value);
  const restore=()=>{for(const i of restoreOrder)modes[i].value=before[i];};
@@ -2051,12 +2066,7 @@ function mp75ModeAudit(joints){
  return {joints:joints.length,modes,checks,issues,scope:'Configured scalar constraints and reversible probes only; not anatomical range or collision validation.'};
 }
 
-function mp28SolveIK(t){
-  if(t.h===jawHandle){
-    if(jawOpening.value!==t.angle){jawOpening.value=t.angle;syncJoint(false);applyPose();}
-    return;
-  }
-  if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView(),groups=[joints[0].m,joints[6].m].filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);const previousProbe=ikProbe;ikProbe=true;try{for(let n=0;n<4;n++){applyPose();const p=projectIK(t.h.a.now,view),ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=ms.map(m=>{const shoulder=[0,6].map(k=>joints[k].m).find(g=>g.includes(m)),group=shoulder||[m],order=shoulder?[1,0,2]:[0];const probe=mp75Probe(m,group,order,()=>{applyPose();return projectIK(t.h.a.now,view);});return probe?[(probe.value[0]-p[0])/probe.delta,(probe.value[1]-p[1])/probe.delta]:[0,0];});const [u,v]=ikSolve2(J,ex,ey),deltas=trialModes.map(m=>{const i=ms.indexOf(m);return i<0?0:Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v));});const q=mp76TryStep(trialModes,order,deltas,Math.hypot(ex,ey),()=>{applyPose();const p=projectIK(t.h.a.now,view);return Math.hypot(t.x-p[0],t.y-p[1]);});mp76IkStats.trials+=q.trials;if(q.accepted)mp76IkStats.accepted++;else{mp76IkStats.rejected++;break;}}}finally{ikProbe=previousProbe;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
+function mp28SolveIK(t){if(t.h===pelvisHandle){movePelvis(t);syncJoint(false);applyPose();return;}const ms=t.h.m,view=ikView();let plan=mp77Reuse?mp77Plans.get(t.h):null;if(plan&&plan.ms.length===ms.length&&plan.ms.every((m,i)=>m===ms[i]))mp77Stats.planHits++;else{plan={...mp77IkPlan(ms,[joints[0].m,joints[6].m]),ms:ms.slice()};mp77Stats.planBuilds++;if(mp77Reuse)mp77Plans.set(t.h,plan);}const {trialModes,order,probes,indices}=plan,reuse=mp77ProjectionReuse(),previousProbe=ikProbe;ikProbe=true;try{for(let n=0;n<4;n++){const base=reuse.base(()=>{applyPose();return projectIK(t.h.a.now,view);});if(base.reused)mp77Stats.baseProbesSaved++;const p=base.value,ex=t.x-p[0],ey=t.y-p[1];if(Math.hypot(ex,ey)<1.5)break;const J=probes.map(({m,group,order})=>{const probe=mp75Probe(m,group,order,()=>{applyPose();return projectIK(t.h.a.now,view);});return probe?[(probe.value[0]-p[0])/probe.delta,(probe.value[1]-p[1])/probe.delta]:[0,0];});const [u,v]=ikSolve2(J,ex,ey),deltas=indices.map(i=>i<0?0:Math.max(-12,Math.min(12,J[i][0]*u+J[i][1]*v)));let acceptedProjection=null;const q=mp76TryStep(trialModes,order,deltas,Math.hypot(ex,ey),()=>{applyPose();acceptedProjection=projectIK(t.h.a.now,view);return Math.hypot(t.x-acceptedProjection[0],t.y-acceptedProjection[1]);});mp76IkStats.trials+=q.trials;if(q.accepted){mp76IkStats.accepted++;if(mp77Reuse)reuse.accept(acceptedProjection);}else{mp76IkStats.rejected++;break;}}}finally{ikProbe=previousProbe;syncJoint(false);applyPose();for(const f of footLocks)if(f.h===t.h||f.m.some(m=>ms.includes(m)))f.target=f.h.a.now.slice();}}
 ;(()=>{
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a),z=[0,0,0];
 function rot(v,p,a,t){const d=sub(v,p),c=Math.cos(t),s=Math.sin(t),dot=d.reduce((r,x,i)=>r+x*a[i],0);return add(p,add(add(mul(d,c),mul(cross(a,d),s)),mul(a,dot*(1-c))));}
