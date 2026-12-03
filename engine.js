@@ -565,7 +565,7 @@ function mp48LigamentLocalCache(){
  const stats={checks:0,reused:0,misses:0,recorded:0,clears:0,flightReused:0,regionalRevisionReused:0};
  function snapshot(region,fields){
   if(!region||!region.min.every(Number.isFinite)||!region.max.every(Number.isFinite)||!Number.isFinite(region.pad)||fields.some(f=>!f.worldBounds))return null;
-  return {region,fields:fields.map(identity),grids:fields.map(f=>identity(f.d)),quant:fields.map(f=>f.quant),frames:fields.map(f=>JSON.stringify([f.contactOrigin,f.contactAxes,f.o,f.n,f.step,f.worldBounds]))};
+  return {region:{min:region.min.slice(),max:region.max.slice(),pad:region.pad},fields:fields.map(identity),grids:fields.map(f=>identity(f.d)),quant:fields.map(f=>f.quant),frames:fields.map(f=>JSON.stringify([f.contactOrigin,f.contactAxes,f.o,f.n,f.step,f.worldBounds]))};
  }
  function matches(q,query){
   const fields=query(q.region);
@@ -606,16 +606,27 @@ function mp69ContactReusable(report,hadPrior,settling){
  return !!(report&&!hadPrior&&!settling&&!report.temporal?.accepted&&(report.status==='no-local-fields'||report.after?.penetratingSamples===0&&report.after?.unknownSamples===0));
 }
 const mp69StableReuse=mp48bEnabled&&new URLSearchParams(location.search).get('ligamentGeometryWorker')==='3'&&new URLSearchParams(location.search).get('ligamentStableContact')!=='0';
-const mp69Stats={canonicalRecorded:0,canonicalReused:0};
+// MP72: canonical replay preserves the audit, including residual/unknown samples.
+// No temporal prior or accepted temporal blend; exact geometry and local field identity are mandatory.
+function mp72ContactReplayable(report,hadPrior,settling){
+ if(!report||hadPrior||settling||report.temporal?.accepted)return false;
+ if(report.status==='no-local-fields')return true;
+ const a=report.after;
+ return !!a&&Number.isSafeInteger(a.penetratingSamples)&&a.penetratingSamples>=0&&Number.isSafeInteger(a.unknownSamples)&&a.unknownSamples>=0;
+}
+const mp72Enabled=mp69StableReuse&&new URLSearchParams(location.search).get('ligamentCanonicalReplay')!=='0';
+const mp69Stats={canonicalRecorded:0,canonicalReused:0,residualRecorded:0,unknownRecorded:0,residualReused:0,unknownReused:0};
+function mp72Reusable(report,prior,settling){return mp72Enabled?mp72ContactReplayable(report,prior,settling):mp69ContactReusable(report,prior,settling);}
+function mp72Recorded(report){report.canonicalLocalContact=true;mp69Stats.canonicalRecorded++;if(report.after?.penetratingSamples>0)mp69Stats.residualRecorded++;if(report.after?.unknownSamples>0)mp69Stats.unknownRecorded++;}
 function mp48bSignature(b,parts,contact,correction=false,mode=null,N=0,S=0){
  if(!mp48bEnabled||!contact)return JSON.stringify([...parts,contact?c20PoseRevision:null,contact?c20FieldRevision:null]);
  const eligible=!correction&&(mp69StableReuse||!ligamentTemporalHistory.has(b))&&!ligamentSettlePending.has(b);
  const exact=mp69StableReuse&&mode?JSON.stringify([parts,mp61GeometryKey(b,mode,N,S)]):JSON.stringify(parts);
  const q=mp48bCache.key(b,exact,c20PoseRevision,c20FieldRevision,mp48bNear,eligible);
- if(q.report&&ligamentContactReports.get(b)===q.report){q.report.poseRevision=c20PoseRevision;q.report.fieldRevision=c20FieldRevision;q.report.reusedLocalMesh=true;if(q.report.canonicalLocalContact)mp69Stats.canonicalReused++;}
+ if(q.report&&ligamentContactReports.get(b)===q.report){q.report.poseRevision=c20PoseRevision;q.report.fieldRevision=c20FieldRevision;q.report.reusedLocalMesh=true;if(q.report.canonicalLocalContact){mp69Stats.canonicalReused++;if(q.report.after?.penetratingSamples>0)mp69Stats.residualReused++;if(q.report.after?.unknownSamples>0)mp69Stats.unknownReused++;}}
  return q.key;
 }
-window.anatomyLocalLigaments=()=>({enabled:mp48bEnabled,...mp48bCache.stats(),stableCorrected:mp69StableReuse,...mp69Stats,scope:'exact local dependencies; settled canonical corrected results only in mode 3'});
+window.anatomyLocalLigaments=()=>({enabled:mp48bEnabled,...mp48bCache.stats(),stableCorrected:mp69StableReuse,canonicalReplay:mp72Enabled,...mp69Stats,scope:'exact local dependencies; canonical replay preserves residual and unknown audit counts'});
 function ligamentPushFor(b,individual=false,packed=null){
  const a=(b.A||b.path?.[0]).now,z=(b.B||b.path?.at(-1)).now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL','PCL-AL','PCL-PM'].includes(b.id)?14:8);
  const min=a.map((x,k)=>Math.min(x,z[k])),max=a.map((x,k)=>Math.max(x,z[k]));
@@ -644,7 +655,7 @@ function automaticLigamentMesh(b,data,N,S,knownPush=null){
   if(h.previous&&!report.after?.unknownSamples){h.fieldRevision=c20FieldRevision;h.poseRevision=c20PoseRevision;h.time=now;ligamentTemporalHistory.set(b,h);}else ligamentTemporalHistory.delete(b);
   if(report.temporal?.accepted)scheduleLigamentSettle(b);else ligamentSettlePending.delete(b);
  }else{report.status='no-local-fields';ligamentTemporalHistory.delete(b);ligamentSettlePending.delete(b);}
- if(push.contactScopeStats){report.sharedQueryCache=push.contactScopeStats();for(const k of ['hits','misses','vectorHits','vectorMisses','evictions'])mp22ContactStats[k]+=report.sharedQueryCache[k];mp22ContactStats.scopes++;}const canonical=mp69StableReuse&&out!==data&&mp69ContactReusable(report,hadPrior,ligamentSettlePending.has(b));if(canonical){report.canonicalLocalContact=true;mp69Stats.canonicalRecorded++;}ligamentContactReports.set(b,report);if(mp48bEnabled)mp48bCache.record(b,rawPush.queryRegion,rawPush.localFields,report,canonical||!ligamentTemporalHistory.has(b)&&!ligamentSettlePending.has(b)&&(!rawPush.nearCount||(out===data&&report.after?.penetratingSamples===0&&report.after?.unknownSamples===0)));return out;
+ if(push.contactScopeStats){report.sharedQueryCache=push.contactScopeStats();for(const k of ['hits','misses','vectorHits','vectorMisses','evictions'])mp22ContactStats[k]+=report.sharedQueryCache[k];mp22ContactStats.scopes++;}const canonical=mp69StableReuse&&(mp72Enabled||out!==data)&&mp72Reusable(report,hadPrior,ligamentSettlePending.has(b));if(canonical)mp72Recorded(report);ligamentContactReports.set(b,report);if(mp48bEnabled)mp48bCache.record(b,rawPush.queryRegion,rawPush.localFields,report,canonical||!ligamentTemporalHistory.has(b)&&!ligamentSettlePending.has(b)&&(!rawPush.nearCount||(out===data&&report.after?.penetratingSamples===0&&report.after?.unknownSamples===0)));return out;
 }
 window.anatomyLigamentSurfaceReport=()=>{const fields=new Set(shoulderFields.filter(f=>f.id>=0&&f.id<bones.length).map(f=>f.id));const reports=(showJoints&&ligamentAutoContact?ligamentContactVisible:[]).map(({key,b})=>{const r=ligamentContactReports.get(b);return {key,id:b.id||b.name,side:b.side,missingAnchorFields:(b.bones||[]).filter(id=>!fields.has(id)),...(r&&r.poseRevision===c20PoseRevision&&r.fieldRevision===c20FieldRevision?r:{status:'not-currently-audited'})};});return {enabled:ligamentAutoContact,loadedBoneFields:fields.size,totalBones:bones.length,completeFieldCoverage:fields.size===bones.length,remainingModels:reports.filter(r=>r.after?.penetratingSamples>0).length,unknownModels:reports.filter(r=>!r.after||r.after.unknownSamples>0||r.missingAnchorFields.length>0).length,reports,clinicalValidated:false};};
 window.anatomyLigamentAutoContact=(enabled)=>{if(enabled!==undefined){ligamentAutoContact=!!enabled;resetLigamentTemporal();jointDirty=true;render();}const count=new Set(shoulderFields.filter(f=>f.id>=0&&f.id<bones.length).map(f=>f.id)).size;return {enabled:ligamentAutoContact,loadedBoneFields:count,totalBones:bones.length,completeFieldCoverage:count===bones.length,clinicalValidated:false};};
@@ -1118,7 +1129,7 @@ function mp52GetWorker(slot){
    if(showJoints){jointDirty=true;mp51Continue();}return;
   }
   if(q.error||!(q.mesh instanceof Float32Array)||q.mesh.length!==job.size||!q.report){mp52Fail(q.error||'Invalid ligament worker result');return;}
-  const same=job.pose===c20PoseRevision&&job.fields===c20FieldRevision,clear=job.crossEligible&&(!q.history&&(q.report.status==='no-local-fields'||q.report.after?.penetratingSamples===0&&q.report.after?.unknownSamples===0)||mp69StableReuse&&mp69ContactReusable(q.report,job.hadPrior,false));
+  const same=job.pose===c20PoseRevision&&job.fields===c20FieldRevision,clear=job.crossEligible&&(!q.history&&(q.report.status==='no-local-fields'||q.report.after?.penetratingSamples===0&&q.report.after?.unknownSamples===0)||mp69StableReuse&&mp72Reusable(q.report,job.hadPrior,false));
   if(showJoints&&(same||clear)){slot.ready={...job,...q,crossReady:clear};}else{mp48bCache.finish(job.b);mp52Stats.discarded++;}
   if(showJoints){jointDirty=true;mp51Continue();}
  };
@@ -1215,7 +1226,7 @@ function mp52Mesh(b,N,S,signature,make,eligible=true,key=null,geometryMode='band
    if(h){h.fieldRevision=q.fields;h.poseRevision=q.pose;h.time=q.time;ligamentTemporalHistory.set(b,h);}else ligamentTemporalHistory.delete(b);
    if(report.temporal?.accepted)scheduleLigamentSettle(b);else ligamentSettlePending.delete(b);
    if(report.sharedQueryCache){for(const k of ['hits','misses','vectorHits','vectorMisses','evictions'])mp22ContactStats[k]+=report.sharedQueryCache[k];mp22ContactStats.scopes++;}
-   const canonical=mp69StableReuse&&!!h&&mp69ContactReusable(report,q.hadPrior,ligamentSettlePending.has(b));if(canonical){report.canonicalLocalContact=true;mp69Stats.canonicalRecorded++;}ligamentContactReports.set(b,report);if(mp48bEnabled)mp48bCache.record(b,q.region,q.localFields,report,canonical||!h&&!ligamentSettlePending.has(b)&&(report.status==='no-local-fields'||report.after?.penetratingSamples===0&&report.after?.unknownSamples===0));mp52Stats.accepted++;return q.mesh;
+   const canonical=mp69StableReuse&&(mp72Enabled||!!h)&&mp72Reusable(report,q.hadPrior,ligamentSettlePending.has(b));if(canonical)mp72Recorded(report);ligamentContactReports.set(b,report);if(mp48bEnabled)mp48bCache.record(b,q.region,q.localFields,report,canonical||!h&&!ligamentSettlePending.has(b)&&(report.status==='no-local-fields'||report.after?.penetratingSamples===0&&report.after?.unknownSamples===0));mp52Stats.accepted++;return q.mesh;
   }
   mp52Stats.discarded++;
   }
