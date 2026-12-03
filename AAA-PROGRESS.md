@@ -202,3 +202,7 @@ First candidate `6932f4fb`: nine CI workflows passed (modular smoke, stable zoom
 ### Distal IK — second browser failure and canvas hit repair
 
 Candidate `7f6333b8`: 11 active workflows passed; [browser regression](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47044086132) failed. Chromium left hand passed full grip (all five 90 degrees), reopening, radial closure and rotation checks; left foot center was not a canvas hit. Fixed viewport bounds and actual DOM hit selection for distal rings; constrained interactive canvas to stage, added matching overlay rect assertion and exact DOM hit diagnostics; cache prefix grip2. Changes `5eebe5a4`, `89243bca`, `6ebfdc7a`, `db2cf508`. The current main at inspection was `6afb35d7` (two new Body19 tests/workflow, no overlapping changed files). Repeat CI and real iPhone pending; no merge or AAA score changes.
+
+### IK Grip — enlarged distal rings
+
+Branch from `a86acc9d` (5/5 main push workflows successful). Four palm/forefoot ring radii 15 → 22 CSS px (diameter 30 → 44); touch square 44 → 60 CSS px. Preserve elbow/knee/jaw point size and proximal rings; increase distal separation target to 50 CSS px and viewport margin to 32. Existing grip/rotation tests preserved and assert larger geometry and touch size. Commits `285cf442`, `294e5aa6`, `9352df56`; cache grip3. CI and actual iPhone usability pending; no milestone change. Physical round-surface contact not implemented in this batch.
