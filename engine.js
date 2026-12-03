@@ -1959,6 +1959,7 @@ function ikControlLayout(view){
     q.xy=q.anchor;
     if(!q.h.distal)continue;
     const [x,y]=q.anchor;
+    if(x<-15||x>view.w+15||y<-15||y>view.h+15)continue;
     const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
     let best=[clamp(x,view.w),clamp(y,view.h)],bestScore=score(best);
     // Prefer the true projected anchor; otherwise search the nearest free position.
