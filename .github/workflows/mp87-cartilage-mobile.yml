@@ -1,0 +1,52 @@
+name: MP87 cartilage mobile acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'engine.js'
+      - 'renderer.js'
+      - 'tests/mp87-cartilage-mobile.cjs'
+      - 'tests/mp87-cartilage-packing.cjs'
+      - '.github/workflows/mp87-cartilage-mobile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/mp87-cartilage-packing.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Compare skeleton and cartilage mobile motion
+        env:
+          ANATOMY_TEST_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -o pipefail
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/index.html > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/mp87-cartilage-mobile.cjs 2>&1 | tee mp87-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mp87-${{ matrix.browser }}-evidence
+          path: |
+            mp87-browser.log
+            mp87-report/
+            /tmp/anatomy-http.log
