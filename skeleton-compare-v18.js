@@ -139,6 +139,34 @@ async function body4SortEdges(keys,maxKey,pause=async()=>{}){
   }
   return src;
 }
+// Dense wide edge keys encode (a,b) as a*n+b. For sufficiently large
+// meshes, two stable counting passes over endpoints replace three radix
+// passes. Both orders are exactly numeric; no 32-bit key truncation.
+async function body8SortDenseEdges(keys,n,pause=async()=>{}){
+  if(!(keys instanceof Float64Array)||n<=65536||keys.length<4*n)return body4SortEdges(keys,n*n-1,pause);
+  const counts=new Uint32Array(n),scratch=new Float64Array(keys.length);
+  let src=keys,dst=scratch;
+  for(let pass=0;pass<2;pass++){
+    counts.fill(0);
+    for(let i=0;i<src.length;i++){
+      const v=src[i],digit=pass===0?v%n:Math.floor(v/n);
+      counts[digit]++;
+      if((i&2047)===2047)await pause();
+    }
+    let offset=0;
+    for(let d=0;d<n;d++){
+      const count=counts[d];counts[d]=offset;offset+=count;
+      if((d&2047)===2047)await pause();
+    }
+    for(let i=0;i<src.length;i++){
+      const v=src[i],digit=pass===0?v%n:Math.floor(v/n);
+      dst[counts[digit]++]=v;
+      if((i&2047)===2047)await pause();
+    }
+    const tmp=src;src=dst;dst=tmp;await pause();
+  }
+  return src;
+}
 // Body3/4: cooperative, bounded display-only pass. Sorted numeric edge keys
 // avoid the per-edge Map overhead on the dense V38 comparison mesh.
 // Body6: locally oscillating shading versus coherent curvature (heuristic).
@@ -176,7 +204,7 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
     keys[i]=Math.min(a,b)*n+Math.max(a,b);keys[i+1]=Math.min(b,c)*n+Math.max(b,c);keys[i+2]=Math.min(c,a)*n+Math.max(c,a);
     if(i%6144===0)await pause();
   }
-  keys=await body4SortEdges(keys,n*n-1,pause);
+  keys=await body8SortDenseEdges(keys,n,pause);
   const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
   function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
   // Body8: compact sorted edges in place while classifying multiplicity.
@@ -824,5 +852,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys,body14Accept};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body8SortDenseEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys,body14Accept};
 })();
