@@ -50,7 +50,7 @@ async function testIK(name,browser){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await inspectOverlay(page);
-  await page.goto(origin+'/index.html?pelvisProbeAudit=1',{waitUntil:'load',timeout:120000});
+  await page.goto(origin+'/index.html?pelvisProbeAudit=1&mobilePerf=1&gpuBoneLazyPositions=1',{waitUntil:'load',timeout:120000});
   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0);
   assert.equal(await page.evaluate(()=>window.ikOverlay.dot),null);
   await page.locator('#zoom').click();
@@ -176,7 +176,42 @@ async function testIK(name,browser){
   assert.deepEqual((await readPose()).teeth,rest.teeth);
   const audit=await page.evaluate(()=>window.anatomyPelvisProbeAudit());
   assert.equal(audit.length,4);
-  for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
+  for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert(q.scoped.probes<=q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
+  const allIK=await page.evaluate(()=>window.anatomyAllIKProbeAudit());
+  assert.equal(allIK.length,20);
+  for(const q of allIK){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);}
+  const perf=await page.evaluate(()=>window.anatomyIKPerformance());
+  assert(perf.fastFeet,'foot topology no longer supports exact fast path');
+  assert.equal(perf.scopeAnchors[10],1);
+  console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
+  const gpuBeforeChest=await page.evaluate(()=>window.anatomyGpuBones());
+  assert(gpuBeforeChest.enabled&&gpuBeforeChest.lazyCpuPositions,'automatic mobile GPU path unavailable');
+  assert((await page.evaluate(()=>window.anatomyBoneShader())).enabled,'compact bone shader unavailable');
+  assert((await page.evaluate(()=>window.anatomyIKFrameQueue())).unified);
+  await page.evaluate(()=>window.anatomyPerformance(true));
+  const beforeChest=await overlay();
+  const chest=beforeChest.rings[6];
+  await page.evaluate(()=>window.anatomyBenchmarkStart());
+  await page.mouse.move(chest.x,chest.y);await page.mouse.down();
+  for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
+  await page.mouse.up();
+  const chestBenchmark=await page.evaluate(()=>window.anatomyBenchmarkStop());
+  assert(chestBenchmark,'missing chest frame report');
+  const chestPerf=await page.evaluate(()=>window.anatomyIKPerformance());assert(chestPerf.solves>perf.solves);
+  const gpuAfterChest=await page.evaluate(()=>window.anatomyGpuBones());
+  assert.equal(gpuAfterChest.normalWork.restoredPositionTransforms,gpuBeforeChest.normalWork.restoredPositionTransforms,'chest drag must not materialize CPU mesh');
+  assert.equal(gpuAfterChest.normalWork.lastVertexTransforms,0);
+  assert(gpuAfterChest.normalWork.deferredPositionTransforms>gpuBeforeChest.normalWork.deferredPositionTransforms);
+  console.log('CHEST_GPU_WORK '+JSON.stringify({name,before:gpuBeforeChest.normalWork,after:gpuAfterChest.normalWork}));
+  const renderProfile=await page.evaluate(()=>{const p=window.anatomyPerformance();return {stagesMs:p.stagesMs,meanMs:p.meanMs,p95Ms:p.p95Ms,drawCalls:p.render?.boneDrawCalls,submittedTriangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,queue:window.anatomyIKFrameQueue(),palette:window.anatomyGpuBones().palette,dental:window.anatomyGpuDental()};});
+  assert(renderProfile.queue.flushes>0);
+  assert((await page.evaluate(()=>window.anatomyBoneShader())).frames>0);
+  assert.equal(renderProfile.dental.enabled,true,'MP83 mobile default uses rigid dental path');
+   assert(renderProfile.dental.staticBytes>0&&renderProfile.dental.matrixBytes>0&&renderProfile.dental.groups>0,'MP83 actual GPU dental work');
+   console.log('CHEST_RENDER_PROFILE '+JSON.stringify({name,...renderProfile}));
+  await page.evaluate(()=>window.anatomyPerformance(false));
+  console.log('CHEST_IK_FRAME_REPORT '+JSON.stringify({name,benchmark:chestBenchmark,solves:chestPerf.solves-perf.solves}));
+  await clickControl(page,'resetView');
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
   assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
   const pelvis=(await overlay()).rings[5];await drag(pelvis,8);
@@ -247,11 +282,39 @@ async function testIK(name,browser){
   console.log(name+' PASS mobile IK rings/opacity, capture, closest control, jaw/teeth, head and reset'+(cdp?', touch cancellation and pinch on a control':''));
 }
 
+// Same scene, same pointer sequence, same viewport; fresh page per mode. Diagnostic, not real-device acceptance.
+async function compareRenderModes(name,browser){
+ const results=[];
+ for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0'],['direct-bones','boneShader=1&gpuBonePalette=0&boneRigidDirect=1'],['palette-dental','boneShader=1&gpuBonePalette=1&gpuDental=1']]){
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  try{
+   await inspectOverlay(page);await page.goto(origin+'/index.html?mobilePerf=1&gpuBoneLazyPositions=1&'+query,{waitUntil:'load',timeout:120000});
+   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0&&window.anatomyC20Render?.()?.lodReady);
+   await page.locator('#zoom').click();await page.waitForFunction(()=>window.ikOverlay.rings.length===11);
+   const chest=await page.evaluate(()=>window.ikOverlay.rings[6]);
+   await page.evaluate(()=>window.anatomyPerformance(true));await page.evaluate(()=>window.anatomyBenchmarkStart());
+   await page.mouse.move(chest.x,chest.y);await page.mouse.down();
+   for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
+   await page.mouse.up();
+   const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
+   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');results.push({label,...result});
+  }finally{await page.close();}
+ }
+ const explicit=results.find(r=>r.label==='dental'),auto=results.find(r=>r.label==='mobile-auto');
+ assert.equal(auto.triangles,explicit.triangles,'MP83 preserves submitted bone triangles');
+ assert.equal(auto.calls,explicit.calls,'MP83 preserves bone draw calls');
+ const direct=results.find(r=>r.label==='direct-bones'),combined=results.find(r=>r.label==='palette-dental');
+ assert.equal(direct.triangles,auto.triangles,'MP84 preserves submitted bone triangles');
+ assert.equal(direct.calls,auto.calls,'MP84 preserves draw calls');
+ assert.equal(combined.triangles,auto.triangles,'MP84 combined palette preserves triangles');
+ console.log('MP83_RENDER_AB '+JSON.stringify({name,results}));
+}
 (async()=>{
   for(const [name,type] of Object.entries({chromium,webkit})){
     if(process.env.ANATOMY_TEST_BROWSER&&process.env.ANATOMY_TEST_BROWSER!==name)continue;
     const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-    try{await testIK(name,browser);}
+    try{await testIK(name,browser);await compareRenderModes(name,browser);}
     finally{await browser.close();}
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
