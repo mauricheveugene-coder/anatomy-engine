@@ -2451,7 +2451,7 @@ function createPackedCache(){
   builds+=rebuilt;hits+=reused;slices++;maxSliceMs=Math.max(maxSliceMs,clock()-start);
   return {data,full,ranges,rebuilt,reused,pending,readyRanges,readyTriangles};
  }
- return {update,clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes})};
+ return {update,isCurrent(key,size,signature){const i=layout.findIndex(q=>q.key===key&&q.size===size);return i>=0&&signatures[i]===signature;},clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes})};
 }
 
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.

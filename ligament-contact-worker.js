@@ -14,7 +14,20 @@ function mp53WorkerFields(message,prior,limit=24*1024*1024){
  return {fields,next,bytes};
 }
 
-let resident=new Map(),retainedGeometry=null;
+// MP63: retain immutable pre-contact meshes, FIFO bounded by actual bytes and entry count.
+function mp63SeedStore(maxEntries=64){
+ const entries=new Map();let bytes=0;
+ function put(id,mesh,N,S,limit){
+  if(!Number.isSafeInteger(limit)||limit<0||limit>4*1024*1024)throw Error('Invalid seed budget');
+  if(entries.has(id)){bytes-=entries.get(id).mesh.byteLength;entries.delete(id);}
+  while(entries.size&&(bytes+mesh.byteLength>limit||entries.size>=maxEntries)){const k=entries.keys().next().value;bytes-=entries.get(k).mesh.byteLength;entries.delete(k);}
+  if(mesh.byteLength>limit||!limit)return false;
+  entries.set(id,{id,mesh,N,S});bytes+=mesh.byteLength;return true;
+ }
+ function get(id,N,S){const q=entries.get(id);return q&&q.N===N&&q.S===S?q:null;}
+ return {put,get,ids:()=>[...entries.keys()],stats:()=>({entries:entries.size,bytes})};
+}
+let resident=new Map(),retainedGeometry=null;const mp63Seeds=mp63SeedStore();
 function mp60Bounds(mesh){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<mesh.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],mesh[i+k]);max[k]=Math.max(max[k],mesh[i+k]);}return {min,max,size:mesh.length};}
 self.onmessage=({data:m})=>{
  try{
@@ -31,13 +44,14 @@ self.onmessage=({data:m})=>{
    else throw Error('Unknown geometry mode');
    if(mesh.length!==2*(N+1)*S*18||!mesh.every(Number.isFinite))throw Error('Invalid generated ligament mesh');
    const footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
-   if(m.retainMesh){retainedGeometry={id:m.id,mesh,N,S};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints});}else self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
+   if(m.retainMesh){const cached=m.seedLimit>0&&mp63Seeds.put(m.id,mesh,N,S,m.seedLimit);retainedGeometry={id:m.id,mesh,N,S,cached};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints,seedId:cached?m.id:null,seedIds:mp63Seeds.ids()});}else self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
   }
   const lease=retainedGeometry;retainedGeometry=null;
-  const input=m.geometryId!==undefined?(lease?.id===m.geometryId&&lease.N===m.N&&lease.S===m.S?lease.mesh:null):m.mesh;
+  const seed=m.seedId!==undefined?mp63Seeds.get(m.seedId,m.N,m.S):null;
+  const input=m.seedId!==undefined?seed?.mesh:m.geometryId!==undefined?(lease?.id===m.geometryId&&lease.N===m.N&&lease.S===m.S?lease.mesh:null):m.mesh;
   if(m.kind!=='contact'||!Number.isSafeInteger(m.id)||!(input instanceof Float32Array||input instanceof Float64Array)||!Number.isInteger(m.N)||!Number.isInteger(m.S)||!Array.isArray(m.fields))throw Error('Ligament worker request');
   // Preserve the original Array solver arithmetic; quantize only for GPU packing.
-  const mesh=m.arrayInput?Array.from(input):input;
+  const mesh=m.arrayInput?Array.from(input):(seed||lease?.cached&&input===lease.mesh)?input.slice():input;
   const {fields,next}=mp53WorkerFields(m,resident);resident=next;
   const raw=createLigamentContactPush(fields),push=AnatomyLigaments.contactQueryScope(raw),report=m.report,h=m.history||{};
   let out=mesh;

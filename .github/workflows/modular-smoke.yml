@@ -25,3 +25,4 @@ jobs:
       - run: node tests/ligament-geometry-mp59.test.cjs
       - run: node tests/ligament-retained-mp60.test.cjs
       - run: node tests/ligament-revision-mp61.test.cjs
+      - run: node tests/ligament-seed-mp63.test.cjs
