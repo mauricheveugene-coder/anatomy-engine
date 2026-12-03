@@ -178,7 +178,7 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   // Subsequent passes need each distinct edge only. Non-manifold/boundary
   // endpoints are already locked, so cannot contribute to unlocked averaging.
   let visits=0,unique=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(!(locked[a]&&locked[b])&&(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b])))locked[a]=locked[b]=1;keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
   const ring=locked.slice();
   for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;if((i&2047)===2047)await pause();}
   for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;
