@@ -1,0 +1,513 @@
+{
+  "schema": 1,
+  "baseline": "2026-12-03 / MP64",
+  "method": "Fixed 40 equal-weight milestones. Implemented means specific scope present in main, with source evidence reviewed; not verified end-to-end or a percentage of effort. Open includes missing or not-yet-proven items. Experimental paths are counted only where the milestone explicitly describes them. Preserve IDs and denominator; change scope only with explicit user approval and record previous baseline. New implemented status requires current source evidence and reproducible test or documented code inspection. Regressions may reopen tasks.",
+  "tasks": [
+    {
+      "id": "R01",
+      "area": "Графика",
+      "title": "GPU-преобразование костей и группировка матриц (экспериментальный путь с резервом)",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp61PaletteSlots",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "renderer.js",
+          "marker": "bonePaletteEnabled",
+          "reviewedBlob": "25a1097d119a4e83a9bc1c5cf95d1d9b9006a9e6"
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "area": "Графика",
+      "title": "Кэш и отсечение диапазонов геометрии камеры",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "renderer.js",
+          "marker": "cameraBoneRanges(cache",
+          "reviewedBlob": "25a1097d119a4e83a9bc1c5cf95d1d9b9006a9e6"
+        },
+        {
+          "path": "engine.js",
+          "marker": "mp46Cache.positions(i)",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "area": "Графика",
+      "title": "GPU-путь деформации мягких тканей с сохранением контактов",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "R04",
+      "area": "Графика",
+      "title": "Сравнение изображений CPU/GPU и проверка шейдеров на целевом Safari",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "S01",
+      "area": "Скелет и IK",
+      "title": "Точный кэш позы и объединение запросов позы",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp46PoseCache",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp43FlushPose",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "area": "Скелет и IK",
+      "title": "IK-управление и сброс в T-позу с захватом положения стоп",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp28SolveIK",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function resetTPose",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "area": "Скелет и IK",
+      "title": "Проверить и исправить ограничения всех поддерживаемых суставов",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "S04",
+      "area": "Скелет и IK",
+      "title": "Проверить геометрию, крепления и мелкие анатомические детали всего скелета",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "M01",
+      "area": "Мышцы",
+      "title": "Модель активации, упругости сухожилий и коррекции объёма существующих мышц",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function musclePhysics(",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "preserveVolume(m);resolveCollision(m)",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "M02",
+      "area": "Мышцы",
+      "title": "Локальный SDF-поиск и точный кэш постоянных параметров существующих мышц",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp50ResolveMuscle",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp62MuscleRestCache",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "M03",
+      "area": "Мышцы",
+      "title": "Полное покрытие целевых мышечных групп с проверенными креплениями",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "M04",
+      "area": "Мышцы",
+      "title": "Независимая деформация мышц с проверенной межмышечной физикой в реальном времени",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "L01",
+      "area": "Связки и хрящи",
+      "title": "Порционная сборка связок, кэширование и загрузка готовых диапазонов",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp56UploadLigaments",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "ligament-engine.js",
+          "marker": "function createPackedCache",
+          "reviewedBlob": "05020d38c0f58c34687b5ae1d2ca3cf8d86468fa"
+        }
+      ]
+    },
+    {
+      "id": "L02",
+      "area": "Связки и хрящи",
+      "title": "Worker межпозвонковых дисков с проверкой позы и резервом",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp50DiscJobs",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "disc-physics-worker.js",
+          "marker": "AnatomyDiscs.vertices",
+          "reviewedBlob": "3999c25fbd7a2a5f9c102b9ebf6ebc8e9603db3c"
+        }
+      ]
+    },
+    {
+      "id": "L03",
+      "area": "Связки и хрящи",
+      "title": "Точные зависимости локальных хрящевых контактов",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp48ContactDependencies",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "renderer.js",
+          "marker": "packedFrameDependenciesMatch",
+          "reviewedBlob": "25a1097d119a4e83a9bc1c5cf95d1d9b9006a9e6"
+        }
+      ]
+    },
+    {
+      "id": "L04",
+      "area": "Связки и хрящи",
+      "title": "Непрерывное движение связок и хрящей без пропаданий, проверка всех креплений",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "O01",
+      "area": "Органы и другие системы",
+      "title": "Раздельное управление видимостью скелета и органов; органы выключены при старте",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "let showOrgans=false,showAirway=false,showNerves=false",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function syncOrganMaster",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "O02",
+      "area": "Органы и другие системы",
+      "title": "Подтвердить корректное разделение хрящей трахеи и мягких тканей во всех фильтрах",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "O03",
+      "area": "Органы и другие системы",
+      "title": "Завершить целевой состав органов, сосудов, нервов и лимфатической системы",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "O04",
+      "area": "Органы и другие системы",
+      "title": "Проверенная деформация и контакты органов в общей сцене",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "W01",
+      "area": "Многопоточность",
+      "title": "Общий диспетчер с приоритетами и ограничением активных задач",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp55WorkerBudget",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "mp55Budget.tryAcquire('ligament')",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "W02",
+      "area": "Многопоточность",
+      "title": "Независимые слоты связок с проверкой ревизий позы",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp54ContactSlots",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "mp48bCache.current(",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "W03",
+      "area": "Многопоточность",
+      "title": "Декодирование региональных SDF в Worker с резервным алгоритмом",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "sdf-regions.js",
+          "marker": "async function decodeRegion",
+          "reviewedBlob": "ec56d2cbb2b6d518fa7e61515da08e758695a070"
+        },
+        {
+          "path": "sdf-decode-worker.js",
+          "marker": "decodeSdfRegion",
+          "reviewedBlob": "baa4a1b6b910a816570ac4f1fcd0cb97b44e8ad0"
+        }
+      ]
+    },
+    {
+      "id": "W04",
+      "area": "Многопоточность",
+      "title": "Полный диспетчер деформации мышц и органов с приоритетами и отменой",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "A01",
+      "area": "Память и ресурсы",
+      "title": "Потоковая загрузка региональных SDF по запросу",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp50StreamQueue",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "sdf-regions.js",
+          "marker": "while(bytes+size>maxBytes",
+          "reviewedBlob": "ec56d2cbb2b6d518fa7e61515da08e758695a070"
+        }
+      ]
+    },
+    {
+      "id": "A02",
+      "area": "Память и ресурсы",
+      "title": "Учёт и освобождение скрытых производных ресурсов",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp11ReleaseMuscles",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "const mp45Budget=",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "A03",
+      "area": "Память и ресурсы",
+      "title": "Ограниченный кэш SDF в рабочих потоках",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp53GridResidency",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "ligament-contact-worker.js",
+          "marker": "function mp53WorkerFields",
+          "reviewedBlob": "32555f87220518a3d2b3cd96081283d26f2d39c1"
+        }
+      ]
+    },
+    {
+      "id": "A04",
+      "area": "Память и ресурсы",
+      "title": "Длительная проверка потребления памяти и полного жизненного цикла на iPhone",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "P01",
+      "area": "Производительность",
+      "title": "Измерение CPU, интервалов кадров, IK и экспорт отчёта",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "window.anatomyBenchmarkStop=",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp58BenchmarkUI",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "area": "Производительность",
+      "title": "Адаптивный бюджет кадра и ограничение фоновых вычислений",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp58FrameControl",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp58UpdateLimit",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "area": "Производительность",
+      "title": "Воспроизводимый профиль реального iPhone для всех согласованных сцен",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "P04",
+      "area": "Производительность",
+      "title": "Достижение согласованных целевых FPS и p95 времени кадра",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "T01",
+      "area": "Устойчивость",
+      "title": "Регрессионный CI для контроллеров, GPU-палитры и мышечных кэшей",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": ".github/workflows/mp58-frame-budget.yml",
+          "marker": "node tests/mp62-muscle-rest.test.cjs",
+          "reviewedBlob": "769932cad40a83ccedbabf5230253d234b704978"
+        },
+        {
+          "path": "tests/mp62-muscle-rest.test.cjs",
+          "marker": "MP62 muscle rest/packing",
+          "reviewedBlob": "dbb5a974b1d227bbd803a137c3a0b49398d7ef50"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "area": "Устойчивость",
+      "title": "Версионное обновление PWA и резервные пути при ошибках Worker",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "sw.js",
+          "marker": "const CACHE=",
+          "reviewedBlob": "ab15072215dc29a33a8a63881f2b933933cca49b"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp52Fail",
+          "reviewedBlob": "f4264c274cdf589a41bcc3a117aaac4cb4fa453a"
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "area": "Устойчивость",
+      "title": "Полный актуальный browser smoke без блокирующих ошибок",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "T04",
+      "area": "Устойчивость",
+      "title": "Проверить восстановление WebGL, сети и корректность обновления PWA",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "Q01",
+      "area": "Качество и выпуск",
+      "title": "Единый план и общий журнал разработки",
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "AAA-PROGRESS.md",
+          "marker": "## Правило для всех диалогов проекта",
+          "reviewedBlob": "024918f32b914266de6119ca84bf94f899337553"
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "area": "Качество и выпуск",
+      "title": "Аудит коммерческих лицензий всех внешних ресурсов и кода",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "Q03",
+      "area": "Качество и выпуск",
+      "title": "Итоговый анатомический аудит и устранение критических пересечений",
+      "status": "open",
+      "evidence": []
+    },
+    {
+      "id": "Q04",
+      "area": "Качество и выпуск",
+      "title": "Проверенная опубликованная сборка и итоговый приёмочный тест",
+      "status": "open",
+      "evidence": []
+    }
+  ]
+}
