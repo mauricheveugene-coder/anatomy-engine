@@ -280,7 +280,7 @@ async function testIK(name,browser){
 // Same scene, same pointer sequence, same viewport; fresh page per mode. Diagnostic, not real-device acceptance.
 async function compareRenderModes(name,browser){
  const results=[];
- for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0']]){
+ for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0'],['direct-bones','boneShader=1&gpuBonePalette=0&boneRigidDirect=1'],['palette-dental','boneShader=1&gpuBonePalette=1&gpuDental=1']]){
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -293,12 +293,16 @@ async function compareRenderModes(name,browser){
    for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
    await page.mouse.up();
    const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
-   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette');assert.equal(result.dental,label==='dental'||label==='mobile-auto');results.push({label,...result});
+   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');results.push({label,...result});
   }finally{await page.close();}
  }
  const explicit=results.find(r=>r.label==='dental'),auto=results.find(r=>r.label==='mobile-auto');
  assert.equal(auto.triangles,explicit.triangles,'MP83 preserves submitted bone triangles');
  assert.equal(auto.calls,explicit.calls,'MP83 preserves bone draw calls');
+ const direct=results.find(r=>r.label==='direct-bones'),combined=results.find(r=>r.label==='palette-dental');
+ assert.equal(direct.triangles,auto.triangles,'MP84 preserves submitted bone triangles');
+ assert.equal(direct.calls,auto.calls,'MP84 preserves draw calls');
+ assert.equal(combined.triangles,auto.triangles,'MP84 combined palette preserves triangles');
  console.log('MP83_RENDER_AB '+JSON.stringify({name,results}));
 }
 (async()=>{
