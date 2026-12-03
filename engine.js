@@ -157,7 +157,7 @@ function cancelIKDrag(){
   const drag=ikDrag;
   ikDrag=null;
   ikTarget=null;
-  if(drag)releaseCanvasPointer(drag.id);
+  if(drag){mp86ReleaseFeedback(false);releaseCanvasPointer(drag.id);}
 }
 function clearCameraPointers(){
   const ids=[...pointers.keys()];
@@ -187,6 +187,7 @@ c.onpointerdown=e=>{
     pointers.set(ikDrag.id,{x:ikDrag.x,y:ikDrag.y});
     ikDrag=null;
     ikTarget=null;
+    mp86ReleaseFeedback(false);
   }else if(zoomMode&&!pointers.size&&startIK(e))return;
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   c.setPointerCapture(e.pointerId);
@@ -207,6 +208,7 @@ c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
     if(e.type==='pointerup'){
       queueIK(e);
       ikDrag=null;
+      mp86ReleaseFeedback(true);
     }else cancelIKDrag();
   }
   pointers.delete(e.pointerId);
@@ -1951,8 +1953,14 @@ for(const k of [0,3,6,9]){
   const tip=center(mid.ids[0]),base=center(mid.met),p=base.map((v,i)=>(v+tip[i])/2);
   ikHandles.push({a:anchor(mid.met,p),bone:mid.met,r:ikDistalRadius,twist:j.m[0],digits,hand,distal:true,side});
 }
+// MP86: shoulder points at the anatomical glenohumeral pivots. A pivot
+// cannot be translated by rotating its own humerus, so drag existing bounded angles.
+for(const k of [0,6]){
+  const j=joints[k],side=k===0?'left':'right';
+  ikHandles.push({a:anchor(j.ids[0],j.p),bone:j.ids[0],m:j.m.slice(0,2),r:6,point:true,shoulder:k,side});
+}
 ikHandles.push(jawHandle);
-window.anatomyDistalIK=()=>ikHandles.map(h=>({kind:h===jawHandle?'jaw':h.point?'point':h.distal?(h.hand?'hand':'foot'):'ring',side:h.side??null,position:h.a.now.slice(),radius:h.r,touchHalfSize:h.distal?ikDistalTouchHalfSize:ikTouchHalfSize,rotation:h.twist?.value??null,curl:h.distal?h.digits.map(g=>g.m.value):null,fist:h.hand?h.digits[0].fist.value:null}));
+window.anatomyDistalIK=()=>ikHandles.map(h=>({kind:h===jawHandle?'jaw':h.shoulder!==undefined?'shoulder':h.point?'point':h.distal?(h.hand?'hand':'foot'):'ring',side:h.side??null,position:h.a.now.slice(),radius:h.r,touchHalfSize:h.distal?ikDistalTouchHalfSize:ikTouchHalfSize,rotation:h.twist?.value??null,curl:h.distal?h.digits.map(g=>g.m.value):null,fist:h.hand?h.digits[0].fist.value:null}));
 function captureFeet(){for(const f of footLocks)f.target=f.h.a.now.slice();}
 function mp78FootProbeScope(locks,boneCount){
  const byBone=new Array(boneCount),groups=[];let count=0;
@@ -1991,7 +1999,7 @@ if(rigidParams.get('pelvisProbeAudit')==='1')window.anatomyAllIKProbeAudit=()=>{
  const enabled=mp79ScopedIK,angles=joints.map(j=>j.m.map(m=>m.value)),targets=footLocks.map(f=>f.target?.slice()??null),results=[];
  const restore=()=>{joints.forEach((j,i)=>{for(const k of i===0||i===6?[1,0,2]:j.m.map((_,k)=>k))j.m[k].value=angles[i][k];});footLocks.forEach((f,i)=>f.target=targets[i]?.slice()??null);applyPose();};
  const state=()=>({angles:joints.map(j=>j.m.map(m=>m.value)),handles:ikHandles.map(h=>h.a.now.slice()),feet:footLocks.map(f=>f.target?.slice()??null)});
- try{for(const [index,h] of ikHandles.entries()){if(h===pelvisHandle||h===jawHandle||h.distal)continue;for(const [dx,dy] of [[7,5],[-11,13]]){const pair=[];for(const scoped of [false,true]){restore();mp79ScopedIK=scoped;const p=projectIK(h.a.now),before=mp22PoseStats.probes,started=performance.now();solveIK({h,x:p[0]+dx,y:p[1]+dy});pair.push({state:state(),probes:mp22PoseStats.probes-before,elapsedMs:performance.now()-started});}results.push({index,dx,dy,reference:pair[0],scoped:pair[1]});}}return results;}finally{mp79ScopedIK=enabled;restore();}
+ try{for(const [index,h] of ikHandles.entries()){if(h===pelvisHandle||h===jawHandle||h.distal||h.shoulder!==undefined)continue;for(const [dx,dy] of [[7,5],[-11,13]]){const pair=[];for(const scoped of [false,true]){restore();mp79ScopedIK=scoped;const p=projectIK(h.a.now),before=mp22PoseStats.probes,started=performance.now();solveIK({h,x:p[0]+dx,y:p[1]+dy});pair.push({state:state(),probes:mp22PoseStats.probes-before,elapsedMs:performance.now()-started});}results.push({index,dx,dy,reference:pair[0],scoped:pair[1]});}}return results;}finally{mp79ScopedIK=enabled;restore();}
 };
 function constrainPelvisRotation(m,old){const requested=m.value,angles=footLocks.map(f=>f.m.map(a=>a.value));for(let trial=0;trial<5;trial++){m.value=old+(requested-old)*2**(-trial);footLocks.forEach((f,i)=>f.m.forEach((a,j)=>a.value=angles[i][j]));lockFeet();if(footLocks.every(f=>!f.target||Math.hypot(...sub(f.target,f.h.a.now))<5))return;}m.value=old;footLocks.forEach((f,i)=>f.m.forEach((a,j)=>a.value=angles[i][j]));}
 function movePelvis(t){const view=ikView(),p=projectIK(t.h.a.now,view),base=t.h.a.now.slice(),cols=[0,1,2].map(i=>{const q=base.slice();q[i]+=1;const v=projectIK(q,view);return [v[0]-p[0],v[1]-p[1]]});const ex=t.x-p[0],ey=t.y-p[1],den=cols.reduce((v,c)=>v+c[0]*c[0],0)||1;const old=pelvisShift.slice(),angles=footLocks.map(f=>f.m.map(m=>m.value));for(let trial=0;trial<5;trial++){const gain=2**(-trial);pelvisShift=old.map((v,i)=>v+gain*Math.max(-80,Math.min(80,(cols[i][0]*ex+cols[i][1]*ey)/den)));footLocks.forEach((f,i)=>f.m.forEach((m,j)=>m.value=angles[i][j]));lockFeet();if(footLocks.every(f=>!f.target||Math.hypot(...sub(f.target,f.h.a.now))<5))return;}pelvisShift=old;footLocks.forEach((f,i)=>f.m.forEach((m,j)=>m.value=angles[i][j]));}
@@ -2001,7 +2009,7 @@ function ikView(){const w=c.clientWidth,h=c.clientHeight,f=statureFactor(),s=fit
 function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}=v;const x=p[0]*ca+(p[1]+100)*sa,z=-p[0]*sa+(p[1]+100)*ca,y=(p[2]-782.895)*cp-z*sp;const qx=x*cr-y*sr,qy=x*sr+y*cr;return [w/2+qx*f*s*mag+panX,h/2-(-.88+(qy+853.375)*f*2*s/h)*mag*h/2+panY]}
 function ikControlLayout(view){
   const entries=ikHandles.map(h=>({h,anchor:projectIK(h.a.now,view)}));
-  const placed=entries.filter(q=>!q.h.distal).map(q=>q.anchor);
+  const placed=entries.filter(q=>!q.h.distal&&q.h.shoulder===undefined).map(q=>q.anchor);
   const rect=c.getBoundingClientRect();
   // Reserve the larger halo, touch margin and twist marker within the viewport.
   const margin=ikDistalTouchHalfSize+2;
@@ -2010,9 +2018,9 @@ function ikControlLayout(view){
   const inside=(x,y)=>[clamp(x,bounds[0],bounds[2]),clamp(y,bounds[1],bounds[3])];
   // Verify actual DOM hit targets, not merely projected canvas coordinates.
   const accessible=p=>document.elementFromPoint(rect.left+p[0],rect.top+p[1])===c;
-  for(const q of entries){
-    q.xy=q.anchor;
-    if(!q.h.distal)continue;
+  // Lay out legacy controls first so shoulder points cannot displace their hit targets.
+  for(const q of entries)q.xy=q.anchor;
+  for(const q of [...entries.filter(q=>q.h.distal),...entries.filter(q=>q.h.shoulder!==undefined)]){
     const [x,y]=q.anchor;
     if(x<-15||x>view.w+15||y<-15||y>view.h+15)continue;
     const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
@@ -2035,24 +2043,43 @@ function ikControlLayout(view){
   }
   return entries;
 }
+// MP86: feedback repaints only the 2D overlay, never the costly WebGL scene.
+let mp86Feedback=null,mp86FadeFrame=0;
+function mp86FeedbackMode(d){return d.h.distal?(d.distalGesture==='rotate'||(!d.distalGesture&&d.twist)?'rotate':'move'):d.twist?'rotate':'move';}
+function mp86PaintFeedback(){if(!zoomMode||document.hidden||mp70Blocked())return;const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,c.clientWidth,c.clientHeight);drawIK();}
+function mp86SetFeedback(d){if(mp86FadeFrame)cancelAnimationFrame(mp86FadeFrame);mp86FadeFrame=0;mp86Feedback={h:d.h,mode:mp86FeedbackMode(d),until:0};mp86PaintFeedback();}
+function mp86ReleaseFeedback(fade){
+ if(mp86FadeFrame)cancelAnimationFrame(mp86FadeFrame);mp86FadeFrame=0;
+ if(!fade||!mp86Feedback||!zoomMode||document.hidden){mp86Feedback=null;mp86PaintFeedback();return;}
+ mp86Feedback.until=performance.now()+120;
+ const tick=()=>{mp86FadeFrame=0;if(!mp86Feedback)return;if(!zoomMode||document.hidden||performance.now()>=mp86Feedback.until){mp86Feedback=null;mp86PaintFeedback();return;}mp86PaintFeedback();mp86FadeFrame=requestAnimationFrame(tick);};
+ mp86FadeFrame=requestAnimationFrame(tick);
+}
+window.anatomyIKFeedback=()=>({active:!!ikDrag,mode:mp86Feedback?.mode??null,handle:mp86Feedback?ikHandles.indexOf(mp86Feedback.h):null,shoulder:mp86Feedback?.h.shoulder??null});
+window.anatomyShoulderIK=()=>ikHandles.filter(h=>h.shoulder!==undefined).map(h=>({side:h.side,joint:h.shoulder,angles:h.m.map(m=>m.value),position:h.a.now.slice(),radius:h.r}));
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelIKDrag();mp86ReleaseFeedback(false);}});
 function drawIK(){
   const view=ikView(),detailColor=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;
   for(const {h,xy:[x,y],anchor:[ax,ay]} of ikControlLayout(view)){
-    if(h.distal&&Math.hypot(x-ax,y-ay)>2){
+    if((h.distal||h.shoulder!==undefined)&&Math.hypot(x-ax,y-ay)>2){
       ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(x,y);ctx.lineWidth=1;ctx.strokeStyle=detailColor;ctx.stroke();
     }
+    const feedback=mp86Feedback?.h===h?mp86Feedback:null;
+    const alpha=feedback?(feedback.until?Math.max(0,Math.min(1,(feedback.until-performance.now())/120)):1):0;
+    const rgb=feedback?.mode==='rotate'?'255,211,56':'75,190,255';
+    const activeDetail=alpha>0?`rgba(${rgb},${Math.min(1,ringOpacity/60)+(1-Math.min(1,ringOpacity/60))*alpha})`:detailColor;
     ctx.beginPath();
     ctx.arc(x,y,h.r,0,Math.PI*2);
     if(h===jawHandle||h.point){
-      ctx.fillStyle=detailColor;
+      ctx.fillStyle=activeDetail;
       ctx.fill();
       continue;
     }
     ctx.lineWidth=7;
-    ctx.strokeStyle=`rgba(75,190,255,${ringOpacity/100})`;
+    ctx.strokeStyle=alpha>0?`rgba(${rgb},${Math.max(ringOpacity/100,.42*alpha)})`:`rgba(75,190,255,${ringOpacity/100})`;
     ctx.stroke();
     ctx.lineWidth=1;
-    ctx.strokeStyle=detailColor;
+    ctx.strokeStyle=activeDetail;
     ctx.stroke();
     if(h.twist){ctx.beginPath();ctx.arc(x,y,h.r+5,-1.1,-.3);ctx.stroke();}
     ctx.beginPath();ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();
@@ -2068,7 +2095,7 @@ function startIK(e){
     if(d<=h.r+9||inTouchSquare){
       // A visible distal rim is selectable even inside the large wrist/ankle touch disk.
       // Preserve priority for exact centers, including hinge points and chin.
-      const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=8?Math.abs(d-h.r)-20:d;
+      const candidate=d<=7?d-100:h.shoulder!==undefined?d+100:h.distal&&Math.abs(d-h.r)<=8?Math.abs(d-h.r)-20:d;
       if(candidate<score){best=h;dist=d;score=candidate;bestXY=[cx,cy];}
     }
   }
@@ -2090,13 +2117,25 @@ function startIK(e){
     // Give the full opening range at least 44 CSS px of vertical travel at fit zoom.
     ikDrag.degreesPerPixel=(jawOpening.hi-jawOpening.lo)/Math.max(2*ikTouchHalfSize,44*view.f*view.s*view.mag);
   }
+  if(best.shoulder!==undefined){
+    ikDrag.startX=e.clientX;ikDrag.startY=e.clientY;ikDrag.startShoulder=best.m.map(m=>m.value);
+    const other=ikHandles.find(h=>h.shoulder!==undefined&&h!==best),otherX=other?projectIK(other.a.now,view)[0]:cx;
+    ikDrag.shoulderSide=Math.sign(cx-otherX)||(best.side==='left'?1:-1);
+  }
   c.setPointerCapture(e.pointerId);
+  mp86SetFeedback(ikDrag);
   return true;
 }
 function queueIK(e){
   const d=ikDrag,deltaY=e.clientY-d.y;
   if(e.clientX===d.x&&!deltaY)return;
   d.x=e.clientX;d.y=e.clientY;
+  if(d.h.shoulder!==undefined){
+    const [flex,abduction]=d.h.m;
+    abduction.value=d.startShoulder[1]-(d.y-d.startY)*.8;
+    flex.value=d.startShoulder[0]+(d.x-d.startX)*d.shoulderSide*.8;
+    syncJoint(false);schedulePose(false);return;
+  }
   if(d.h.distal){
     const rect=c.getBoundingClientRect(),x=d.x-rect.left-d.cx,y=d.y-rect.top-d.cy;
     const radius=Math.hypot(x,y),angle=Math.atan2(y,x);
@@ -2107,6 +2146,7 @@ function queueIK(e){
       const arc=Math.abs(da)*Math.max(d.startRadius,8);
       if(Math.max(arc,Math.abs(dr))<3)return;
       d.distalGesture=radial<0&&radius<d.startRadius*.55?'radial':arc>Math.abs(dr)?'rotate':'radial';
+      mp86SetFeedback(d);
     }
     if(d.distalGesture==='rotate'){
       // atan2 is unstable around the center; reacquire angle without a discontinuity.
