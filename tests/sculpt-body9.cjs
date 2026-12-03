@@ -47,5 +47,17 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
  assert(S.body10Strength(0,higher,adj,profile)<=profile.strength);
  assert.equal(S.body10Strength(0,new Float64Array([-.05,.01,.01,.01,.01]),adj,profile),0);
  assert.equal(S.body10Strength(0,new Float64Array([.05,NaN,.01,.01,.01]),adj,profile),0);
+ // Body11: disjoint surfaces, swept contact, incident faces and cancellation.
+ const pts=[[0,0,0],[1,0,0],[0,1,0],[0,0,.02],[1,0,.02],[0,1,.02]];
+ const faces=[{ids:[0,1,2]},{ids:[3,4,5]}],grid=new Map([['0,0,0',[0,1]]]);
+ const candidate=pts.map(p=>p.slice());candidate[0][2]=.01;
+ assert.equal(await S.body11CheckSelfContact(faces,pts,candidate,new Set([0]),grid,4,async()=>{}),null);
+ candidate[0][2]=.03;
+ assert.equal(await S.body11CheckSelfContact(faces,pts,candidate,new Set([0]),grid,4,async()=>{}),'self-contact-risk');
+ const bounds=S.body11SweptBounds(faces[0].ids,pts,candidate);
+ assert.equal(S.body11ContactRisk([0,1,2],[0,4,5],bounds,bounds),false);
+ const abort=new Error('cancel');await assert.rejects(S.body11CheckSelfContact(faces,pts,candidate,new Set([0]),grid,4,async()=>{throw abort}),e=>e===abort);
+ assert.equal(pts[0][2],0);
+ console.log('BODY11 swept self-contact fixtures passed');
  console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
