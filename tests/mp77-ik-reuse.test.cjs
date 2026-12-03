@@ -17,7 +17,7 @@ const elbow=mode(0,140),h={m:[f,a,w,elbow],a:{now:[0,0]}},pelvisHandle={},footLo
 function applyPose(){if(ikProbe)probes++;else commits++;const r=Math.PI/180,u=f.value*r,v=a.value*r,z=(f.value+elbow.value)*r;h.a.now=[Math.cos(u)*50+Math.cos(z)*30+Math.sin(v)*20,Math.sin(u)*50+Math.sin(z)*30+Math.sin(w.value*r)*10];}
 const ikView=()=>null,projectIK=p=>p.slice(),syncJoint=()=>{};
 `+solver+`
-return {run(target){mp28SolveIK({h,x:target[0],y:target[1]});return {angles:h.m.map(m=>m.value),position:h.a.now.slice(),accepted:mp76IkStats.accepted,rejected:mp76IkStats.rejected,trials:mp76IkStats.trials};},stats:()=>({probes,commits,...mp77Stats})};`);
+return {run(target,context=null){mp28SolveIK({h,x:target[0],y:target[1]},context);return {angles:h.m.map(m=>m.value),position:h.a.now.slice(),accepted:mp76IkStats.accepted,rejected:mp76IkStats.rejected,trials:mp76IkStats.trials};},stats:()=>({probes,commits,...mp77Stats})};`);
 const old=make(false),fast=make(true);
 let checks=0;
 for(let i=0;i<200;i++){
@@ -27,3 +27,19 @@ for(let i=0;i<200;i++){
 const a=old.stats(),b=fast.stats();
 assert.equal(a.probes-b.probes,b.baseProbesSaved);assert(b.baseProbesSaved>0);assert.equal(a.commits,b.commits);assert.equal(b.planBuilds,1);assert.equal(b.planHits,199);
 console.log('MP77 IK equivalence:',checks,'target sequences;',a.probes,'->',b.probes,'kinematic probes; exact final angles, projected points and trial counts (synthetic)');
+
+ // MP87: the original solver still accepts a single argument; an explicit scoped
+ // context can avoid only unchanged commits, not accepted motion.
+const reference=make(true),candidate=make(true),noop={eligible:0,skippedCommits:0,changedCommits:0};
+let current=reference.run([55,15]);assert.deepEqual(candidate.run([55,15]),current);
+for(let i=0;i<80;i++){
+ const goal=i%2===0?current.position.slice():[Math.sin(i*.27)*140,Math.cos(i*.19)*100];
+ const beforeRef=reference.stats(),beforeFast=candidate.stats(),skips=noop.skippedCommits;
+ current=reference.run(goal);
+ assert.deepEqual(candidate.run(goal,noop),current,'MP87 exact solver state '+i);
+ assert.equal(reference.stats().probes-beforeRef.probes,candidate.stats().probes-beforeFast.probes);
+ if(i%2===0){assert.equal(candidate.stats().commits-beforeFast.commits,0);assert.equal(noop.skippedCommits-skips,1);}
+ else assert.equal(candidate.stats().commits-beforeFast.commits,1-(noop.skippedCommits-skips));
+}
+assert.equal(noop.eligible,80);assert(noop.changedCommits>0);assert(noop.skippedCommits>=40);
+console.log('MP87 optional solver context: 80 exact sequences; '+noop.skippedCommits+' skipped commits, '+noop.changedCommits+' full commits (synthetic)');
