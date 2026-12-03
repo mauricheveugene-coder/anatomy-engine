@@ -62,11 +62,35 @@ function packVertices(v,ix){
     for(let k=0;k<3;k++){const j=ix[i+k]*6+3;out[j]+=x;out[j+1]+=y;out[j+2]+=z}
   }
   for(let i=3;i<out.length;i+=6){const n=Math.hypot(out[i],out[i+1],out[i+2])||1;out[i]/=n;out[i+1]/=n;out[i+2]/=n}
+// Smooth high-frequency scan/voxel normal noise once at upload, not per frame.
+  // Never move positions, cross bone boundaries or alter collision geometry.
+  if(n>=256){
+    const base=new Float32Array(n*3),cur=new Float32Array(n*3),sum=new Float32Array(n*3),weight=new Float32Array(n);
+    for(let i=0;i<n;i++)for(let k=0;k<3;k++)base[i*3+k]=cur[i*3+k]=out[i*6+3+k];
+    function edge(i,j){
+      const a=i*3,b=j*3,d=base[a]*base[b]+base[a+1]*base[b+1]+base[a+2]*base[b+2];
+      if(d<0.25)return;
+      const w=0.25+0.75*d;
+      weight[i]+=w;weight[j]+=w;
+      for(let k=0;k<3;k++){sum[a+k]+=w*cur[b+k];sum[b+k]+=w*cur[a+k]}
+    }
+    const passes=n>=10000?6:3;
+    for(let pass=0;pass<passes;pass++){
+      sum.fill(0);weight.fill(0);
+      for(let f=0;f<ix.length;f+=3){const a=ix[f],b=ix[f+1],c=ix[f+2];edge(a,b);edge(b,c);edge(c,a)}
+      for(let i=0;i<n;i++){
+        const a=i*3,w=weight[i];if(w<=0)continue;
+        let x=0.15*base[a]+0.85*sum[a]/w,y=0.15*base[a+1]+0.85*sum[a+1]/w,z=0.15*base[a+2]+0.85*sum[a+2]/w;
+        const l=Math.hypot(x,y,z);if(l>1e-8){cur[a]=x/l;cur[a+1]=y/l;cur[a+2]=z/l}
+      }
+    }
+    for(let i=0;i<n;i++)for(let k=0;k<3;k++)out[i*6+3+k]=cur[i*3+k];
+  }
   return out;
 }
 function program(gl,original){
-  const vs='attribute vec3 pos,norm;uniform mat3 basis;uniform vec3 offset;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying float light;void main(){vec3 v=basis*pos+offset;vec3 nn=basis*norm;float x=v.x*rot.x+(v.y+100.0)*rot.y;float z=-v.x*rot.y+(v.y+100.0)*rot.x;float y=v.z-782.895;vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x);q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x);gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(nn.x*rot.x+nn.y*rot.y,nn.z,-nn.x*rot.y+nn.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}';
-  const fs='precision mediump float;uniform vec3 tint;varying float light;void main(){gl_FragColor=vec4(tint*light,1.0);}';
+  const vs='attribute vec3 pos,norm;uniform mat3 basis;uniform vec3 offset;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying vec3 surfaceNormal;void main(){vec3 v=basis*pos+offset;vec3 nn=basis*norm;float x=v.x*rot.x+(v.y+100.0)*rot.y;float z=-v.x*rot.y+(v.y+100.0)*rot.x;float y=v.z-782.895;vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x);q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x);gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(nn.x*rot.x+nn.y*rot.y,nn.z,-nn.x*rot.y+nn.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);surfaceNormal=n;}';
+  const fs='precision mediump float;uniform vec3 tint;varying vec3 surfaceNormal;void main(){vec3 n=normalize(surfaceNormal);float key=abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));float fill=abs(dot(n,normalize(vec3(0.7,0.2,0.5))));float light=0.62+0.29*key+0.09*fill;gl_FragColor=vec4(tint*light,1.0);}';
   const p=gl.createProgram();assert(p,'WebGL: программа не создана');const shaders=[];
   try{for(const [kind,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(kind);assert(s,'WebGL: шейдер не создан');shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);assert(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s)||'Ошибка шейдера');gl.attachShader(p,s)}
     const pos=gl.getAttribLocation(original,'pos'),norm=gl.getAttribLocation(original,'norm');
