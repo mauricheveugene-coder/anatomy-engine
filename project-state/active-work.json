@@ -833,6 +833,90 @@
         }
       },
       "mergeable": true
+    },
+    {
+      "pr": 154,
+      "title": "Organs (Движок органов) — V159 exterior-only heart",
+      "head": "104ac1e8889b1f6c3ba3db9a44f20c630bd27dad",
+      "branch": "organs-heart-v159-exterior",
+      "base": "50aa93b33621190f868eb3d96b199839f859ab71",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/154",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47089483219,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47089483273,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47089483216,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47089483293,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47089483218,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47089483255,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47089483254,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47089483185,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47089483178,
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ],
+      "previousEvidence": {
+        "head": "32912b410a0fea90a135ddab90a306d99f353dc0",
+        "runs": [
+          {
+            "id": 47089098205,
+            "name": "Modular smoke tests",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47089098052,
+            "name": "Main stable zoom verification",
+            "status": "completed",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      "next": "Verify exact-head CI; if failures diagnose and fix, then review visual fit and contacts, merge only after required gates; no inner lumens or chambers."
     }
   ],
   "openPRs": [
