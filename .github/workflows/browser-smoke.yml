@@ -20,4 +20,5 @@ jobs:
       - run: |
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
           node tests/ligament-worker-browser.cjs
+          node tests/ligament-app-browser.cjs
           node tests/browser-smoke.cjs

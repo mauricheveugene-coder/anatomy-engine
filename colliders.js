@@ -19,10 +19,10 @@ function sdfWorldBounds(f){
 // Exact per-field frame cache: never approximate a moved collider or omit candidates.
 function refreshSdfFrame(f,cache,force=false){
  const frame=f.frame,origin=frame[0].now,old=cache.get(f),step=f.step||2;
- let same=!force&&!!old&&f.contactOrigin===origin&&f.contactAxes===old.axes&&f.worldBounds===old.bounds&&Object.is(step,old.step)&&old.coords.length===frame.length*3;
+ let same=!force&&!!old&&f.contactAxes===old.axes&&f.worldBounds===old.bounds&&Object.is(step,old.step)&&old.coords.length===frame.length*3;
  if(same){outer:for(let i=0;i<frame.length;i++){const p=frame[i].now;for(let k=0;k<3;k++)if(!Object.is(p[k],old.coords[i*3+k])){same=false;break outer;}}}
  if(same)for(let k=0;k<3;k++)if(!Object.is(f.o[k],old.o[k])||!Object.is(f.n[k],old.n[k])){same=false;break;}
- if(same)return false;
+ if(same){f.contactOrigin=origin;return false;}
  f.contactOrigin=origin;f.contactAxes=frame.slice(1).map(a=>a.now.map((v,k)=>v-origin[k]));f.worldBounds=sdfWorldBounds(f);
  const entry=old&&old.coords.length===frame.length*3?old:{coords:new Float64Array(frame.length*3),o:new Float64Array(3),n:new Float64Array(3)};
  for(let i=0;i<frame.length;i++)for(let k=0;k<3;k++)entry.coords[i*3+k]=frame[i].now[k];
@@ -56,11 +56,21 @@ function createSdfBroadPhase(){
  return {refresh,query,stats:()=>({...stats,fields:fields.length,refitsSinceBuild,qualityRatio:buildCost>0&&Number.isFinite(treeCost)?treeCost/buildCost:null})};
 }
 
+// MP65: exact point query, preserve field order (including equal push magnitudes).
+function mp65LigamentCandidates(near,threshold=12){
+ const valid=f=>f.worldBounds?.length===3&&f.worldBounds.every(q=>q.length===2&&q.every(Number.isFinite)&&q[0]<=q[1]);
+ // Missing or malformed bounds retain the original exhaustive path.
+ const indexed=near.length>=threshold&&near.every(valid),tree=indexed?createSdfBroadPhase():null;
+ if(tree)tree.refresh(near);
+ let queries=0,candidates=0;
+ return {query(p){queries++;const q=tree&&p.length===3&&p.every(Number.isFinite)?tree.query(p,p):near;candidates+=q.length;return q;},stats:()=>({indexed,queries,candidates,baseline:queries*near.length})};
+}
 // MP52: identical SDF contact callback on main and worker threads.
 function createLigamentContactPush(near,individual=false){
+ const candidates=mp65LigamentCandidates(near);
  const push=p=>{
   let best=null,mag=0;
-  for(const f of near){
+  for(const f of candidates.query(p)){
    if(!sdfContainsWorld(f,...p))continue;
    const v=sdfPush(f,...p,undefined,-.5);if(!v||v.length!==3||!Array.from(v).every(Number.isFinite))continue;
    const n=Math.hypot(...v);if(n>mag){mag=n;best=Array.from(v);}
@@ -68,7 +78,7 @@ function createLigamentContactPush(near,individual=false){
   return best;
  }; push.penetration=p=>{
   let depth=0;
-  for(const f of near){
+  for(const f of candidates.query(p)){
    if(!sdfContainsWorld(f,...p))continue;
    const d=sdfWorldSample(f,...p);
    if(Number.isFinite(d))depth=Math.max(depth,-d-0.5);
@@ -86,5 +96,5 @@ function createLigamentContactPush(near,individual=false){
   const n=Math.hypot(...gradient);return n>1e-8?gradient.map(x=>x/n):null;
  };
  function ownerDistance(f,p){if(!f||!sdfContainsWorld(f,...p))return null;const d=sdfWorldSample(f,...p);return Number.isFinite(d)?d:null;}
- push.individual=individual;push.nearCount=near.length;push.localFields=near;return push;
+ push.individual=individual;push.nearCount=near.length;push.localFields=near;push.broadPhaseStats=candidates.stats;return push;
 }

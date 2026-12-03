@@ -27,3 +27,4 @@ jobs:
       - run: node tests/ligament-revision-mp61.test.cjs
       - run: node tests/ligament-seed-mp63.test.cjs
       - run: node tests/ligament-pipeline-mp64.test.cjs
+      - run: node tests/ligament-spatial-mp65.test.cjs
