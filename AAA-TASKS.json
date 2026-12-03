@@ -523,8 +523,47 @@
       "id": "T04",
       "area": "Устойчивость",
       "title": "Проверить восстановление WebGL, сети и корректность обновления PWA",
-      "status": "open",
-      "evidence": []
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "engine.js",
+          "marker": "function mp70Recovery(",
+          "reviewedBlob": "1404a3ddfabc72d453cc207079b1c9ce9f4d40c4"
+        },
+        {
+          "path": "update.js",
+          "marker": "initialController=controller",
+          "reviewedBlob": "cef075798ff19b4d92c42ddf9ec295bded5a83e4"
+        },
+        {
+          "path": "sw.js",
+          "marker": "Network unavailable; requested asset is not cached",
+          "reviewedBlob": "ec3da4cfc6260c5d88331c19e6da98b63370fefa"
+        },
+        {
+          "path": "tests/mp71-pwa-lifecycle.cjs",
+          "marker": "MP73 actual transport outage cache and reload passed",
+          "reviewedBlob": "cad40683f596f2fa35cf93e502da1334b228ab90"
+        }
+      ],
+      "validation": {
+        "commit": "2f1b66b185a5cf88a7d2b0945e7f44435e60cdd4",
+        "runs": [
+          {
+            "runId": 47027839256,
+            "jobId": 143985081190,
+            "conclusion": "success",
+            "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47027839256"
+          },
+          {
+            "runId": 47027839188,
+            "jobId": 143985081137,
+            "conclusion": "success",
+            "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47027839188"
+          }
+        ],
+        "scope": "Chromium/WebKit real WebGL context loss, recovery and restart, real HTTP transport outage cache/reload, failed installation rollback, manual busy-aware update, first claim and offline deferral; PWA test uses production scripts and sentinel asset fixture. WebKit offline emulation asset fetch previously failed; actual socket outage passed. No claim all lazy assets work offline or real iPhone verified."
+      }
     },
     {
       "id": "Q01",
