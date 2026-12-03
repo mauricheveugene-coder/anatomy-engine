@@ -5,6 +5,9 @@ on:
     paths:
       - 'engine.js'
       - 'renderer.js'
+      - 'organ-engine.js'
+      - 'soft-tissue-engine.js'
+      - 'tests/mp88-airway-exact.cjs'
       - 'tests/mp87-cartilage-mobile.cjs'
       - 'tests/mp87-cartilage-packing.cjs'
       - '.github/workflows/mp87-cartilage-mobile.yml'
@@ -27,6 +30,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/mp87-cartilage-packing.cjs
+      - run: node tests/mp88-airway-exact.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Compare skeleton and cartilage mobile motion
