@@ -4,6 +4,11 @@ const {performance}=require('node:perf_hooks');
 globalThis.crypto??=require('node:crypto').webcrypto;
 const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')();
 const B=process.env.BODY8_BASELINE?new Function(fs.readFileSync(process.env.BODY8_BASELINE,'utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
+// Pinned predecessor: compare the new kernels against the immediate prior release
+// in the same CI process, separately from the original Body7 baseline.
+const previousSha='0a1e5592cca3cb63e5851b0f5f54f89730b2c8dc';
+const previousSource=process.env.BODY8_PREVIOUS?fs.readFileSync(process.env.BODY8_PREVIOUS,'utf8'):process.env.GITHUB_ACTIONS==='true'?require('node:child_process').execFileSync('git',['show',previousSha+':skeleton-compare-v18.js'],{encoding:'utf8'}):null;
+const P=previousSource?new Function(previousSource+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
 const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
 const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRenderer;')();
 (async()=>{
@@ -16,7 +21,8 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
  const pack=await S.parsePack(new Blob([bytes]),bones,fingerprint);
  const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
  const display=S.displayEntries(pack,v,bones,indices),bounds=S.body3Bounds(display.entries);
- const rows=[],excluded=[];
+ const rows=[],excluded=[],targetInputs=[];
+ const targets=new Set(['Sternum','Left hip bone','Right hip bone','Left tenth rib','Right ninth rib']);
  const compareFirst=(i)=>i%2===0;
  const timeAsync=async(fn)=>{const t=performance.now();const value=await fn();return {value,ms:performance.now()-t};};
  for(let i=0;i<display.entries.length;i++){
@@ -26,6 +32,7 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
   const baseline=p.slice(),idx=e.ix.slice();
   let current=p;
   const shaft=S.bodyShaftNormals(e.label,current,e.ix);if(shaft)current=shaft.packed;
+  const geometryInput=current;
   const geometryRun=()=>timeAsync(()=>S.body3Geometry(e,current,display.entries,bounds,i));
   const baselineGeometryRun=()=>timeAsync(()=>B.body3Geometry(e,current,display.entries,bounds,i));
   let before=null;if(B&&compareFirst(i))before=await baselineGeometryRun();
@@ -52,6 +59,7 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
   // Exclude the baseline kernel and comparison overhead from candidate time.
   const normalMs=normalKernelMs===null?performance.now()-u:contactMaskMs+normalKernelMs;
 
+  if(P&&targets.has(e.label)&&mask)targetInputs.push({e,i,geometryInput,normalInput:current,mask});
   if(n.packed){const q=await S.body7MeshAudit(current,n.packed,e.ix,async()=>{},mask);assert(q&&q.moved===0&&q.protectedChanges===0);current=n.packed;}
   const audit=await S.body7MeshAudit(baseline,current,e.ix);
   assert(audit&&audit.flipped===0&&audit.degenerateAfter<=audit.degenerateBefore);
@@ -63,5 +71,28 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
  if(B)assert(rows.every(r=>Number.isFinite(r.baselineGeometryMs)),'Missing geometry baseline');
  const paired=(candidate,baseline)=>{const sample=rows.filter(r=>Number.isFinite(r[candidate])&&Number.isFinite(r[baseline]));const candidateMs=sample.reduce((a,r)=>a+r[candidate],0),baselineMs=sample.reduce((a,r)=>a+r[baseline],0);return {count:sample.length,candidateMs,baselineMs,reductionPct:baselineMs>0?100*(1-candidateMs/baselineMs):null};};
  const summary={audited:rows.length,excluded:excluded.length,geometry:paired('geometryMs','baselineGeometryMs'),normalKernel:paired('normalKernelMs','baselineNormalMs'),normalBudgetSkipped:rows.filter(r=>r.normal==='budget').length};
- console.log(JSON.stringify({asset:path,sha256:digest,bytes:bytes.length,sourceFingerprint:fingerprint,rawVertices:pack.nv,rawIndices:pack.ni,displayVertices:display.nv,displayIndices:display.ni,protectedCount:display.protectedCount,rows,excluded,summary,limitations:['Offline single-pass wall-clock measurements, not iPhone FPS; kernel comparisons exclude contact mask; alternating order reduces order bias but is not a controlled repeated benchmark','No runtime cancellation or render verification','No AAA acceptance']},null,2));
+ const repeated=[];
+ if(P){
+  assert.equal(targetInputs.length,targets.size,'Missing repeated benchmark target');
+  const median=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
+  const bench=async(candidate,previous,label)=>{
+   const warmA=await candidate(),warmB=await previous();assert.deepEqual(warmA,warmB,label+' warmup');
+   const a=[],b=[];
+   for(let j=0;j<5;j++){
+    let A,B;
+    if(j%2===0){B=await timeAsync(previous);A=await timeAsync(candidate);}
+    else {A=await timeAsync(candidate);B=await timeAsync(previous);}
+    assert.deepEqual(A.value,B.value,label+' iteration '+j);
+    a.push(A.ms);b.push(B.ms);
+   }
+   const candidateMedianMs=median(a),previousMedianMs=median(b);
+   return {candidateMs:a,previousMs:b,candidateMedianMs,previousMedianMs,reductionPct:previousMedianMs>0?100*(1-candidateMedianMs/previousMedianMs):null};
+  };
+  for(const {e,i,geometryInput,normalInput,mask} of targetInputs){
+   const geometry=await bench(()=>S.body3Geometry(e,geometryInput,display.entries,bounds,i),()=>P.body3Geometry(e,geometryInput,display.entries,bounds,i),e.label+' geometry');
+   const normal=await bench(()=>S.body5Normals(e.label,normalInput,e.ix,async()=>{},mask),()=>P.body5Normals(e.label,normalInput,e.ix,async()=>{},mask),e.label+' normals');
+   repeated.push({label:e.label,geometry,normal});
+  }
+ }
+ console.log(JSON.stringify({asset:path,sha256:digest,bytes:bytes.length,sourceFingerprint:fingerprint,rawVertices:pack.nv,rawIndices:pack.ni,displayVertices:display.nv,displayIndices:display.ni,protectedCount:display.protectedCount,rows,excluded,summary,repeatedBenchmark:{previousSha,iterations:5,warmupPairs:1,rows:repeated},limitations:['Offline single-pass wall-clock measurements, not iPhone FPS; kernel comparisons exclude contact mask; aggregate is single-pass; targeted repeatedBenchmark uses five paired runs with warmup, alternating order and identical inputs','No runtime cancellation or render verification','No AAA acceptance']},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1;});
