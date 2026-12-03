@@ -9,6 +9,33 @@ const {openGroup,clickControl}=require('./panel-controls.cjs');
  await page.waitForFunction(()=>window.anatomyLigamentQueue().pending===0&&window.anatomyLigamentQueue().readyTriangles===3280&&window.anatomyLigamentGeometryWorker().accepted>0,{},{timeout:120000});
  const before=await page.evaluate(()=>({worker:window.anatomyLigamentWorker(),geometry:window.anatomyLigamentGeometryWorker(),pipeline:window.anatomyLigamentPipeline(),queue:window.anatomyLigamentQueue()}));
  assert(before.worker.enabled&&!before.worker.failed);assert(before.geometry.retainedJobs>0);assert(before.queue.readyTriangles===3280);
+ // Record continuity under real continuous slider motion, not only a static mesh.
+ const motionResults=[];
+ for(const [joint,label,angles] of [[13,'remote jaw',[25,0]],[4,'knee A',[35,0]],[10,'knee B',[35,0]]]){
+  const supported=await page.evaluate(([j,values])=>{const m=window.anatomyJointSpec()[j]?.m[0];return !!m&&values.every(v=>v>=m.lo&&v<=m.hi);},[joint,angles]);
+  assert(supported,'diagnostic motion must be supported: '+label);
+  const data=await page.evaluate(async({joint,label,angles})=>{
+   const sel=document.getElementById('joint'),motion=document.getElementById('motion'),bend=document.getElementById('bend');
+   sel.value=String(joint);sel.dispatchEvent(new Event('change',{bubbles:true}));motion.value='0';motion.dispatchEvent(new Event('change',{bubbles:true}));
+   let active=true,minReady=3280,frames=0,partial=0,missing=0,maxPending=0,previous=null,maxFrameGapMs=0;
+   const start=performance.now();window.anatomyBenchmarkStart();
+   const sample=t=>{if(!active)return;const q=window.anatomyLigamentQueue();frames++;minReady=Math.min(minReady,q.readyTriangles);maxPending=Math.max(maxPending,q.pending);if(q.readyTriangles<3280)partial++;if(q.readyTriangles===0)missing++;if(previous!==null)maxFrameGapMs=Math.max(maxFrameGapMs,t-previous);previous=t;requestAnimationFrame(sample);};
+   requestAnimationFrame(sample);
+   try{
+    for(const angle of angles){
+     bend.value=String(angle);bend.dispatchEvent(new Event('input',{bubbles:true}));
+     const deadline=performance.now()+30000;
+     await new Promise((resolve,reject)=>{const tick=()=>{if(window.anatomyJointValue(joint,0)===angle){resolve();return;}if(performance.now()>deadline){reject(Error('Motion timeout '+label+' '+angle));return;}requestAnimationFrame(tick);};tick();});
+    }
+    const deadline=performance.now()+60000;
+    await new Promise((resolve,reject)=>{const tick=()=>{const q=window.anatomyLigamentQueue();if(q.pending===0&&q.readyTriangles===3280){resolve();return;}if(performance.now()>deadline){reject(Error('Ligament recovery timeout '+label));return;}requestAnimationFrame(tick);};tick();});
+   }finally{active=false;}
+   const benchmark=window.anatomyBenchmarkStop();
+   return {label,frames,minReady,partialFrames:partial,missingFrames:missing,maxPending,maxFrameGapMs,elapsedMs:performance.now()-start,local:window.anatomyLocalLigaments(),worker:window.anatomyLigamentWorker(),benchmark:benchmark?.groups||null};
+  },{joint,label,angles});
+  assert(data.frames>0&&data.minReady>=0&&data.minReady<=3280);assert(!data.worker.failed&&data.worker.errors===0);motionResults.push(data);
+ }
+ console.log(name+' LIGAMENT_MOTION_CONTINUITY '+JSON.stringify(motionResults));
  await clickControl(page,'jointLayer');await page.waitForFunction(()=>!window.anatomyLigaments().visible);
  assert.deepEqual(errors,[]);console.log(name+' PASS full app experimental ligament pipeline',JSON.stringify(before));
  }finally{await browser.close();}

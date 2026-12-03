@@ -507,16 +507,16 @@
         }
       ],
       "validation": {
-        "commit": "3b8dbc6db7c79146602d5168f0b7f37a2d38ce9a",
-        "runId": 47023474021,
-        "jobId": 143970629682,
+        "commit": "42d2dc335f95173e3298f31b5c214748da7cc33e",
+        "runId": 47023681196,
+        "jobId": 143971298807,
         "conclusion": "success",
         "browsers": [
           "chromium",
           "webkit"
         ],
-        "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47023474021",
-        "scope": "Full browser-smoke job success on MP67, both browsers report initialization, zoom and reset passed; later MP68 not yet certified by this run."
+        "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47023681196",
+        "scope": "Full MP68 browser regression success, including experimental ligament worker, nasal and airway tests. MP69 remains pending."
       }
     },
     {
