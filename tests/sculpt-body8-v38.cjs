@@ -6,7 +6,7 @@ const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn
 const B=process.env.BODY8_BASELINE?new Function(fs.readFileSync(process.env.BODY8_BASELINE,'utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
 // Pinned predecessor: compare the new kernels against the immediate prior release
 // in the same CI process, separately from the original Body7 baseline.
-const previousSha='903706ff3dddba8e7a348fce5412b5974047903f';
+const previousSha='5200563305b4afb36bb56bf53c8ac189fd298241';
 const previousSource=process.env.BODY8_PREVIOUS?fs.readFileSync(process.env.BODY8_PREVIOUS,'utf8'):process.env.GITHUB_ACTIONS==='true'?require('node:child_process').execFileSync('git',['show',previousSha+':skeleton-compare-v18.js'],{encoding:'utf8'}):null;
 const P=previousSource?new Function(previousSource+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
 const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
