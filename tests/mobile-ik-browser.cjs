@@ -61,11 +61,12 @@ async function testIK(name,browser){
   assert.equal(before.rings.length,11);
   assert(Math.abs(before.rings[0].r-22*10/6)<1e-8);
   assert(Math.abs(before.rings[4].r-25*10/6)<1e-8);
-  assert.equal(before.dots.length,5);
+  assert.equal(before.dots.length,7);
   assert(before.dots.every(d=>d.r===6));
   assert(before.rings.slice(7).every(r=>r.r===22));
   const controls=await page.evaluate(()=>window.anatomyDistalIK());
   assert.equal(controls.filter(h=>h.kind==='point').length,4);
+  assert.equal(controls.filter(h=>h.kind==='shoulder').length,2);
   assert.equal(controls.filter(h=>h.kind==='hand').length,2);
   assert.equal(controls.filter(h=>h.kind==='foot').length,2);
   assert(controls.filter(h=>h.curl).every(h=>h.curl.length===5));
@@ -275,6 +276,42 @@ async function testIK(name,browser){
   }
   await resetDistal();
   assert((await distalState()).every(h=>h.rotation===0&&h.curl.every(v=>v===0)));
+  // MP86: a stationary press must update the actual 2D overlay before any IK movement.
+  const feedback=()=>page.evaluate(()=>window.anatomyIKFeedback());
+  const noFeedback=()=>page.waitForFunction(()=>window.anatomyIKFeedback().mode===null);
+  const assertColor=async(index,rgb)=>page.waitForFunction(({index,rgb})=>window.ikOverlay.rings[index]?.halo?.startsWith('rgba('+rgb+','),{index,rgb});
+  const layout=await overlay(),grip=layout.rings[7];
+  await page.mouse.move(grip.x,grip.y);await page.mouse.down();
+  assert.equal((await feedback()).mode,'move');
+  assert.equal((await feedback()).active,true);
+  await assertColor(7,'75, 190, 255');
+  await page.mouse.up();await noFeedback();
+  const rimPoints=Array.from({length:16},(_,i)=>({x:grip.x+grip.r*Math.cos(i*Math.PI/8),y:grip.y+grip.r*Math.sin(i*Math.PI/8)}));
+  const usable=await page.evaluate(points=>points.filter(({x,y})=>document.elementFromPoint(x,y)?.id==='c'),rimPoints);
+  const rimPoint=usable.find(p=>[...layout.rings.filter((_,i)=>i!==7),...layout.dots].every(q=>distance(p,q)>8));
+  assert(rimPoint,'MP86 accessible twist rim');
+  await page.mouse.move(rimPoint.x,rimPoint.y);await page.mouse.down();
+  assert.equal((await feedback()).mode,'rotate');await assertColor(7,'255, 211, 56');
+  await page.mouse.up();await noFeedback();
+  // Shoulder dots are the last two before the chin; test both sides and constraints.
+  for(const [index,joint] of [[4,0],[5,6]]){
+    await resetDistal();
+    const points=(await overlay()).dots,p=points[index];
+    const angles=()=>page.evaluate(()=>window.anatomyShoulderIK());
+    const beforeShoulders=await angles(),own=beforeShoulders.find(h=>h.joint===joint),other=beforeShoulders.find(h=>h.joint!==joint);
+    assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,p),'c','shoulder hit target');
+    await page.mouse.move(p.x,p.y);await page.mouse.down();
+    assert.equal((await feedback()).shoulder,joint,'shoulder must capture its own point');
+    assert.equal((await feedback()).mode,'move');
+    await page.mouse.move(p.x,p.y-25);await page.mouse.up();await settled();await noFeedback();
+    const after=await angles(),moved=after.find(h=>h.joint===joint);
+    assert(moved.angles[1]>own.angles[1]+5,'shoulder abduction changes');
+    assert.deepEqual(after.find(h=>h.joint!==joint).angles,other.angles,'opposite shoulder stays still');
+    const specs=await page.evaluate(j=>window.anatomyJointSpec()[j].m,joint);
+    assert(specs.every(m=>m.value>=m.lo&&m.value<=m.hi),'shoulder constraints retained');
+  }
+  await resetDistal();
+  console.log('MP86_ACTIVE_IK_PASS '+name);
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
   assert(pointerEvents.some(e=>e.type==='lostpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
