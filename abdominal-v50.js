@@ -212,6 +212,23 @@ function liverV161Parts(mesh,m){
  return parts;
 }
 
+// V163: refine retained hepatic round ligament, without inventing an abdominal-wall attachment.
+ function liverV163Parts(mesh,m){
+  const parts=liverV161Parts(mesh,m),round=parts.find(p=>p.id==='round-ligament'),fold=parts.find(p=>p.id==='falciform');
+  const v=round.mesh.vertices.map(p=>p.slice()),ring=24,steps=24;
+  for(let j=1;j<steps;j++){
+   const t=j/steps,w=Math.sin(Math.PI*t)**2;
+   const c=[0,1,2].map(d=>v.slice(j*ring,(j+1)*ring).reduce((s,p)=>s+p[d],0)/ring);
+   // Gentle flattened cross-section and asymmetric fibrous taper; no new vertices.
+   for(let i=0;i<ring;i++){
+    const a=2*Math.PI*i/ring,gain=1-w*(.15+.18*Math.sin(a)**2)+.04*w*Math.cos(2*Math.PI*t);
+    v[j*ring+i]=v[j*ring+i].map((x,d)=>c[d]+(x-c[d])*gain);
+   }
+  }
+  round.mesh=mesh(v,Array.from(round.mesh.tri));
+  round.color=[.56,.45,.39];fold.color=[.61,.48,.42];
+  return parts;
+ }
  function liverV152(mesh){
   const m=liverV58(mesh),N=144,M=120,v=m.vertices.map(p=>p.slice()),ga=(x,w)=>Math.exp(-((x/w)**2));
   for(let k=1;k<v.length-1;k++){
@@ -328,7 +345,7 @@ function liverV161Parts(mesh,m){
  // Bounded volume-preserving affine contact approximation. Never pretends to be a surface CCD.
  function compress(v,o,n,s){return v.map(p=>{const d=sub(p,o),q=mul(n,dot(d,n));return add(o,add(mul(q,s),mul(sub(d,q),1/Math.sqrt(s))));});}
  function contact(a,b,restGap){const n=unit(sub(b.o,a.o)),g=gap(a.v,b.v,n),target=Math.min(.5,restGap);if(g>=target-.001)return {v:b.v,scale:1,before:g,after:g,limited:false,n};let best={v:b.v,scale:1,before:g,after:g,limited:true,n};for(const s of [.98,.96,.94,.92]){const v=compress(b.v,b.o,n,s),g2=gap(a.v,v,n);if(g2>best.after)best={v,scale:s,before:g,after:g2,limited:g2<target-.001,n};if(!best.limited)break;}return best;}
- function create({gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render,button,status}){let visible=false,selection=new Set(),uploads=0,drawCalls=0,error='',lastKey='',poseUpdates=0,contacts=[];const list=layout(bones,center,lumbar,thoracic);const parts=list.map(p=>{if(p.kind==='ureter')return {...p,anchors:p.route.map(q=>anchor(q.bone,q.p)),vbo:null,ebo:null,dirty:true};const m=solid(p.kind,p.side),frame=[p.origin,...[0,1,2].map(k=>p.origin.map((x,i)=>x+(i===k?1:0)))].map(q=>anchor(p.bone,q));return {...p,...m,frame,vbo:null,ebo:null,dirty:true};});const hepatic=parts.find(p=>p.id==='liver');for(const extra of liverV161Parts(mesh,hepatic)){parts.push({id:extra.id,kind:'liver-accessory',parent:'liver',bone:hepatic.bone,origin:hepatic.origin,color:extra.color,...extra.mesh,frame:hepatic.frame,vbo:null,ebo:null,dirty:true});}const by=Object.fromEntries(parts.map(p=>[p.id,p]));const pairs=[['liver','right-kidney'],['spleen','left-kidney']].map(([a,b])=>{const A=by[a],B=by[b],n=unit(sub(B.origin,A.origin));return {a,b,restGap:gap(A.vertices.map(p=>add(p,A.origin)),B.vertices.map(p=>add(p,B.origin)),n)};});
+ function create({gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render,button,status}){let visible=false,selection=new Set(),uploads=0,drawCalls=0,error='',lastKey='',poseUpdates=0,contacts=[];const list=layout(bones,center,lumbar,thoracic);const parts=list.map(p=>{if(p.kind==='ureter')return {...p,anchors:p.route.map(q=>anchor(q.bone,q.p)),vbo:null,ebo:null,dirty:true};const m=solid(p.kind,p.side),frame=[p.origin,...[0,1,2].map(k=>p.origin.map((x,i)=>x+(i===k?1:0)))].map(q=>anchor(p.bone,q));return {...p,...m,frame,vbo:null,ebo:null,dirty:true};});const hepatic=parts.find(p=>p.id==='liver');for(const extra of liverV163Parts(mesh,hepatic)){parts.push({id:extra.id,kind:'liver-accessory',parent:'liver',bone:hepatic.bone,origin:hepatic.origin,color:extra.color,...extra.mesh,frame:hepatic.frame,vbo:null,ebo:null,dirty:true});}const by=Object.fromEntries(parts.map(p=>[p.id,p]));const pairs=[['liver','right-kidney'],['spleen','left-kidney']].map(([a,b])=>{const A=by[a],B=by[b],n=unit(sub(B.origin,A.origin));return {a,b,restGap:gap(A.vertices.map(p=>add(p,A.origin)),B.vertices.map(p=>add(p,B.origin)),n)};});
  function sync(){button?.setAttribute('aria-pressed',String(visible));if(status){status.hidden=!error;status.textContent=error?'V50: '+error:'';}}
  function setVisible(v){visible=!!v;error='';sync();render();}function setSelection(ids,activate=false){selection=new Set(ids);if(activate&&[...selection].some(id=>by[id]))setVisible(true);else render();}if(button)button.onclick=()=>setVisible(!visible);sync();
  function update(){const key=parts.flatMap(p=>p.frame?p.frame.flatMap(a=>a.now):p.anchors.flatMap(a=>a.now)).join(',');if(key===lastKey)return;lastKey=key;poseUpdates++;const posed={};for(const p of parts.filter(p=>p.frame)){const o=p.frame[0].now.slice(),v=p.vertices.map(q=>transform(p.frame,q));posed[p.id]={o,v,scale:1,n:[1,0,0]};}
@@ -340,7 +357,7 @@ function liverV161Parts(mesh,m){
  function fitBounds(){update();return anatomyAuditBoundsV110(parts,true,new Set(),'abdominal');}
  return {draw,setVisible,setSelection,diagnostics,auditBounds,fitBounds};}
  // Read-only studio snapshot uses exactly the production solid and accessory generators.
- function hepaticPreview(legacy=false){const liver=solid('liver');return [{id:'liver',color:[.49,.22,.16],mesh:liver},...(legacy?liverV58Parts(mesh,liver):liverV161Parts(mesh,liver))];}
+ function hepaticPreview(legacy=false,refined=false){const liver=solid('liver');return [{id:'liver',color:[.49,.22,.16],mesh:liver},...(legacy?liverV58Parts(mesh,liver):refined?liverV163Parts(mesh,liver):liverV161Parts(mesh,liver))];}
  return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors,hepaticPreview};
 })(typeof AnatomyAbdominalV45!=='undefined'?AnatomyAbdominalV45:typeof require==='function'?require('./abdominal-v45.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyAbdominalV50;

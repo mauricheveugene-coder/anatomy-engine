@@ -17,3 +17,14 @@ assert.deepEqual(result.results,legacy.results);assert.equal(result.counts.unres
 const beforeFold=prior.find(x=>x.id==='falciform').mesh,afterFold=p.find(x=>x.id==='falciform').mesh;
 for(const j of [0,88]){const cap=712+(j?1:0),center=[0,1,2].map(d=>afterFold.vertices.slice(j*8,(j+1)*8).reduce((sum,v)=>sum+v[d],0)/8);assert.deepEqual(afterFold.vertices[cap],center);assert(Math.hypot(...center.map((x,k)=>x-beforeFold.vertices[cap][k]))<.3);}
 console.log('PASS five closed oriented meshes; zero degenerate triangles; unchanged six local pair classifications; cap-center regression');
+
+const refined=A.hepaticPreview(false,true);
+for(let i=0;i<p.length;i++){
+ const a=p[i],b=refined[i];assert.equal(a.id,b.id);assert.deepEqual(a.mesh.tri,b.mesh.tri);assert.equal(a.mesh.vertices.length,b.mesh.vertices.length);
+ if(a.id!=='round-ligament')assert.deepEqual(a.mesh.vertices,b.mesh.vertices);
+ else {assert.notDeepEqual(a.mesh.vertices,b.mesh.vertices);assert.deepEqual(a.mesh.vertices.slice(0,24),b.mesh.vertices.slice(0,24));assert.deepEqual(a.mesh.vertices.slice(-26),b.mesh.vertices.slice(-26));assert(Math.max(...a.mesh.vertices.map((v,k)=>Math.hypot(...v.map((x,d)=>x-b.mesh.vertices[k][d]))))<.5);}
+ if(!['round-ligament','falciform'].includes(a.id))assert.deepEqual(a.color,b.color);
+}
+const refinedAudit=surface(refined);for(const q of refinedAudit.quality)for(const k of ['nonfinite','invalid','degenerate','duplicates','boundary','nonmanifold','winding'])assert.equal(q[k],0,q.id+' '+k);
+assert.deepEqual(refinedAudit.results,result.results);assert.equal(refinedAudit.counts.unresolved,0);
+console.log('PASS V163 bounded round ligament profile, unchanged end rings/caps, topology and pair classifications');
