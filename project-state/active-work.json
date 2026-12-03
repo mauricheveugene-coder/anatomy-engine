@@ -561,6 +561,96 @@
           "conclusion": "success"
         }
       ]
+    },
+    {
+      "pr": 146,
+      "title": "Body21.3: conservative contact control and offline render preparation",
+      "head": "9a9ac0a8116fa59236fb9367b26799c05acc99c8",
+      "branch": "sculpt-body21-3-render-preparation",
+      "base": "3d70d504c5b6f6d1421accf74e0dd0d5a8d22447",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/146",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47067948092,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47067948082,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47067947938,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47067948192,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt Body21 constrained bone fit",
+          "id": 47067948341,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47067948139,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47067948208,
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ],
+      "previousEvidence": {
+        "head": "4db7596b0e4e53f9c8d9d7d5a9835bf569861add",
+        "runs": [
+          {
+            "name": "Sculpt Body21 constrained bone fit",
+            "id": 47065665478,
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Sculpt real mesh regression",
+            "id": 47065665421,
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Audit SDF coverage",
+            "id": 47065665847,
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Modular smoke tests",
+            "id": 47065665477,
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Browser regression tests",
+            "id": 47065665456,
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      "next": "Check exact current head mandatory CI and main compatibility; merge only on success, then post-merge checks; Body21.4 offline candidate loading into experimental renderer, visual and device validation pending."
     }
   ],
   "openPRs": [
