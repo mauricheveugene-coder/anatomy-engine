@@ -49,7 +49,7 @@ async function testIK(name,browser){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await inspectOverlay(page);
-  await page.goto(origin+'/index.html?pelvisProbeAudit=1',{waitUntil:'load',timeout:120000});
+  await page.goto(origin+'/index.html?pelvisProbeAudit=1&mobilePerf=1&gpuBoneLazyPositions=1',{waitUntil:'load',timeout:120000});
   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0);
   assert.equal(await page.evaluate(()=>window.ikOverlay.dot),null);
   await page.locator('#zoom').click();
@@ -175,6 +175,8 @@ async function testIK(name,browser){
   assert(perf.fastFeet,'foot topology no longer supports exact fast path');
   assert.equal(perf.scopeAnchors[10],1);
   console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
+  const gpuBeforeChest=await page.evaluate(()=>window.anatomyGpuBones());
+  assert(gpuBeforeChest.enabled&&gpuBeforeChest.lazyCpuPositions,'automatic mobile GPU path unavailable');
   const beforeChest=await overlay();
   const chest=beforeChest.rings[10];
   await page.evaluate(()=>window.anatomyBenchmarkStart());
@@ -184,6 +186,11 @@ async function testIK(name,browser){
   const chestBenchmark=await page.evaluate(()=>window.anatomyBenchmarkStop());
   assert(chestBenchmark,'missing chest frame report');
   const chestPerf=await page.evaluate(()=>window.anatomyIKPerformance());assert(chestPerf.solves>perf.solves);
+  const gpuAfterChest=await page.evaluate(()=>window.anatomyGpuBones());
+  assert.equal(gpuAfterChest.normalWork.restoredPositionTransforms,gpuBeforeChest.normalWork.restoredPositionTransforms,'chest drag must not materialize CPU mesh');
+  assert.equal(gpuAfterChest.normalWork.lastVertexTransforms,0);
+  assert(gpuAfterChest.normalWork.deferredPositionTransforms>gpuBeforeChest.normalWork.deferredPositionTransforms);
+  console.log('CHEST_GPU_WORK '+JSON.stringify({name,before:gpuBeforeChest.normalWork,after:gpuAfterChest.normalWork}));
   console.log('CHEST_IK_FRAME_REPORT '+JSON.stringify({name,benchmark:chestBenchmark,solves:chestPerf.solves-perf.solves}));
   await clickControl(page,'resetView');
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
