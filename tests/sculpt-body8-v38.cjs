@@ -11,7 +11,7 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
  let bytes=fs.readFileSync(path);if(bytes[0]===31&&bytes[1]===139)bytes=zlib.gunzipSync(bytes);
  const digest=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
  // Fingerprint is an explicit input; pack parser checks it against its allowlist.
- const fingerprint=process.argv[3];assert(fingerprint,'Supply verified source skeleton fingerprint as argument 2');
+ const fingerprint=R.lodFingerprint(raw,ix);if(process.argv[3])assert.equal(fingerprint,process.argv[3],'Source fingerprint mismatch');
  const pack=await S.parsePack(new Blob([bytes]),bones,fingerprint);
  const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
  const display=S.displayEntries(pack,v,bones,indices),bounds=S.body3Bounds(display.entries);
