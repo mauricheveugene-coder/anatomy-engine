@@ -176,3 +176,7 @@ C20: эталонная полная детализация исключает M
 C20: тесты инвентаря учитывают добавленную хрящевую сетку карины V18 (627 сеток, 24 в дыхательных путях/гортани, 546 суставных контактов). На предыдущей ветке Chromium подтвердил 21 299 отсечённых треугольников без отличий пикселей. Сохранены MP75–MP76; новый CI и физический iPhone ещё не проверены.
 
 MP76 + IK: все 11 активных CI прошли на 57b0808. MP77: обработчик челюсти перенесён в обёртку solveIK, чтобы сохранить изолированный тест нового решателя. После синхронизации полный CI и физический iPhone ещё не проверены.
+
+## Pelvis IK — exact scoped foot probes
+
+The pelvis search can run up to 505 pose probes per target. During lockFeet only the two actual foot anchors are reset/transformed using the same joint matrices and iteration order; all normal commits retain full geometry and attachment updates. The reference mode is available via pelvisProbeScope=0. Browser A/B audit covers translation and axial rotation, exact accepted angles/foot coordinates, and a real pointer drag. No measured iPhone FPS or new CI result yet.
