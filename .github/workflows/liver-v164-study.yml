@@ -1,0 +1,30 @@
+name: Liver V164 registration and fold study
+on:
+  push:
+    branches: [chatgpt/liver-v164-registration]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/liver-v159.test.cjs
+      - run: node tests/liver-v164-registration.cjs
+      - if: always()
+        run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - if: always()
+        run: npx playwright install --with-deps chromium webkit
+      - if: always()
+        run: |
+          python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
+          node tests/liver-v164-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hepatic-v164-evidence
+          path: hepatic-v164-evidence/

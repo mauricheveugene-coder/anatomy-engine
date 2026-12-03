@@ -39,7 +39,7 @@ const anatomyOrganDetailLocationsV156=new WeakMap();
 // Same indexed geometry, pose, draw calls, and vertex attributes; no external texture.
 const anatomyHepaticMaterialV159=Object.freeze({
  liver:[1,.72,.16],gallbladder:[2,.62,.12],
- falciform:[3,.28,.08],'round-ligament':[3,.24,.065],'cystic-duct-stump':[2,.42,.085]
+ falciform:[3,.28,.08],'round-ligament':[3,.24,.065],'hepatic-falciform-v164':[3.1,.19,.035],'hepatic-round-v164':[3.2,.18,.035],'cystic-duct-stump':[2,.42,.085]
 });
 const anatomyHepaticLocationsV159=new WeakMap();
 const anatomyHepaticFrameLocationsV160=new WeakMap();
@@ -310,6 +310,7 @@ if(organHepatic.x>0.5){
   if(liverV1622)base=mix(vec3(.325,.083,.068),vec3(.535,.184,.128),clamp(.5+(low.x-.5)*.49+(mid.x-.5)*.10,0.,1.));
  }else if(family<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
  else base=mix(vec3(.59,.40,.32),vec3(.82,.66,.55),clamp(.5+pigment*.65,0.,1.));
+ if(organHepatic.x>3.05&&organHepatic.x<3.5)base=mix(vec3(.48,.35,.30),vec3(.72,.58,.52),clamp(.5+(low.x-.5)*.24,0.,1.));
  // Keep broad tissue colour; reduce artificial fine pigment on the smooth liver capsule.
  base*=1.+organHepatic.z*(fine.x-.5)*fade*(liverV1622?.12:(liverV162?.25:1.));
  vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.50,.65,-.88)),fillH=normalize(vec3(.76,.15,-.66)),rimH=normalize(vec3(.15,.80,.52));
