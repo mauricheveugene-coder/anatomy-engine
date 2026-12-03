@@ -17,7 +17,7 @@ const elbow=mode(0,140),h={m:[f,a,w,elbow],a:{now:[0,0]}},pelvisHandle={},footLo
 function applyPose(){if(ikProbe)probes++;else commits++;const r=Math.PI/180,u=f.value*r,v=a.value*r,z=(f.value+elbow.value)*r;h.a.now=[Math.cos(u)*50+Math.cos(z)*30+Math.sin(v)*20,Math.sin(u)*50+Math.sin(z)*30+Math.sin(w.value*r)*10];}
 const ikView=()=>null,projectIK=p=>p.slice(),syncJoint=()=>{};
 `+solver+`
-return {run(target,context=null){mp28SolveIK({h,x:target[0],y:target[1]},context);return {angles:h.m.map(m=>m.value),position:h.a.now.slice(),accepted:mp76IkStats.accepted,rejected:mp76IkStats.rejected,trials:mp76IkStats.trials};},stats:()=>({probes,commits,...mp77Stats})};`);
+return {run(target,context=null,initial=null){mp28SolveIK({h,x:target[0],y:target[1]},context,initial);return {angles:h.m.map(m=>m.value),position:h.a.now.slice(),accepted:mp76IkStats.accepted,rejected:mp76IkStats.rejected,trials:mp76IkStats.trials};},stats:()=>({probes,commits,...mp77Stats})};`);
 const old=make(false),fast=make(true);
 let checks=0;
 for(let i=0;i<200;i++){
@@ -43,3 +43,17 @@ for(let i=0;i<80;i++){
 }
 assert.equal(noop.eligible,80);assert(noop.changedCommits>0);assert(noop.skippedCommits>=40);
 console.log('MP87 optional solver context: 80 exact sequences; '+noop.skippedCommits+' skipped commits, '+noop.changedCommits+' full commits (synthetic)');
+
+const freshRef=make(true),freshFast=make(true),initial={initialReuses:0};
+assert.deepEqual(freshFast.run([55,15]),freshRef.run([55,15]));
+for(let i=0;i<200;i++){
+ const goal=[Math.sin(i*.27)*140,Math.cos(i*.19)*100],a=freshRef.stats(),b=freshFast.stats();
+ assert.deepEqual(freshFast.run(goal,null,initial),freshRef.run(goal),'MP87.2 initial projection exact state '+i);
+ assert.equal(freshRef.stats().probes-a.probes,freshFast.stats().probes-b.probes+1);
+ assert.equal(freshRef.stats().commits-a.commits,freshFast.stats().commits-b.commits);
+}
+assert.equal(initial.initialReuses,200);
+const same=new Function(cut('function mp872SamePose(','function mp872Fresh(')+';return mp872SamePose;')();
+const stamp={revision:12,inputs:[1,-0,3,null,true]};
+assert(same(stamp,12,[1,-0,3,null,true]));assert(!same(null,12,stamp.inputs));assert(!same(stamp,13,stamp.inputs));assert(!same(stamp,12,[1,0,3,null,true]));assert(!same(stamp,12,[1,-0,4,null,true]));assert(!same(stamp,12,[1,-0,3,null,true,0]));
+console.log('MP87.2 exact initial projection: 200/200 synthetic sequences, 200 probes saved; 6 freshness checks passed');
