@@ -669,105 +669,105 @@
     },
     {
       "pr": 148,
-      "title": "Liver (Движок органов — печень) V162",
-      "head": "be48508b5c1727f2e51cf159e8224e7b3d25c93d",
+      "title": "Liver (Движок органов — печень) V162.1",
+      "head": "78c84048e4fe84f24f69610b18af297da6feea4b",
       "branch": "chatgpt/liver-v159-realistic-surface",
-      "base": "aa34fc9a04666e955bfd3f28912befad8c3ef5d7",
+      "base": "0375327110b1cf05e8e391f93e75c6b53453d280",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/148",
       "merged": false,
       "runs": [
         {
-          "name": "Import B1 rebuilt coccyx",
-          "id": 47070897291,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt real mesh regression",
-          "id": 47070897132,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Frame and worker budget regression",
-          "id": 47070897072,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
           "name": "Audit SDF coverage",
-          "id": 47070897293,
+          "id": 47073569616,
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "name": "Main stable zoom verification",
-          "id": 47070897125,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Browser regression tests",
-          "id": 47070897143,
+          "name": "PWA lifecycle regression",
+          "id": 47073569607,
           "status": "in_progress",
           "conclusion": null
         },
         {
-          "name": "Sculpt 0.2 isolated release gate",
-          "id": 47070897258,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Import C11 and C12 validated geometry",
-          "id": 47070897050,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt Body19 surface distance audit",
-          "id": 47070897155,
+          "name": "Main stable zoom verification",
+          "id": 47073569798,
           "status": "completed",
           "conclusion": "success"
         },
         {
           "name": "Sculpt Body21 constrained bone fit",
-          "id": 47070897201,
+          "id": 47073569684,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47073569595,
           "status": "completed",
           "conclusion": "success"
         },
         {
           "name": "Modular smoke tests",
-          "id": 47070897153,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Liver V162 material and topology regression",
-          "id": 47070897152,
-          "status": "completed",
-          "conclusion": "failure"
-        },
-        {
-          "name": "PWA lifecycle regression",
-          "id": 47070897049,
+          "id": 47073569600,
           "status": "completed",
           "conclusion": "success"
         },
         {
           "name": "C20 adaptive renderer verification",
-          "id": 47070897382,
+          "id": 47073569585,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "MP83 mobile renderer acceptance",
+          "id": 47073569644,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47073569942,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47073569591,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Liver V162 material and topology regression",
+          "id": 47073569709,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47073569740,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47073569603,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47073569586,
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "name": "MP83 mobile renderer acceptance",
-          "id": 47070897148,
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47073569794,
           "status": "completed",
           "conclusion": "success"
         }
       ],
-      "next": "Diagnose WebKit side-view difference and zoom reflectance, keep mandatory tests; V163 isolated fossa candidate needs real render and further clearance checks. No merge.",
+      "next": "Verify V162.1 exact-head WebKit side view, all required checks and actual renders. No merge before visual review and synchronized CI. V163 isolated candidate unchanged.",
       "evidence": {
         "previousHead": "02d1a8a3ffa95734f81781c76a260b86a9d475a0",
         "previousLiverRun": 47067553266,
@@ -815,6 +815,13 @@
           "newlyInside": 0,
           "flips": 0,
           "production": false
+        },
+        "v1621": {
+          "run": 47073569709,
+          "job": 144138867091,
+          "geometryTest": "success",
+          "testsByteIdentical": true,
+          "materialOnly": true
         }
       },
       "mergeable": true
