@@ -67,9 +67,9 @@ const AnatomySoftTissue=(()=>{
   const midSlope=h=>{const t=(h-base)/28;return t>0&&t<1?66*t*(1-t)/28:0;};
   const h=z-base,steps=Math.max(1,Math.ceil(Math.abs(h)/.5)),ds=h/steps;
   let cy=-15,cz=base;
-  for(let i=0;i<steps;i++){const h=base+(i+.5)*ds,theta=thetaAt(h),d=midSlope(h);cy+=(d*Math.cos(theta)-Math.sin(theta))*ds;cz+=(d*Math.sin(theta)+Math.cos(theta))*ds;}
-  // Exact rest geometry; remove midpoint quadrature drift before rotation.
+  // MP88: at zero flexion the reference overwrites the quadrature result exactly.
   if(u===0){cy=midY(z);cz=z;}
+  else for(let i=0;i<steps;i++){const h=base+(i+.5)*ds,theta=thetaAt(h),d=midSlope(h);cy+=(d*Math.cos(theta)-Math.sin(theta))*ds;cz+=(d*Math.sin(theta)+Math.cos(theta))*ds;}
   const theta=thetaAt(z),dy=p[1]-midY(z),qy=cy+dy*Math.cos(theta),qz=cz+dy*Math.sin(theta);
   const a=(2*lift+3*closure)*rad,c=Math.cos(a),s=Math.sin(a);
   return [p[0],5+(qy-5)*c-(qz-12)*s,12+(qy-5)*s+(qz-12)*c];
