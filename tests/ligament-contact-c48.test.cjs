@@ -16,3 +16,13 @@ for(const [N,S] of [[12,8],[12,10],[28,20],[40,40]]){
  assert.equal(c,data);assert.equal(again.queries,calls);assert.equal(again.before.penetratingSamples,0);
 }
 console.log('4/4 cache isolation and bounds fixtures passed');
+
+// MP77: deterministic normal packing preserves geometry and contact reports.
+for(const [N,S] of [[12,8],[28,20],[40,40]]){
+ const data=new Float32Array(L.mesh(band,N,S)),x=Math.cos(.5),y=Math.sin(.5),proj=p=>p[0]*x+p[1]*y;
+ const push=p=>{const d=proj(p),v=Math.max(0,Math.abs(d)-.65);return Math.abs(p[2]-12)<4.1?[-Math.sign(d)*v*x,-Math.sign(d)*v*y,0]:[0,0,0];};
+ push.penetration=p=>Math.abs(p[2]-12)<4.1?Math.max(0,Math.abs(proj(p))-.65):0;
+ const ra={},rb={},a=L.autoContactPacked(data,N,S,push,ra),b=L.autoContactPacked(data,N,S,push,rb);
+ assert.deepEqual(a,b);assert.deepEqual(ra,rb);assert.deepEqual(a.slice(N*S*36),data.slice(N*S*36));assert(a.every(Number.isFinite));
+}
+console.log('PASS MP77 deterministic contact packing');

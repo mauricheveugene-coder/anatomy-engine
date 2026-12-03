@@ -1234,7 +1234,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let i=0;i<=N;i++)for(let j=0;j<S;j++){
    const ix=(i*S+j)*3,p=Array.from(prior.pos.subarray(ix,ix+3)),d=Array.from(prior.delta.subarray(ix,ix+3));
    poseDrift=Math.max(poseDrift,length(sub(original[i][j],p)));
-   jump+=dot(sub(sub(fresh[i][j],original[i][j]),d),sub(sub(fresh[i][j],original[i][j]),d));
+   const residual=sub(sub(fresh[i][j],original[i][j]),d);jump+=dot(residual,residual);
   }
   if(poseDrift>2||jump<1e-8)return remember(base);
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
@@ -1255,7 +1255,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1345,7 +1345,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1429,7 +1429,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    for(let t=0;t<6;t+=3){
     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
-    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
    }
   }
   if(!quality(auditTopology(out)).every((v,i)=>v<=q0[i]))return base;
@@ -1478,7 +1478,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1569,7 +1569,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    for(let t=0;t<6;t+=3){
     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
-    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
    }
   }
   if(!quality(auditTopology(out)).every((v,i)=>v<=baseQuality[i]))return base;
@@ -1607,7 +1607,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(out.slice(start+t*6,start+t*6+3)),b=Array.from(out.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(out.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(out.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(out.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1707,7 +1707,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),p0=Array.from(data.slice(start+t*6,start+t*6+3)),p1=Array.from(data.slice(start+(t+1)*6,start+(t+1)*6+3)),p2=Array.from(data.slice(start+(t+2)*6,start+(t+2)*6+3)),old=cross(sub(p1,p0),sub(p2,p0));
      if(length(n)<1e-7||dot(unit(n),unit(old))<-.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(ok&&quality(auditTopology(out)).every((v,i)=>v<=baseline[i]))return finish(out,scaled,'corrected');
@@ -2417,7 +2417,7 @@ function createClearContactCache(limit=8*1024*1024){
 
 function createPackedCache(){
  let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0,prepared=null,offsets=[],positions=new Map(),remaining=new Set(),readyRanges=[],previewSignatures=[],previewTriangles=0,displayedTriangles=0;
- let previewBuilds=0,previewHits=0,previewMaxMs=0;
+ let previewBuilds=0,previewHits=0,previewMaxMs=0,previewFailures=0,previewLastError=null,previewFailedSignature=null;
  let planScans=0,planReuses=0,readyScans=0,readyReuses=0;
  let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0,layoutReused=0,layoutReusedBytes=0;
  function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null,skipWaiting=false,maxAttempts=Infinity,immutablePlan=false,allowPreview=false}={}){
@@ -2431,7 +2431,7 @@ function createPackedCache(){
    for(let i=0;i<layout.length;i++){old.set(layout[i].key,{offset:at,size:layout[i].size,signature:signatures[i]});at+=layout[i].size;}
    const next=new Float32Array(total),nextSignatures=[];
    for(let i=0;i<entries.length;i++){const e=entries[i],q=old.get(e.key);if(!q||q.size!==e.size||q.signature!==e.signature)continue;next.set(data.subarray(q.offset,q.offset+q.size),offsets[i]);nextSignatures[i]=e.signature;layoutReused++;layoutReusedBytes+=e.size*4;}
-   data=next;layout=entries.map(e=>({key:e.key,size:e.size}));signatures=nextSignatures;previewSignatures=[];cursor=0;fullBuilds++;
+   data=next;layout=entries.map(e=>({key:e.key,size:e.size}));signatures=nextSignatures;previewSignatures=[];previewFailedSignature=null;cursor=0;fullBuilds++;
   }
   positions=new Map(entries.map((e,i)=>[e.key,i]));remaining=new Set(entries.map((e,i)=>signatures[i]===e.signature?-1:i).filter(i=>i>=0));prepared=immutablePlan?entries:null;
   }else planReuses++;
@@ -2444,7 +2444,7 @@ function createPackedCache(){
    if(signatures[i]!==e.signature){
     if(attempts>0&&(rebuilt>=maxBuilds||attempts>=maxAttempts||clock()-start>=budgetMs))break;
     attempts++;const t=clock(),part=e.build(e.signature);if(part===null){if(!skipWaiting)break;visited++;continue;}if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
-    data.set(part,offsets[i]);signatures[i]=e.signature;previewSignatures[i]=undefined;remaining.delete(i);rebuilt++;
+    data.set(part,offsets[i]);signatures[i]=e.signature;previewSignatures[i]=undefined;previewFailedSignature=null;remaining.delete(i);rebuilt++;
     maxBuildMs=Math.max(maxBuildMs,clock()-t);
     if(e.size)changed.push({start:offsets[i],count:e.size});
    }else reused++;
@@ -2457,12 +2457,15 @@ function createPackedCache(){
   if(allowPreview&&n===1&&remaining.has(0)){
    const e=entries[0];
    if(typeof e.preview==='function'&&e.size<=59040){
-    if(previewSignatures[0]!==e.signature){
-     const t=clock(),mesh=e.preview();previewMaxMs=Math.max(previewMaxMs,clock()-t);
-     if(mesh&&mesh.length===e.size&&mesh.every(Number.isFinite)){
-      data.set(mesh,0);signatures[0]=undefined;previewSignatures[0]=e.signature;previewBuilds++;changed.push({start:0,count:e.size});
-     }
-    }else previewHits++;
+    if(previewFailedSignature!==e.signature&&previewSignatures[0]!==e.signature){
+     const t=clock();let mesh=null;
+     // Optional preview must never abort the exact geometry pipeline.
+     try{mesh=e.preview();}catch(err){previewFailures++;previewLastError=String(err?.message||err).slice(0,160);previewFailedSignature=e.signature;}
+     previewMaxMs=Math.max(previewMaxMs,clock()-t);
+     if(mesh instanceof Float32Array&&mesh.length===e.size&&e.size%18===0&&mesh.every(Number.isFinite)){
+      data.set(mesh,0);signatures[0]=undefined;previewSignatures[0]=e.signature;previewBuilds++;previewFailedSignature=null;changed.push({start:0,count:e.size});
+     }else if(mesh!==null){previewFailures++;previewLastError='Invalid preview mesh';previewFailedSignature=e.signature;}
+    }else if(previewSignatures[0]===e.signature)previewHits++;
     if(previewSignatures[0]===e.signature){previewRanges.push({first:0,count:e.size/6});previewTriangles=e.size/18;}
    }
   }
@@ -2474,7 +2477,7 @@ function createPackedCache(){
   displayedTriangles=readyTriangles+previewTriangles;
   return {data,full,ranges,rebuilt,reused,pending,readyRanges,readyTriangles,previewRanges,previewTriangles,displayRanges:previewRanges.length?previewRanges:readyRanges,displayedTriangles};
  }
- return {update,isCurrent(key,size,signature){const i=positions.get(key);return i!==undefined&&layout[i].size===size&&signatures[i]===signature;},clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;prepared=null;offsets=[];positions.clear();remaining.clear();readyRanges=[];previewSignatures=[];previewTriangles=displayedTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes,planScans,planReuses,readyScans,readyReuses,previewTriangles,displayedTriangles,previewBuilds,previewHits,previewMaxMs})};
+ return {update,isCurrent(key,size,signature){const i=positions.get(key);return i!==undefined&&layout[i].size===size&&signatures[i]===signature;},clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;prepared=null;offsets=[];positions.clear();remaining.clear();readyRanges=[];previewSignatures=[];previewFailedSignature=null;previewTriangles=displayedTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes,planScans,planReuses,readyScans,readyReuses,previewTriangles,displayedTriangles,previewBuilds,previewHits,previewMaxMs,previewFailures,previewLastError})};
 }
 
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
