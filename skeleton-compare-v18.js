@@ -260,6 +260,34 @@ function body11ContactRisk(ids,other,a,b){
   if(ids.some(i=>other.includes(i)))return false;
   return a.lo.every((v,k)=>v<=b.hi[k]&&a.hi[k]>=b.lo[k]);
 }
+// Body12: accept a swept pair only when a fixed separating plane proves
+// their entire convex swept envelopes disjoint. Ambiguous pairs remain locked.
+function body12Separated(ids,other,pts,candidate){
+  const A=ids.flatMap(i=>[pts[i],candidate[i]]),B=other.flatMap(i=>[pts[i],candidate[i]]);
+  const sub=(a,b)=>a.map((v,k)=>v-b[k]);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const origin=A[0],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  function separates(axis){
+    const l=Math.hypot(...axis);if(!(l>1e-10&&Number.isFinite(l)))return false;
+    const u=axis.map(v=>v/l);let al=Infinity,ah=-Infinity,bl=Infinity,bh=-Infinity;
+    for(const p of A){const q=dot(sub(p,origin),u);al=Math.min(al,q);ah=Math.max(ah,q);}
+    for(const p of B){const q=dot(sub(p,origin),u);bl=Math.min(bl,q);bh=Math.max(bh,q);}
+    return ah+1e-6<bl||bh+1e-6<al;
+  }
+  const ae=[],be=[],normals=[];
+  for(const [P,E] of [[A,ae],[B,be]]){
+    for(const j of [0,1]){
+      const x=sub(P[j+2],P[j]),y=sub(P[j+4],P[j]);
+      normals.push(cross(x,y));
+      E.push(x,y,sub(P[j+4],P[j+2]));
+    }
+    for(let i=0;i<6;i+=2)E.push(sub(P[i+1],P[i]));
+  }
+  for(const n of normals){if(separates(n))return true;
+    for(const e of [...ae,...be])if(separates(cross(n,e)))return true;}
+  for(const x of ae)for(const y of be)if(separates(cross(x,y)))return true;
+  return false;
+}
 async function body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause){
   const key=(x,y,z)=>x+','+y+','+z;
   let visits=0;
@@ -273,7 +301,7 @@ async function body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause)
       if((visits&1023)===0)await pause();
       if(g===f||seen.has(g))continue;seen.add(g);
       const other=faces[g].ids;
-      if(body11ContactRisk(ids,other,a,body11SweptBounds(other,pts,candidate)))return 'self-contact-risk';
+      if(body11ContactRisk(ids,other,a,body11SweptBounds(other,pts,candidate))&&!body12Separated(ids,other,pts,candidate))return 'self-contact-risk';
     }
   }
   return null;
@@ -732,5 +760,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated};
 })();
