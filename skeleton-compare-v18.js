@@ -110,10 +110,16 @@ async function body5ContactMask(entry,packed,entries,bounds,index,profile,pause=
 }
 // Body4: exact integer edge ordering in cooperative radix passes. No native
 // full-array sort on the UI thread; one scratch array, no per-edge objects.
+// Body13: exact edge keys fit in uint32 up to 65536 vertices.
+// Larger meshes retain Float64 keys; no truncation or topology changes.
+function body13EdgeKeys(n,count){
+  if(!Number.isSafeInteger(n)||n<1||n>160000||!Number.isSafeInteger(count)||count<0||count>960000)throw Error('Edge storage budget');
+  return n<=65536?new Uint32Array(count):new Float64Array(count);
+}
 async function body4SortEdges(keys,maxKey,pause=async()=>{}){
   if(keys.length<2)return keys;
   const radix=2048,counts=new Uint32Array(radix);
-  let src=keys,dst=new Float64Array(keys.length);
+  let src=keys,dst=keys instanceof Uint32Array?new Uint32Array(keys.length):new Float64Array(keys.length);
   for(let place=1;place<=maxKey;place*=radix){
     counts.fill(0);
     for(let i=0;i<src.length;i++){
@@ -153,7 +159,7 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   if(!region||!Number.isInteger(n)||n<4||!ix.length||ix.length%3)return report;
   if(n>160000||ix.length>960000)return {...report,status:'budget'};
   for(let i=0;i<packed.length;i++){if(!Number.isFinite(packed[i]))return report;if(i%16384===0)await pause();}
-  let keys=new Float64Array(ix.length);const locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
+  let keys=body13EdgeKeys(n,ix.length);const locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
   const lengths=new Float64Array(n);
   if(contact){if(contact.length!==n)return report;locked.set(contact);}
   for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(lengths[i]<=1e-8)locked[i]=1;if(i%2048===0)await pause();}
@@ -760,5 +766,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys};
 })();
