@@ -1,0 +1,1054 @@
+{
+  "schema": 1,
+  "date": "2026-12-03",
+  "main": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+  "mainRuns": [
+    {
+      "name": "Modular smoke tests",
+      "id": 47044675852,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Browser regression tests",
+      "id": 47044676518,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "tracks": [
+    {
+      "pr": 133,
+      "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
+      "mergeable": true,
+      "merged": false,
+      "runs": [
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47044869581,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47044869872,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47044869417,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47044869502,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47044869642,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47044869514,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47044869599,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47044869554,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47044869594,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47044869693,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47044869483,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47044869429,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47044869431,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47044870053,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47044869606,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47044869537,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47044869526,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pr": 135,
+      "head": "deb3e51c8877acdce60048c0a5af175ff861cfe9",
+      "base": "6fa5fc75a98c68f716e33028aaf0001df6251e4a",
+      "title": "IK: elbow/knee points and independent hand/foot grip rings",
+      "mergeable": true,
+      "merged": false,
+      "runs": [
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47045355148,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47045355188,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47045355082,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47045355121,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt Body18 browser acceptance",
+          "id": 47045355069,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47045355072,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47045355025,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47045355161,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47045355064,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47045355049,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47045355191,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47045355013,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47045355050,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47045355021,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47045355243,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47045355122,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pr": 128,
+      "head": "f85d467d40781ab67b1e5f5c0a7b99407e36d560",
+      "base": "695948d066e3948b49582b1a63e3a08883afaa5a",
+      "title": "MP78 — integrated ligament pipeline MP75–MP78",
+      "mergeable": false,
+      "merged": false,
+      "runs": [
+        {
+          "name": "C20 cartilage baseline",
+          "id": 47031768541,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47031768568,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47031768380,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47031768424,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47031768401,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47031768540,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47031768388,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47031768365,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C17 nasal geometry integration and comparison",
+          "id": 47031768571,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47031768532,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47031768369,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Ligament visual audit",
+          "id": 47031768341,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47031768334,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Update guard tests",
+          "id": 47031768359,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47031768304,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "openPRs": [
+    {
+      "pr": 135,
+      "title": "IK: elbow/knee points and independent hand/foot grip rings",
+      "head": "deb3e51c8877acdce60048c0a5af175ff861cfe9",
+      "branch": "ik-hinge-dots-distal-grip",
+      "base": "6fa5fc75a98c68f716e33028aaf0001df6251e4a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/135"
+    },
+    {
+      "pr": 133,
+      "title": "Ускорить все IK-кольца скелета, включая грудной отдел и таз",
+      "head": "393e3cc438e1bbe8d93f7ed9d2bdf3ac885fcbd3",
+      "branch": "perf/all-ik-scoped-frame-budget",
+      "base": "6afb35d714d862e08c59c19f9c8bffc939e871b0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/133"
+    },
+    {
+      "pr": 128,
+      "title": "MP78 — integrated ligament pipeline MP75–MP78",
+      "head": "f85d467d40781ab67b1e5f5c0a7b99407e36d560",
+      "branch": "chatgpt/mp78-ligament-integration",
+      "base": "695948d066e3948b49582b1a63e3a08883afaa5a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/128"
+    },
+    {
+      "pr": 127,
+      "title": "MP77 — remove redundant contact normal and temporal residual calculations",
+      "head": "7e74fc4fe9f5b2b70c511c740814e1cd6081e99f",
+      "branch": "chatgpt/mp77-contact-normal-reuse",
+      "base": "240b4d9ee883cf3b10f98eea753f5c9cd32208d5",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/127"
+    },
+    {
+      "pr": 126,
+      "title": "MP76 — reuse exact knee ligament mesh normals",
+      "head": "098a4f277862bb812376a17918537be61bd634c7",
+      "branch": "chatgpt/mp76-study-normal-reuse",
+      "base": "dae7aacba48640298bf4d976ddb5afb4f3047e91",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/126"
+    },
+    {
+      "pr": 125,
+      "title": "MP75 — isolate ligament preview failures; record T04 evidence",
+      "head": "5dde1bc988897d3e6e7ae072aaf9f044ea751b9d",
+      "branch": "chatgpt/mp75-preview-failsafe",
+      "base": "dae7aacba48640298bf4d976ddb5afb4f3047e91",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/125"
+    },
+    {
+      "pr": 124,
+      "title": "Body7 — mesh audit and regional geometry regression",
+      "head": "b75bc82fca279d4295959f9859a6c095a62f1179",
+      "branch": "sculpt-body7-mesh-audit",
+      "base": "01115c1d9338f237ef9d59bc35f948fbdddd5162",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/124"
+    },
+    {
+      "pr": 122,
+      "title": "Body6 — adaptive surface refinement with coherent curvature protection",
+      "head": "a12eb15e2d84b5aa2324f5643b061fe59de05d54",
+      "branch": "sculpt-body6-adaptive-surface",
+      "base": "97454138bc19f9621f59b65b1122696c0e23f159",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/122"
+    },
+    {
+      "pr": 121,
+      "title": "Мобильный захват IK и управление нижней челюстью",
+      "head": "8fdb555e2c095c846d8d57d92909538d3157b4d8",
+      "branch": "codex/mobile-ik-jaw",
+      "base": "01115c1d9338f237ef9d59bc35f948fbdddd5162",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/121"
+    },
+    {
+      "pr": 120,
+      "title": "Body5 — preserve bone relief and contact zones during dense sculpt refinement",
+      "head": "2cf5236334931093ef5b31d96aeed4115f8a4173",
+      "branch": "sculpt-body5-protected-relief",
+      "base": "70b8c85c0f8e2b04e75e6a2b4a0eadc6f865f4ce",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/120"
+    },
+    {
+      "pr": 118,
+      "title": "Стабилизация очереди связок и адаптивный бюджет кадра",
+      "head": "cd304ea5d5136a083231716f10b73df6ba831650",
+      "branch": "codex/runtime-performance-stage-1",
+      "base": "01115c1d9338f237ef9d59bc35f948fbdddd5162",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/118"
+    },
+    {
+      "pr": 117,
+      "title": "Body3 — guarded regional normals and mobile loading audit",
+      "head": "fc116e2981c209a6bf362d7c7df71168bdb2195d",
+      "branch": "sculpt-body3-guarded-normals",
+      "base": "d9666ecb101e740000daa3e298da4bdaa2347704",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/117"
+    },
+    {
+      "pr": 116,
+      "title": "Native Sculpt adapters 2.7: protected local self-contact repair preview",
+      "head": "e8d29d4d3e489b4a16c6fbd5841f752937fff88c",
+      "branch": "next/sculpt-local-repair-v27",
+      "base": "951f6f824ae84297b84d3da924a7250e60da9d00",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/116"
+    },
+    {
+      "pr": 115,
+      "title": "Native Sculpt adapters 2.6: guarded offline shell-union candidate",
+      "head": "951f6f824ae84297b84d3da924a7250e60da9d00",
+      "branch": "next/sculpt-shell-union-v26",
+      "base": "7676769bbae401a80f23f28fdb82e90c76d8e684",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/115"
+    },
+    {
+      "pr": 114,
+      "title": "Native Sculpt adapters 2.5: interactive defect inspection",
+      "head": "7676769bbae401a80f23f28fdb82e90c76d8e684",
+      "branch": "next/sculpt-defect-view-v25",
+      "base": "ae527e0863706f1e28a59fb9daafedf07578a857",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/114"
+    },
+    {
+      "pr": 113,
+      "title": "Native Sculpt adapters 2.4: BVH contact and shell diagnostics",
+      "head": "ae527e0863706f1e28a59fb9daafedf07578a857",
+      "branch": "next/sculpt-shell-diagnostics-v24",
+      "base": "3e1ab353208e48a912aec353de6a75dcb2632fd9",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/113"
+    },
+    {
+      "pr": 112,
+      "title": "Native Sculpt adapters 2.3: winding diagnostics and quality gating",
+      "head": "3e1ab353208e48a912aec353de6a75dcb2632fd9",
+      "branch": "next/sculpt-sdf-quality-v23",
+      "base": "93522c440238a740ffb8492b76455c772543ce88",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/112"
+    },
+    {
+      "pr": 111,
+      "title": "Native Sculpt adapters 2.2: off-grid interpolation audit",
+      "head": "93522c440238a740ffb8492b76455c772543ce88",
+      "branch": "next/sculpt-sdf-interpolation-v22",
+      "base": "8d94eb14413534eb6cc3ee3437af8766b150a53c",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/111"
+    },
+    {
+      "pr": 110,
+      "title": "Native Sculpt adapters 2.1: bounded adaptive per-bone SDF",
+      "head": "8d94eb14413534eb6cc3ee3437af8766b150a53c",
+      "branch": "next/sculpt-sdf-adaptive-v21",
+      "base": "723e3512094bf1f828896a533c0e7272abeff400",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/110"
+    },
+    {
+      "pr": 109,
+      "title": "Native Sculpt adapters 2.0: real bone SDF audit",
+      "head": "723e3512094bf1f828896a533c0e7272abeff400",
+      "branch": "next/sculpt-sdf-real-bones-v20",
+      "base": "fe9b700512f79062c1dd887dbc2aaade57f17e99",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/109"
+    },
+    {
+      "pr": 108,
+      "title": "Native Sculpt adapters 1.9: exact exterior SDF sign shortcut",
+      "head": "fe9b700512f79062c1dd887dbc2aaade57f17e99",
+      "branch": "next/sculpt-sdf-bounds-v19",
+      "base": "9b936f0327816c3518104b9e6827033e04e9579e",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/108"
+    },
+    {
+      "pr": 107,
+      "title": "Native Sculpt adapters 1.8: isolated cancellable SDF worker",
+      "head": "9b936f0327816c3518104b9e6827033e04e9579e",
+      "branch": "next/sculpt-sdf-worker-v18",
+      "base": "ea83928428cec3885183d73c5d837c8e3d413512",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/107"
+    },
+    {
+      "pr": 106,
+      "title": "Native Sculpt adapters 1.7: bounded offline SDF preview",
+      "head": "ea83928428cec3885183d73c5d837c8e3d413512",
+      "branch": "next/sculpt-sdf-prototype-v17",
+      "base": "fad93ff1aa2e033b6a4f8bf1de58f9ec8e42b6db",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/106"
+    },
+    {
+      "pr": 105,
+      "title": "Native Sculpt adapters 1.6: protected knee attachment neighborhoods",
+      "head": "fad93ff1aa2e033b6a4f8bf1de58f9ec8e42b6db",
+      "branch": "next/sculpt-knee-regions-v16",
+      "base": "eafd80f9c99195fcacd373dab90795fb3408233b",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/105"
+    },
+    {
+      "pr": 104,
+      "title": "Native Sculpt adapters 1.5: dynamic projected face index",
+      "head": "eafd80f9c99195fcacd373dab90795fb3408233b",
+      "branch": "next/sculpt-face-index-v15",
+      "base": "3b7ef7ea188e23afac537c563b4789e9e90a313e",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/104"
+    },
+    {
+      "pr": 103,
+      "title": "Native Sculpt adapters 1.4: conservative dirty-region repaint",
+      "head": "3b7ef7ea188e23afac537c563b4789e9e90a313e",
+      "branch": "next/sculpt-dirty-render-v14",
+      "base": "be3adf78428327a13815fcd7a261be0d5fedad56",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/103"
+    },
+    {
+      "pr": 102,
+      "title": "Native Sculpt adapters 1.3: sparse projected render cache",
+      "head": "be3adf78428327a13815fcd7a261be0d5fedad56",
+      "branch": "next/sculpt-sparse-render-v13",
+      "base": "9df85be6dfc1734babf8a4ac82cc1c32b82938de",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/102"
+    },
+    {
+      "pr": 101,
+      "title": "Native Sculpt adapters 1.2: indexed local brush queries",
+      "head": "9df85be6dfc1734babf8a4ac82cc1c32b82938de",
+      "branch": "next/sculpt-local-brush-v12",
+      "base": "89b458dbc1f58930c26d7152718fe784c1ff9892",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/101"
+    },
+    {
+      "pr": 100,
+      "title": "Native Sculpt adapters 1.1: real knee bone protected brush lab",
+      "head": "89b458dbc1f58930c26d7152718fe784c1ff9892",
+      "branch": "next/sculpt-knee-brush-v11",
+      "base": "b4f6a0395aa72e2459de5ff6d6d44de24c6e2760",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/100"
+    },
+    {
+      "pr": 99,
+      "title": "Native Sculpt adapters 1.0: isolated protected touch brush laboratory",
+      "head": "b4f6a0395aa72e2459de5ff6d6d44de24c6e2760",
+      "branch": "next/sculpt-protected-brush-v10",
+      "base": "e33c750b8091c5bdf8ae9167f27f3c234df56654",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/99"
+    },
+    {
+      "pr": 98,
+      "title": "Native Sculpt adapters 0.9: sparse baseline-relative guarded previews",
+      "head": "e33c750b8091c5bdf8ae9167f27f3c234df56654",
+      "branch": "next/sculpt-sparse-preview-v09",
+      "base": "ea771e4ca815812a5df693befbfe76aa9e62dedb",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/98"
+    },
+    {
+      "pr": 97,
+      "title": "Native Sculpt adapters 0.8: transferable Float64 preview transport",
+      "head": "ea771e4ca815812a5df693befbfe76aa9e62dedb",
+      "branch": "next/sculpt-binary-preview-v08",
+      "base": "54545c6514d946d2a294900a026bdd6c7ef4f805",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/97"
+    },
+    {
+      "pr": 96,
+      "title": "Native Sculpt adapters 0.7: worker-backed guarded previews",
+      "head": "54545c6514d946d2a294900a026bdd6c7ef4f805",
+      "branch": "next/sculpt-attachment-worker-v07",
+      "base": "4b5f7b0438690dba774fbf112f8876fd935c90c4",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/96"
+    },
+    {
+      "pr": 95,
+      "title": "Native Sculpt adapters 0.6: cached guarded preview session",
+      "head": "4b5f7b0438690dba774fbf112f8876fd935c90c4",
+      "branch": "next/sculpt-guarded-session-v06",
+      "base": "d8483fa9b994e9b4f67e9aa09b37c53c65d6cf50",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/95"
+    },
+    {
+      "pr": 94,
+      "title": "Native Sculpt adapters 0.5: smooth attachment transition preview",
+      "head": "d8483fa9b994e9b4f67e9aa09b37c53c65d6cf50",
+      "branch": "next/sculpt-transition-v05",
+      "base": "e0c3babc8836d7f8f8e313e8e6c1a6630b04144a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/94"
+    },
+    {
+      "pr": 93,
+      "title": "Native Sculpt adapters 0.4: bounded geometric footprint proposals",
+      "head": "e0c3babc8836d7f8f8e313e8e6c1a6630b04144a",
+      "branch": "next/sculpt-footprint-proposals-v04",
+      "base": "4dd5ca1426466a13b77531f72a2e387d1f230c0d",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/93"
+    },
+    {
+      "pr": 92,
+      "title": "Native Sculpt adapters 0.3: connected attachment footprints",
+      "head": "4dd5ca1426466a13b77531f72a2e387d1f230c0d",
+      "branch": "next/sculpt-attachment-footprints-v03",
+      "base": "14e6d8a99662dcb42ba62934bfb29781457fb314",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/92"
+    },
+    {
+      "pr": 91,
+      "title": "Native Sculpt adapters 0.2: explicit surface anchor protection",
+      "head": "14e6d8a99662dcb42ba62934bfb29781457fb314",
+      "branch": "next/sculpt-surface-anchors-v02",
+      "base": "ca2b65005b2863fb2ef2a16c1599a3329e8bd66a",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/91"
+    },
+    {
+      "pr": 90,
+      "title": "Native Sculpt adapters 0.1: skeleton, ligament anchors and SDF invalidation",
+      "head": "ca2b65005b2863fb2ef2a16c1599a3329e8bd66a",
+      "branch": "next/sculpt-native-adapters-v01",
+      "base": "552b7aba6c04a423a24e05b9c246ec7fe087e7b8",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/90"
+    },
+    {
+      "pr": 89,
+      "title": "Sculpt Skeleton Adapter 0.1: actual knee anchors and SDF rebuild plan",
+      "head": "cc4b97f9e94824a40300a58062209abbb803ea13",
+      "branch": "next/sculpt-skeleton-adapter-v01",
+      "base": "552b7aba6c04a423a24e05b9c246ec7fe087e7b8",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/89"
+    },
+    {
+      "pr": 88,
+      "title": "Sculpt Engine Bridge 0.2: shared review gates and transitive dependencies",
+      "head": "552b7aba6c04a423a24e05b9c246ec7fe087e7b8",
+      "branch": "next/sculpt-engine-review-v02",
+      "base": "30c5e969599ce9fcf3796a383b2ba4f46bf882f7",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/88"
+    },
+    {
+      "pr": 87,
+      "title": "Sculpt Engine Bridge 0.1: cross-engine snapshots and attachment protection",
+      "head": "30c5e969599ce9fcf3796a383b2ba4f46bf882f7",
+      "branch": "next/sculpt-engine-bridge-v01",
+      "base": "6a8a5c5ca0c4d597b6b09d5e0ac480097db3bedc",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/87"
+    },
+    {
+      "pr": 86,
+      "title": "Smart Collision 0.1 and Smart Relax 0.2",
+      "head": "6a8a5c5ca0c4d597b6b09d5e0ac480097db3bedc",
+      "branch": "next/smart-collision-v01",
+      "base": "20e36b742365ef39c77e33980cb0f6ef087b343d",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/86"
+    },
+    {
+      "pr": 85,
+      "title": "Smart Relax 0.1: guarded tangential mesh optimization",
+      "head": "20e36b742365ef39c77e33980cb0f6ef087b343d",
+      "branch": "next/smart-relax-v01",
+      "base": "032e9b7a9fb4d391d6716cd25c9142f2db82ca89",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/85"
+    },
+    {
+      "pr": 84,
+      "title": "Engine Next: port Auto Sculpt and shared geometry protection",
+      "head": "785388b9bb2a3e07c3ccfd7a44eb8a9826d4a4b0",
+      "branch": "next/shared-sculpt-guard-v1",
+      "base": "8a795569994a19393c516e4db8af6bd788379f79",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/84"
+    },
+    {
+      "pr": 83,
+      "title": "Engine Next 0.2.16 — Modular V28 organ UI and SDF worker",
+      "head": "0797e61a56968a10d8c1bee0a39d8e710770fbe4",
+      "branch": "engine-next-modular-v3",
+      "base": "6e333558aeb11d8d3699a668b075cfddda96f4a0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/83"
+    },
+    {
+      "pr": 82,
+      "title": "Modular Anatomy Platform V1 — shared host and profiling",
+      "head": "e6a78fec6ebdee4ad65908da4cabd91bda00cf54",
+      "branch": "modular-anatomy-platform-v1",
+      "base": "86e81e06001a5f5c5f9d883f598712f224fb1301",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/82"
+    },
+    {
+      "pr": 80,
+      "title": "Ligament Core V2 — unified geometry, contact and dynamics",
+      "head": "7b8ab6664340813fb7b02f6f71eba695c678072b",
+      "branch": "ligament-dynamics-core-v1",
+      "base": "8933517d97692b72bd454d927ce13111f2bdf4f2",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/80"
+    },
+    {
+      "pr": 79,
+      "title": "Performance V12 Unified — consolidate V1–V11 with latest anatomy and Studio",
+      "head": "a419f57c471d3b65a21d62166a5029f516281f13",
+      "branch": "performance-v12-unified-9cc25",
+      "base": "44c79ad9b70f3dc8b88127d427e77f11e85627e5",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/79"
+    },
+    {
+      "pr": 78,
+      "title": "Performance V12 Unified — consolidate V1–V11 on Anatomy 2.3.98",
+      "head": "a4995dd1bff8cfc12d4159bdb847697671f98d62",
+      "branch": "performance-v12-unified",
+      "base": "1498e57ce50442c01283e3ca88abf187d2c37404",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/78"
+    },
+    {
+      "pr": 77,
+      "title": "Performance V11 — stable adaptive resolution and idle refinement",
+      "head": "c393e7c30a720ef4ae964005e04e80651105ee9b",
+      "branch": "performance-v11-adaptive",
+      "base": "d8311c35b6936a39a5cc800219102393d2a63792",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/77"
+    },
+    {
+      "pr": 76,
+      "title": "Performance V10 — opt-in GPU rigid auricular transform",
+      "head": "fecc9df0369ced5f17b39f6d03ac371df1455bac",
+      "branch": "performance-v10-gpu-rigid",
+      "base": "7b11c161d184f50818f7a92e6d46c2cfc592979f",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/76"
+    },
+    {
+      "pr": 75,
+      "title": "Performance V9 — cancellable Sculpt topology audit worker",
+      "head": "d23bbf47e2c5f4a78c194e64ad5cf405f0fba2c8",
+      "branch": "performance-v9-sculpt-worker",
+      "base": "eeaa32f820e1fd18eac49af21cc598174ca8332f",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/75"
+    },
+    {
+      "pr": 74,
+      "title": "Fix non-finite knee ligament study geometry when rest length is absent",
+      "head": "0a48517e0708164880627f9a8805b0ce03e7ccd5",
+      "branch": "fix/ligament-study-finite-rest-length",
+      "base": "67b6e46b928f2016e1494377ef0859aacec19680",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/74"
+    },
+    {
+      "pr": 73,
+      "title": "Performance V8 — Sculpt collision broadphase and normals",
+      "head": "5b6949091c95e349f7d1b90f242f7fb8d23fed5d",
+      "branch": "performance-v8-sculpt",
+      "base": "8faed79e51c46b8ec6b385c43b0f330688936a6c",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/73"
+    },
+    {
+      "pr": 72,
+      "title": "Performance V7 — shared upload memory and stable GPU buffers",
+      "head": "e435c68bfe0d917912fe51f033b0c0e2cf54e8af",
+      "branch": "performance-v7-memory",
+      "base": "a13f12eed6e6369195871e9c7a95a042f6c7d4c6",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/72"
+    },
+    {
+      "pr": 71,
+      "title": "Performance V6 — shared organ mesh and tube geometry",
+      "head": "3ee78f3a3ca6d767fccdcd4424afab3d88babf12",
+      "branch": "performance-v6-organ-mesh",
+      "base": "976522f90a5dc18aea9a1b72f0c1536fbfcd084d",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/71"
+    },
+    {
+      "pr": 70,
+      "title": "Performance V5 — costal cartilage, articular decay and menisci",
+      "head": "7698546ee32cdd43f3b5013f5170a90b726dfc55",
+      "branch": "performance-v5-cartilage",
+      "base": "be73a4b86721280586b32cae22c9cf80463c0b59",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/70"
+    },
+    {
+      "pr": 69,
+      "title": "Performance V4 — exact intervertebral disc pose cache",
+      "head": "45c8ba02fd367a87f6a8ebb2b352171f99ca9463",
+      "branch": "performance-v4-disc-cache",
+      "base": "f385301652c6ec383355c8f728d0bd1f6dc0d850",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/69"
+    },
+    {
+      "pr": 68,
+      "title": "V148: cardiac shape, anchored contraction and mesh caching",
+      "head": "ae89053b531033cbd2eca99f8a01982995c75574",
+      "branch": "release-v148-cardiac",
+      "base": "c75aae1d459deb3e5a08b94e6bbc9cf695a29e73",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/68"
+    },
+    {
+      "pr": 66,
+      "title": "Performance V3 — lazy muscle SDF targets",
+      "head": "9cc890456967781d2ef6c7e97a5f16c7872ed04c",
+      "branch": "performance-v3-muscle-contact",
+      "base": "44be23bf8de5b5b53a28f38d57b175a13fb15192",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/66"
+    },
+    {
+      "pr": 65,
+      "title": "Airway V20 — continuous larynx and tracheal cartilage clearance",
+      "head": "acdc68b6ceac0a179c55ee684807b564780cf0f2",
+      "branch": "fix/larynx-continuous-clearance-v20",
+      "base": "b21c9490d776c5871377196b4806eef0959fd472",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/65"
+    },
+    {
+      "pr": 64,
+      "title": "Performance V2 — exact SDF fast path and ligament fallback",
+      "head": "1f647260a56ce790d72d9bc80e250169298c52f4",
+      "branch": "performance-v2-sdf",
+      "base": "c3b05b9f9c7dbdd238fad00fc4ce44a41e0904f6",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/64"
+    },
+    {
+      "pr": 63,
+      "title": "V146 — hollow elastic ureter wall geometry",
+      "head": "eb8ab745cfa5f382ec99acfbed8fb737082bbcd4",
+      "branch": "organs-v146-ureter-lumen",
+      "base": "c3b05b9f9c7dbdd238fad00fc4ce44a41e0904f6",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/63"
+    },
+    {
+      "pr": 62,
+      "title": "Performance V1 — partial skeletal pose updates",
+      "head": "f61104341ab30d0d4df69b2c89a48594f2da27da",
+      "branch": "performance-v1-pose-upload",
+      "base": "8b8fe15f15b411e9d34b45b14f86327ef027f0dc",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/62"
+    },
+    {
+      "pr": 58,
+      "title": "C19: preserved V13 airway geometry in existing Anatomy Engine",
+      "head": "e4243774e647297d3769019819759d5a9c8a15ff",
+      "branch": "c19-v13-engine-integration",
+      "base": "436ac74d544490cfdb33c2941509e0371e312dff",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/58"
+    },
+    {
+      "pr": 57,
+      "title": "C18: optional lower costal cartilage preview and adaptive LOD",
+      "head": "e5961ae6a083184d298cdfaca4d83b62afdd4c0b",
+      "branch": "costal-c18-main-integration",
+      "base": "32af688179b34fe57c20bbcf3f7ce168c201195e",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/57"
+    },
+    {
+      "pr": 55,
+      "title": "2.3.32 — C21 shoulder preview on stable assembly",
+      "head": "70f2b8ff046e76d911427e12a6feab93ab8dc5d3",
+      "branch": "c21-preview-stable-2332",
+      "base": "2aba349e120759573b9daad9c677c5a8d0f9615e",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/55"
+    },
+    {
+      "pr": 54,
+      "title": "Integrate 483 ligament meshes with current anatomy multiselect",
+      "head": "31a864f14a084ffe0b3ca47ccafd17950009f36f",
+      "branch": "ligaments-integration-2328",
+      "base": "0c39f5e9808ed4d024a7dfa3707e372b9a21c2fd",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/54"
+    },
+    {
+      "pr": 52,
+      "title": "Ligaments stages 2–4: elbows, TMJ and hips",
+      "head": "60528ee8c223745908e16638dc856e74ac656fb0",
+      "branch": "ligaments-hip-stage4",
+      "base": "50df6c01dc7774707dca3fd84216b8ce03e35fcd",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/52"
+    },
+    {
+      "pr": 51,
+      "title": "Связки: этап 2 — локтевые суставы",
+      "head": "7de35d63727b434a8a0becc900b05957f5d19093",
+      "branch": "ligaments-elbow-stage2",
+      "base": "c8dc261937a89514c8d03f2b9b5ebba7f6f245f6",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/51"
+    },
+    {
+      "pr": 50,
+      "title": "C22.4 — stage 2 biomechanics diagnostics",
+      "head": "c4306794f31f1a5b42c75d44701df3c8317e9f54",
+      "branch": "c22-stage2-diagnostics",
+      "base": "c8dc261937a89514c8d03f2b9b5ebba7f6f245f6",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/50"
+    },
+    {
+      "pr": 46,
+      "title": "C20 — cartilage system audit and optimization baseline",
+      "head": "7c8ed6229e866f7ab13726f7415faa4957e9fa02",
+      "branch": "cartilage-c20-inventory",
+      "base": "91c0babf42f7ddcd42535b3428c55df842011d78",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/46"
+    },
+    {
+      "pr": 45,
+      "title": "C19 airway cartilage source inventory",
+      "head": "1dff9fabb5ac497532bdbb6ad5b705b8a478930d",
+      "branch": "cartilage-c19-airways",
+      "base": "18c3d1e6ae79cc280a2b4727515181e7e4f0ae64",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/45"
+    },
+    {
+      "pr": 44,
+      "title": "C18 experimental auricle preview (not validated cartilage)",
+      "head": "ccced1a3b6ab69001e3cb86fadd3e9e9c33c455d",
+      "branch": "cartilage-c18-preview",
+      "base": "18c3d1e6ae79cc280a2b4727515181e7e4f0ae64",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/44"
+    },
+    {
+      "pr": 43,
+      "title": "C18 — bilateral auricular cartilage",
+      "head": "2c4e4b7a14f5b9af030cb29f039e7a59a531bb0b",
+      "branch": "cartilage-c18-auricle",
+      "base": "18c3d1e6ae79cc280a2b4727515181e7e4f0ae64",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/43"
+    },
+    {
+      "pr": 39,
+      "title": "C16 — temporomandibular and sternoclavicular cartilage",
+      "head": "ecbf72b801fe3c8ea5f1115220590d4944c2a79d",
+      "branch": "cartilage-c16-jaw-clavicle",
+      "base": "63127cf91ffb53efea7b143550e020d8e27451ab",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/39"
+    },
+    {
+      "pr": 30,
+      "title": "C13 — hand and foot articular surface candidates",
+      "head": "833cf481f497ac9aa771ac6a5ddce6038383550b",
+      "branch": "cartilage-c13-digits",
+      "base": "c4dba79107ebcf50bc66876e0cc70b17708b8f24",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/30"
+    },
+    {
+      "pr": 29,
+      "title": "J1 — joint inventory and coupled range audit",
+      "head": "e792ea6d4c175ad3d32275e9a39204c4615fc907",
+      "branch": "joint-j1-audit",
+      "base": "c4dba79107ebcf50bc66876e0cc70b17708b8f24",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/29"
+    },
+    {
+      "pr": 28,
+      "title": "C12 — additional articular cartilage candidate audit",
+      "head": "e5a563254732c868cd3fdc060bb8eeb3c0445cd1",
+      "branch": "cartilage-c12-articular",
+      "base": "c4dba79107ebcf50bc66876e0cc70b17708b8f24",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/28"
+    },
+    {
+      "pr": 27,
+      "title": "C11 — experimental glenoid and acetabular labra",
+      "head": "147ce6c1efee6d6d944bb82788315c9937e53633",
+      "branch": "cartilage-c11-labrum",
+      "base": "75836594948a3caa6dda40510e8d4f5500d063a2",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/27"
+    },
+    {
+      "pr": 25,
+      "title": "C10 — meniscus geometry generation",
+      "head": "ec6c6ea66ee385ae2b6f3be79840cd77b7fc57d9",
+      "branch": "cartilage-c10-meniscus",
+      "base": "a43ae8c635b29751106d6532a39df57e298e6b99",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/25"
+    },
+    {
+      "pr": 21,
+      "title": "C9 — intervertebral disc endplate audit",
+      "head": "b395748f1faa01525072cbb10748dd13ae825e0f",
+      "branch": "cartilage-c9-discs",
+      "base": "c72e8f21df6ad754bfbc7660465f874ca96d75a7",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/21"
+    },
+    {
+      "pr": 18,
+      "title": "SDF6 — skull, mandible, ossicles and hyoid",
+      "head": "c005354774ee7acc4e004fdd9e217adf30c759c3",
+      "branch": "sdf6-skull",
+      "base": "3cc4fc1358e9db9625c2986b55070842eabe8046",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/18"
+    },
+    {
+      "pr": 13,
+      "title": "Head H1 — acquire teeth, tongue and eye geometry",
+      "head": "029f85c87328cda6232ebc244aae14a14ea0da5f",
+      "branch": "head-h1",
+      "base": "07a2a0cd1d389e3693f9dd832dc2cfe769aba5a9",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/13"
+    },
+    {
+      "pr": 12,
+      "title": "Cartilage C1 — acquire 14 costal cartilage meshes",
+      "head": "28343d0fa2d8cdcef72a8db5d18a70275d05d83f",
+      "branch": "cartilage-c1",
+      "base": "07a2a0cd1d389e3693f9dd832dc2cfe769aba5a9",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/12"
+    },
+    {
+      "pr": 11,
+      "title": "SDF4 — generate spine and rib cage distance fields",
+      "head": "4a12cda74efa319a52bf03a046c44798a109ea1c",
+      "branch": "sdf4-torso",
+      "base": "064e3b7bd09aab0fd4b5fe21deeeeb7b1424677f",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/11"
+    },
+    {
+      "pr": 9,
+      "title": "SDF3 — generate lower body distance fields",
+      "head": "29b9d2585e320bc3fc1c7c0aef0b83649ec61def",
+      "branch": "sdf3-lower-body",
+      "base": "064e3b7bd09aab0fd4b5fe21deeeeb7b1424677f",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/9"
+    },
+    {
+      "pr": 6,
+      "title": "SDF2 — offline forearm distance fields",
+      "head": "f52e24737b60bb04aca9fb613f0e19cd9b1a718a",
+      "branch": "sdf2-forearm",
+      "base": "acc4ddbc8430acac71b228c0c8c06735eeb0dce0",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/6"
+    }
+  ],
+  "notes": "Historical snapshot, not live status. Reuse completed evidence for the same SHA; refresh changed/pending checks and reconcile main before integration. Open PR list is inventory, not authorization to merge."
+}
