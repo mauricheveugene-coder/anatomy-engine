@@ -5,10 +5,22 @@ const engine=fs.readFileSync(require('node:path').join(__dirname,'..','engine.js
 new Function(engine);
 const start=engine.indexOf('function mp55WorkerBudget('),end=engine.indexOf('const mp58Adaptive=',start);
 assert(start>=0&&end>start,'controller definitions missing');
-const {budget,frame}=new Function(engine.slice(start,end)+';return {budget:mp55WorkerBudget,frame:mp58FrameControl};')();
+const {budget,frame,profile}=new Function(engine.slice(start,end)+';return {budget:mp55WorkerBudget,frame:mp58FrameControl,profile:mp58RenderProfile};')();
 async function main(){
  let checks=0;const ck=(condition,message)=>{assert(condition,message);checks++;};
  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+ const auto={mode:'auto',active:650000,zoom:900000,idle:1500000,dpr:2.5};
+ ck(profile(auto,0)===auto,'zero pressure uses the configured pixel budget');
+ ck(profile(auto,1).active===552500&&profile(auto,1).zoom===765000,'moderate pressure caps active and zoom pixels');
+ ck(profile(auto,2).active===455000&&profile(auto,2).zoom===630000,'high pressure caps active and zoom pixels');
+ ck(profile(auto,2).idle===auto.idle&&profile(auto,2).dpr===auto.dpr&&auto.active===650000,'idle quality and base profile preserved');
+ const manual={...auto,mode:'high'};
+ ck(profile(manual,2)===manual,'manual profile overrides pressure');
+ const stalled=frame();
+ for(let i=0;i<5;i++)stalled.sample(i*140,4,60,true,'ligaments');
+ ck(stalled.level(560)===1,'consecutive long delays during motion count as pressure even with low draw CPU');
+ stalled.sample(1300,4,60,false,'ligaments');
+ ck(stalled.level(1300)===0,'long idle gap resets transient pressure');
  const f=frame();f.start(0);
  for(let i=0;i<8;i++)f.sample(i*17,20,60,true,'skeleton');
  ck(f.level(119)===2,'pressure escalates');ck(f.stats(119).workerLimit===1,'worker limit');

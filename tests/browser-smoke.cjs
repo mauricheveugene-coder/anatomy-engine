@@ -1,10 +1,12 @@
 const {openPanel,openGroup,clickControl,selectControl}=require('./panel-controls.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
+const runtimeStage1=require('./runtime-stage1-browser.cjs');
 (async()=>{
  for(const [name,type] of Object.entries({chromium,webkit})){
   const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
   try{
+   await runtimeStage1(browser,name);
    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
