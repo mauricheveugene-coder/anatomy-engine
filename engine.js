@@ -991,6 +991,7 @@ function mp52StopSlot(slot){
 }
 function mp52Stop(){
  for(const slot of mp54Pool.slots)mp52StopSlot(slot);
+ mp48bCache.finish();
  mp52Stats.residentBytes=0;
 }
 function cancelFilteredLigamentJobs(selection){
