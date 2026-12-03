@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const s=fs.readFileSync(path.join(__dirname,'..','engine.js'),'utf8'),u=fs.readFileSync(path.join(__dirname,'..','update.js'),'utf8');
+new Function(s);new Function(u);
+const a=s.indexOf('function mp70Recovery('),b=s.indexOf('function mp70InstallRecovery(',a);
+assert(a>=0&&b>a);
+const make=new Function(s.slice(a,b)+';return mp70Recovery;')();
+let checks=0;const ck=(c,m)=>{assert(c,m);checks++;};
+let time=100000,show=true,net=true,prev=null,reloads=0,prevented=0,notes=[];
+const options={now:()=>time,visible:()=>show,online:()=>net,readRestart:()=>prev,writeRestart:v=>prev=v,restart:()=>reloads++,notify:v=>notes.push(v)};
+let q=make(options);q.loss({preventDefault:()=>prevented++});ck(prevented===1&&q.stats().state==='lost','loss');q.restore();ck(reloads===1&&q.stats().state==='reloading','restore');q.resume();q.restore();ck(reloads===1,'one reload');
+q=make(options);q.loss();q.restore();ck(reloads===1&&notes.at(-1)==='manual','loop guard');ck(q.manual()&&reloads===2,'manual');time+=61000;q=make(options);show=false;q.loss();q.restore();ck(reloads===2,'hidden');show=true;net=false;q.resume();ck(reloads===2,'offline');net=true;q.resume();ck(reloads===3,'online resume');
+q=make({...options,writeRestart:()=>{throw Error('storage');}});time+=61000;q.loss();q.restore();ck(reloads===3&&notes.at(-1)==='manual','storage unavailable');ck(q.manual()&&reloads===4,'manual no storage');
+ck(s.includes('function draw(idleRefine=false){if(document.hidden||mp70Blocked())return;'),'draw guarded');
+ck(s.includes('function render(){c20Idle.cancel();if(document.hidden||mp70Blocked())return;'),'render guarded');
+ck(u.includes("window.anatomyContextRecovery().state==='healthy'"),'PWA coordination');
+ck(u.includes("addEventListener('online',()=>{schedule();check();})"),'online retry');
+console.log('MP70 recovery:',checks,'assertions passed');

@@ -258,6 +258,23 @@ const runtimeStage1=require('./runtime-stage1-browser.cjs');
    assert(!/Ошибка рендера|WebGL недоступен/.test(await page.locator('#info').textContent()));
    assert.deepEqual(errors,[]);
    console.log(name+': initialization, zoom and reset passed');
+   // T04: genuine WebGL loss, offline restoration and guarded online restart.
+   const canLose=await page.evaluate(()=>{window.__mp70Loss=document.getElementById('c').getContext('webgl').getExtension('WEBGL_lose_context');return !!window.__mp70Loss;});
+   if(canLose){
+    await page.evaluate(()=>{sessionStorage.removeItem('anatomy-webgl-restart-v1');window.__mp70Loss.loseContext();});
+    await page.waitForFunction(()=>window.anatomyContextRecovery().state==='lost');
+    await page.context().setOffline(true);
+    try{
+     await page.evaluate(()=>window.__mp70Loss.restoreContext());
+     await page.waitForFunction(()=>window.anatomyContextRecovery().state==='restored');
+     assert.equal(await page.evaluate(()=>window.anatomyContextRecovery().reloads),0,'offline recovery must not reload');
+    }finally{await page.context().setOffline(false);}
+    await page.waitForFunction(()=>sessionStorage.getItem('anatomy-webgl-restart-v1')!==null&&window.anatomyContextRecovery?.().state==='healthy'&&typeof window.anatomyJointSpec==='function',{}, {timeout:120000});
+    assert(!/Ошибка рендера|WebGL недоступен/.test(await page.locator('#info').textContent()));
+    assert.deepEqual(errors,[]);
+    console.log(name+': MP70 real WebGL recovery passed');
+   }else console.log(name+': MP70 real WebGL recovery unavailable (extension absent)');
+
   }finally{await browser.close();}
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

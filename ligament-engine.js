@@ -2416,12 +2416,14 @@ function createClearContactCache(limit=8*1024*1024){
 }
 
 function createPackedCache(){
- let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0;
+ let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0,prepared=null,offsets=[],positions=new Map(),remaining=new Set(),readyRanges=[];
+ let planScans=0,planReuses=0,readyScans=0,readyReuses=0;
  let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0,layoutReused=0,layoutReusedBytes=0;
- function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null,skipWaiting=false,maxAttempts=Infinity}={}){
-  const seen=new Set(),offsets=[];let total=0;
+ function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null,skipWaiting=false,maxAttempts=Infinity,immutablePlan=false}={}){
+  const samePlan=immutablePlan&&prepared===entries;let full=false;
+  if(!samePlan){planScans++;const seen=new Set();offsets=[];let total=0;
   for(const e of entries){if(typeof e.key!=='string'||seen.has(e.key)||!Number.isSafeInteger(e.size)||e.size<0||typeof e.signature!=='string'||typeof e.build!=='function')throw Error('Invalid packed ligament entry');seen.add(e.key);offsets.push(total);total+=e.size;}
-  const full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
+  full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
   if(full){
    // Relayout is not a pose invalidation. Retain only exact key/size/signature matches.
    const old=new Map();let at=0;
@@ -2430,28 +2432,33 @@ function createPackedCache(){
    for(let i=0;i<entries.length;i++){const e=entries[i],q=old.get(e.key);if(!q||q.size!==e.size||q.signature!==e.signature)continue;next.set(data.subarray(q.offset,q.offset+q.size),offsets[i]);nextSignatures[i]=e.signature;layoutReused++;layoutReusedBytes+=e.size*4;}
    data=next;layout=entries.map(e=>({key:e.key,size:e.size}));signatures=nextSignatures;cursor=0;fullBuilds++;
   }
+  positions=new Map(entries.map((e,i)=>[e.key,i]));remaining=new Set(entries.map((e,i)=>signatures[i]===e.signature?-1:i).filter(i=>i>=0));prepared=immutablePlan?entries:null;
+  }else planReuses++;
   const changed=[];let rebuilt=0,reused=0,visited=0,attempts=0;
-  const start=clock(),n=entries.length,priority=priorityKey===null?-1:entries.findIndex(e=>e.key===priorityKey),begin=priority>=0?priority:n?cursor%n:0;
-  while(visited<n){
-   const i=(begin+visited)%n,e=entries[i];
+  const start=clock(),n=entries.length,priority=priorityKey===null?-1:(positions.get(priorityKey)??-1),begin=priority>=0?priority:n?cursor%n:0;
+  // Repeated slices need only visit unfinished entries; retain cyclic fairness.
+  const order=samePlan?[...remaining].sort((a,b)=>(a-begin+n)%n-(b-begin+n)%n):null;
+  while(visited<(order?order.length:n)){
+   const i=order?order[visited]:(begin+visited)%n,e=entries[i];
    if(signatures[i]!==e.signature){
     if(attempts>0&&(rebuilt>=maxBuilds||attempts>=maxAttempts||clock()-start>=budgetMs))break;
     attempts++;const t=clock(),part=e.build(e.signature);if(part===null){if(!skipWaiting)break;visited++;continue;}if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
-    data.set(part,offsets[i]);signatures[i]=e.signature;rebuilt++;
+    data.set(part,offsets[i]);signatures[i]=e.signature;remaining.delete(i);rebuilt++;
     maxBuildMs=Math.max(maxBuildMs,clock()-t);
     if(e.size)changed.push({start:offsets[i],count:e.size});
    }else reused++;
    visited++;
   }
-  cursor=n?(begin+visited)%n:0;
+  cursor=n?(order?(visited?((order[visited-1]+1)%n):begin):(begin+visited)%n):0;
+  if(samePlan)reused=n-remaining.size-rebuilt;
   const ranges=[];for(const q of changed.sort((a,b)=>a.start-b.start)){const last=ranges[ranges.length-1];if(last&&last.start+last.count===q.start)last.count+=q.count;else ranges.push(q);}
   // Never draw uninitialized or stale-pose geometry.
-  const readyRanges=[];pending=0;readyTriangles=0;
-  for(let i=0;i<n;i++){const e=entries[i];if(signatures[i]!==e.signature){pending++;continue;}const first=offsets[i]/6,count=e.size/6;if(count){const last=readyRanges[readyRanges.length-1];if(last&&last.first+last.count===first)last.count+=count;else readyRanges.push({first,count});readyTriangles+=count/3;}}
+  if(!samePlan||rebuilt){readyScans++;readyRanges=[];pending=0;readyTriangles=0;
+  for(let i=0;i<n;i++){const e=entries[i];if(signatures[i]!==e.signature){pending++;continue;}const first=offsets[i]/6,count=e.size/6;if(count){const last=readyRanges[readyRanges.length-1];if(last&&last.first+last.count===first)last.count+=count;else readyRanges.push({first,count});readyTriangles+=count/3;}}}else readyReuses++;
   builds+=rebuilt;hits+=reused;slices++;maxSliceMs=Math.max(maxSliceMs,clock()-start);
   return {data,full,ranges,rebuilt,reused,pending,readyRanges,readyTriangles};
  }
- return {update,isCurrent(key,size,signature){const i=layout.findIndex(q=>q.key===key&&q.size===size);return i>=0&&signatures[i]===signature;},clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes})};
+ return {update,isCurrent(key,size,signature){const i=positions.get(key);return i!==undefined&&layout[i].size===size&&signatures[i]===signature;},clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;prepared=null;offsets=[];positions.clear();remaining.clear();readyRanges=[];return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes,planScans,planReuses,readyScans,readyReuses})};
 }
 
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
