@@ -20,7 +20,13 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
    const n=S.face2Normals(out,e.ix,mask,0.965925826,e.label==='Occipital bone');out=n?.packed??out;
    const a=await S.body7MeshAudit(before,out,e.ix,async()=>{},mask);
    assert(a&&a.protectedChanges===0&&a.flipped===0&&a.degenerateAfter<=a.degenerateBefore&&a.maxMove<=.03502);
-   report.push({label:e.label,contact:contact.reduce((a,b)=>a+b,0),locked:mask.reduce((a,b)=>a+b,0),audit:a});
+   const diagnostics={};
+   const ag=await S.face2Geometry(before,e.ix,async()=>{},mask,S.BODY10_SKULL_PROFILE,diagnostics);
+   const ap=ag?.packed??before;
+   const an=S.face2Normals(ap,e.ix,mask,0.965925826,e.label==='Occipital bone');
+   const aq=await S.body7MeshAudit(before,an?.packed??ap,e.ix,async()=>{},mask);
+   assert(aq&&aq.protectedChanges===0&&aq.flipped===0&&aq.degenerateAfter<=aq.degenerateBefore&&aq.maxMove<=.03502);
+   report.push({label:e.label,contact:contact.reduce((a,b)=>a+b,0),locked:mask.reduce((a,b)=>a+b,0),audit:a,adaptiveAudit:aq,adaptiveState:ag?'changed':diagnostics.reason??'rejected'});
   }else{
    const b=bones[i],start=b[6]*6,end=(bones[i+1]?.[6]??v.length/6)*6,expected=v.slice(start,end);
    for(let j=0;j<expected.length;j+=6)for(let k=0;k<3;k++)expected[j+k]-=e.anchor[k];
@@ -33,5 +39,13 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
  const p=new Float32Array([0,0,-.3,0,0,1,1,0,0,0,0,1,0,1,0,0,0,1]);
  const mask=await S.body9ReliefMask(p,new Uint32Array([0,1,2]),new Uint8Array(3));
  assert.deepEqual(mask,new Uint8Array([1,1,1]));
+ const adj=[[1,2,3,4],[],[],[],[]],profile=S.BODY10_SKULL_PROFILE;
+ const flat=new Float64Array([.01,.01,.01,.01,.01]),peak=new Float64Array([.05,.01,.01,.01,.01]),higher=new Float64Array([.1,.01,.01,.01,.01]);
+ assert.equal(S.body10Strength(0,flat,adj,profile),0);
+ assert(S.body10Strength(0,peak,adj,profile)>0);
+ assert(S.body10Strength(0,higher,adj,profile)>S.body10Strength(0,peak,adj,profile));
+ assert(S.body10Strength(0,higher,adj,profile)<=profile.strength);
+ assert.equal(S.body10Strength(0,new Float64Array([-.05,.01,.01,.01,.01]),adj,profile),0);
+ assert.equal(S.body10Strength(0,new Float64Array([.05,NaN,.01,.01,.01]),adj,profile),0);
  console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
