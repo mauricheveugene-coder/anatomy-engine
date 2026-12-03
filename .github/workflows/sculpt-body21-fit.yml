@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'tests/sculpt-body21-fit.cjs'
+      - 'tests/sculpt-body21-render-prep.cjs'
       - 'tests/sculpt-body19-surface.cjs'
       - 'skeleton-compare-v18.js'
       - 'skeleton-data.js'
@@ -23,8 +24,16 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/sculpt-body21-fit.cjs
+      - run: node tests/sculpt-body21-render-prep.cjs
+      - run: node scripts/aaa-progress.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: body21-fit-evidence
           path: body21-evidence/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: body21-render-evidence
+          path: body21-render-evidence/
