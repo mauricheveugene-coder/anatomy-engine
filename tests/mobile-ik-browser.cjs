@@ -49,7 +49,7 @@ async function testIK(name,browser){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await inspectOverlay(page);
-  await page.goto(origin+'/index.html',{waitUntil:'load',timeout:120000});
+  await page.goto(origin+'/index.html?pelvisProbeAudit=1',{waitUntil:'load',timeout:120000});
   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0);
   assert.equal(await page.evaluate(()=>window.ikOverlay.dot),null);
   await page.locator('#zoom').click();
@@ -165,6 +165,16 @@ async function testIK(name,browser){
   await angle(0);
   await page.waitForFunction(y=>Math.abs(window.ikOverlay.dot.y-y)<.01,before.dot.y);
   assert.deepEqual((await readPose()).teeth,rest.teeth);
+  const audit=await page.evaluate(()=>window.anatomyPelvisProbeAudit());
+  assert.equal(audit.length,4);
+  for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
+  const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
+  assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
+  const pelvis=(await overlay()).rings[9];await drag(pelvis,8);
+  await page.waitForFunction(n=>window.anatomyPelvisIK().solves>n,pelvisBefore.solves);
+  const pelvisAfter=await page.evaluate(()=>window.anatomyPelvisIK());
+  assert(pelvisAfter.feet.every(f=>f.errorMm===null||f.errorMm<5));
+  console.log('PELVIS_PROBE_AUDIT '+JSON.stringify({name,totalAnchors:pelvisAfter.totalAnchors,audit,dragProbes:pelvisAfter.probes-pelvisBefore.probes}));
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
   assert(pointerEvents.some(e=>e.type==='lostpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
