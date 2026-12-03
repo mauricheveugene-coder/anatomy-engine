@@ -7,6 +7,11 @@ on:
       - abdominal-v50.js
       - studio/liver-v16*.html
       - tests/liver-v159.test.cjs
+      - tests/liver-v164-fit.cjs
+      - skeleton-data.js
+      - thoracic-v70.js
+      - bone-audit-v141.js
+      - surface-audit-v120.js
       - tests/liver-v159-browser.cjs
       - .github/workflows/liver-v159.yml
   push:
@@ -16,6 +21,11 @@ on:
       - abdominal-v50.js
       - studio/liver-v16*.html
       - tests/liver-v159.test.cjs
+      - tests/liver-v164-fit.cjs
+      - skeleton-data.js
+      - thoracic-v70.js
+      - bone-audit-v141.js
+      - surface-audit-v120.js
       - tests/liver-v159-browser.cjs
       - .github/workflows/liver-v159.yml
 permissions:
@@ -30,6 +40,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/liver-v159.test.cjs
+      - run: node tests/liver-v164-fit.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
       - run: npx playwright install --with-deps chromium webkit
       - run: |
