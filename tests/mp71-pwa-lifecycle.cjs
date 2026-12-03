@@ -3,11 +3,12 @@
 // The large anatomy payloads are intentionally replaced by sentinel data in this lifecycle test.
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),sw=fs.readFileSync(path.join(root,'sw.js'),'utf8'),update=fs.readFileSync(path.join(root,'update.js'),'utf8');
-let version=1,failed=false;
+let version=1,failed=false,outage=false,outageRequests=0;
 const cacheName=v=>'anatomy-mp71-test-'+v;
 const html=()=>`<!doctype html><meta charset="utf-8"><input id="autoUpdate" type="checkbox"><button id="updateCheck">Check</button><small id="updateStatus"></small><div id="version">${version}</div><script>window.anatomyUpdateBusy=()=>window.testBusy===true;sessionStorage.setItem('loads',String(Number(sessionStorage.getItem('loads')||0)+1));</script><script src="./update.js"></script>`;
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+ if(outage){if(pathname!=='/sw.js'&&pathname!=='/favicon.ico')outageRequests++;req.socket.destroy();return;}
  res.setHeader('Cache-Control','no-store');
  if(failed&&pathname==='/icon-512.png'){res.writeHead(503);return res.end('injected install failure');}
  if(pathname==='/sw.js'){res.setHeader('Content-Type','application/javascript');return res.end(sw.replace(/const CACHE='[^']+';/,"const CACHE='"+cacheName(version)+"';"));}
@@ -19,15 +20,28 @@ const listen=()=>new Promise(r=>server.listen(0,'127.0.0.1',r));
 (async()=>{
  await listen();const url='http://127.0.0.1:'+server.address().port+'/index.html';
  try{for(const [name,type] of Object.entries({chromium,webkit})){
-  version=1;failed=false;const browser=await type.launch();const context=await browser.newContext({serviceWorkers:'allow'});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  version=1;failed=false;outage=false;outageRequests=0;const browser=await type.launch();const context=await browser.newContext({serviceWorkers:'allow'});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
    await page.goto(url);await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{}, {timeout:30000});
    // Start with an already controlled page so the updater sees the original controller.
    await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    const asset=()=>page.evaluate(async()=>{const r=await fetch('./icon-192.png');return r.text();});
    assert.equal(await asset(),'asset-version-1');
+   // Transport outage with actual socket termination, independent of Playwright offline emulation.
+   outage=true;
+   try{
+    const missed=await page.evaluate(async()=>{try{await fetch('./mp73-uncached-probe.txt');return false;}catch{return true;}});
+    assert(missed&&outageRequests>0,'uncached request must fail at the network');
+    const before=outageRequests;assert.equal(await asset(),'asset-version-1');await page.reload();assert.equal(await page.locator('#version').textContent(),'1');
+    assert.equal(await asset(),'asset-version-1');assert.equal(outageRequests,before,'cached page and assets must not use network during outage');
+    console.log(name+': MP73 actual transport outage cache and reload passed');
+   }finally{outage=false;}
+   // Chromium previously passed offline emulation. Retain the assertion there; separately probe WebKit.
    await context.setOffline(true);
-   try{assert.equal(await asset(),'asset-version-1');await page.reload();assert.equal(await page.locator('#version').textContent(),'1');}finally{await context.setOffline(false);}
+   try{
+    if(name==='chromium'){assert.equal(await asset(),'asset-version-1');await page.reload();assert.equal(await page.locator('#version').textContent(),'1');}
+    else{try{assert.equal(await asset(),'asset-version-1');console.log(name+': emulated offline asset passed');}catch(error){if(!/Load failed|NetworkError|Failed to fetch/i.test(String(error)))throw error;console.log(name+': emulated offline asset failed; real transport outage tested separately: '+String(error));}}
+   }finally{await context.setOffline(false);}
    // Hold automatic reload. A failed install must keep version 1 and remove partial cache.
    await page.locator('#autoUpdate').uncheck();
    failed=true;version=2;
