@@ -9,6 +9,23 @@ const assert=require('node:assert/strict');
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
+   // O02: verify each airway layer independently and together through real filter controls.
+   {
+    const read=()=>page.evaluate(()=>window.anatomyAirwayCartilage());
+    const expectLayers=async(cartilage,organs,ligaments)=>{
+     await page.waitForFunction(([c,o,l])=>{const s=window.anatomyAirwayCartilage(),d=s.layerDraws;return s.error===''&&s.layers?.cartilage===c&&s.layers?.organs===o&&s.layers?.ligaments===l&&(c?d.cartilage>0:d.cartilage===0)&&(o?d.organs>0:d.organs===0)&&(l?d.ligaments>0:d.ligaments===0);},[cartilage,organs,ligaments],{timeout:120000});
+     const s=await read();if(!cartilage&&!organs&&!ligaments)assert.equal(s.totalDrawCalls,0);else{assert(s.loaded&&s.bronchLoaded);assert(s.layerMeshes.cartilage.length>0&&s.layerMeshes.organs.length>0&&s.layerMeshes.ligaments.length>0);const ids=Object.values(s.layerMeshes).flat();assert.equal(new Set(ids).size,ids.length,'airway geometry must belong to exactly one category');}
+    };
+    await expectLayers(false,false,false);
+    await selectControl(page,'cartilageSelect','airway');await expectLayers(true,false,false);
+    const organs=await openGroup(page,'organ');await organs.locator('input[value="airway"]').check();await expectLayers(true,true,false);
+    await clickControl(page,'cartilageLayer');await expectLayers(false,true,false);
+    const ligaments=await openGroup(page,'ligament');await ligaments.locator('input[value="airway"]').check();await expectLayers(false,true,true);
+    await clickControl(page,'organLayer');if(await page.locator('#organLayer').getAttribute('aria-pressed')!=='false')await clickControl(page,'organLayer');await expectLayers(false,false,true);
+    await clickControl(page,'jointLayer');await expectLayers(false,false,false);
+    await clickControl(page,'filterReset');
+    console.log(name+': O02 airway category isolation passed');
+   }
    // Ligament integration: exercise actual collapsed multiselect UI.
    {
     const allLig=await page.evaluate(()=>window.anatomyLigaments());
