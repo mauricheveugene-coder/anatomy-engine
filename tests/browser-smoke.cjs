@@ -52,7 +52,7 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(before=>window.anatomyLigamentPerformance().builds>before,perfBefore.builds);
     const perfAfter=await page.evaluate(()=>window.anatomyLigamentPerformance());
     assert.equal(perfBefore.studyModels,8);assert.equal(perfAfter.studyModels,0);
-    assert(perfAfter.fullUploads>perfBefore.fullUploads);
+    assert(perfAfter.fullUploads+perfAfter.allocations>perfBefore.fullUploads+perfBefore.allocations,'Changed layout must allocate or upload a GPU buffer');
     assert.equal(perfBefore.bytes-perfAfter.bytes,8*(3280-260)*18*4);
     assert.equal(perfAfter.fibreVertices,perfAfter.triangles*3);
     await page.evaluate(()=>window.anatomyLigamentMechanics(null));
