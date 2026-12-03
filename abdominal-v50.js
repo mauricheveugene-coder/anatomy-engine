@@ -307,6 +307,8 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  function diagnostics(){return {visible,uploads,drawCalls,error,poseUpdates,contacts,parts:parts.map(p=>({id:p.id,bone:p.bone,origin:p.origin,posed:p.frame?.[0].now.slice(),triangles:p.geometry?.tri.length/3||0,volume:p.geometry?.volume,endpoints:p.endpoints})),registration:'V153 higher resolution spleen, pancreas and asymmetric adrenal surface relief; V152 atlas liver/stomach retained; no continuous collision validation'};}function auditBounds(){return [...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'abdominal'):[])];}
  function fitBounds(){update();return anatomyAuditBoundsV110(parts,true,new Set(),'abdominal');}
  return {draw,setVisible,setSelection,diagnostics,auditBounds,fitBounds};}
- return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors};
+ // Read-only studio snapshot uses exactly the production solid and accessory generators.
+ function hepaticPreview(){const liver=solid('liver');return [{id:'liver',color:[.49,.22,.16],mesh:liver},...liverV58Parts(mesh,liver)];}
+ return {names,solid,tube,layout,contact,compress,mesh,create,stomachAnchors:StomachS2Anchors,hepaticPreview};
 })(typeof AnatomyAbdominalV45!=='undefined'?AnatomyAbdominalV45:typeof require==='function'?require('./abdominal-v45.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyAbdominalV50;

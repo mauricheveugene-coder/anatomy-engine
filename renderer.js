@@ -35,6 +35,13 @@ const anatomyOrganDetailV156=Object.freeze({
 });
 const anatomyOrganDetailFallbackV156=[.035,.035,1.0];
 const anatomyOrganDetailLocationsV156=new WeakMap();
+// V159 hepatic surface: [tissue family, wet coat strength, pigmentation amplitude].
+// Same indexed geometry, pose, draw calls, and vertex attributes; no external texture.
+const anatomyHepaticMaterialV159=Object.freeze({
+ liver:[1,.72,.16],gallbladder:[2,.62,.12],
+ falciform:[3,.28,.08],'round-ligament':[3,.24,.065],'cystic-duct-stump':[2,.42,.085]
+});
+const anatomyHepaticLocationsV159=new WeakMap();
 const anatomyCameraViews=new WeakMap(),anatomyGeometryBounds=new WeakMap(),anatomyMeshChunks=new WeakMap(),anatomyChunkTrees=new WeakMap();
 const AnatomyRenderer=Object.freeze({
  // Shared synchronous upload scratch: bufferData copies the view before returning.
@@ -80,8 +87,9 @@ const AnatomyRenderer=Object.freeze({
  geometryVisible(gl,mesh){const s=anatomyCameraViews.get(gl);if(!s?.enabled||!mesh?.vertices)return true;let bounds=anatomyGeometryBounds.get(mesh);if(bounds===undefined){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];let valid=mesh.vertices.length>0;for(const p of mesh.vertices){for(let k=0;k<3;k++){const x=p[k];if(!Number.isFinite(x)){valid=false;break;}if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}if(!valid)break;}bounds=valid?{lo,hi}:null;anatomyGeometryBounds.set(mesh,bounds);}return this.cameraVisible(gl,bounds,(mesh.tri?.length||0)/3);},
  intersectDrawRanges(runs,ranges){const out=[];let j=0;for(const r of runs){const end=r.first+r.count;while(j<ranges.length&&ranges[j].first+ranges[j].count<=r.first)j++;for(let k=j;k<ranges.length&&ranges[k].first<end;k++){const q=ranges[k],first=Math.max(r.first,q.first),last=Math.min(end,q.first+q.count);if(last>first)out.push({...r,first,count:last-first});}}return out;},
 organDetailProfile(id){return (anatomyOrganDetailV156[id]||anatomyOrganDetailFallbackV156).slice();},
+hepaticMaterialProfile(id){return (anatomyHepaticMaterialV159[id]||anatomyOrganSurfaceOffV155).slice();},
 organSurfaceProfile(id){return (anatomyOrganSurfaceV155[id]||[.08,20,.18]).slice();},
-drawOrganSurface(gl,id,draw){const loc=anatomyOrganSurfaceLocationsV155.get(gl),detail=anatomyOrganDetailLocationsV156.get(gl);if(loc==null)return draw();try{gl.uniform3fv(loc,anatomyOrganSurfaceV155[id]||[.08,20,.18]);if(detail!=null)gl.uniform3fv(detail,anatomyOrganDetailV156[id]||anatomyOrganDetailFallbackV156);return draw();}finally{if(detail!=null)gl.uniform3fv(detail,anatomyOrganSurfaceOffV155);gl.uniform3fv(loc,anatomyOrganSurfaceOffV155);}},
+drawOrganSurface(gl,id,draw){const loc=anatomyOrganSurfaceLocationsV155.get(gl),detail=anatomyOrganDetailLocationsV156.get(gl),hepatic=anatomyHepaticLocationsV159.get(gl);if(loc==null)return draw();try{gl.uniform3fv(loc,anatomyOrganSurfaceV155[id]||[.08,20,.18]);if(detail!=null)gl.uniform3fv(detail,anatomyOrganDetailV156[id]||anatomyOrganDetailFallbackV156);if(hepatic!=null)gl.uniform3fv(hepatic,anatomyHepaticMaterialV159[id]||anatomyOrganSurfaceOffV155);return draw();}finally{if(hepatic!=null)gl.uniform3fv(hepatic,anatomyOrganSurfaceOffV155);if(detail!=null)gl.uniform3fv(detail,anatomyOrganSurfaceOffV155);gl.uniform3fv(loc,anatomyOrganSurfaceOffV155);}},
 
 // Avoid iterable conversion and a JS callback for every byte of a large mesh.
 // MP33: pose frames are registered eagerly, grid payloads are decoded only on access.
@@ -197,7 +205,7 @@ boneVertexSource(){return `attribute vec3 pos,norm;uniform vec2 rot,scale,tilt,t
 // MP84 experimental: compact bone-only path always transforms rigid vertices.
  boneDirectVertexSource(src,palette=0){const prefix='void main(){',i=src.indexOf(prefix);if(i<0)throw Error('Bone vertex shader entry missing');const body=src.slice(i+prefix.length).replace(/\bpos\b/g,'P').replace(/\bnorm\b/g,'N');const declaration=palette?'attribute float boneSlot;uniform mat4 bonePalette['+palette+'];':'uniform mat4 rigidMatrix;';const matrix=palette?'bonePalette[int(boneSlot+0.5)]':'rigidMatrix';return src.slice(0,i)+declaration+'void main(){mat4 M='+matrix+';vec3 P=(M*vec4(pos,1.0)).xyz;vec3 N=(M*vec4(norm,0.0)).xyz;'+body;},
  createBoneProgram(gl,palette=0,locations={},direct=false){const p=gl.createProgram(),shaders=[];try{for(const [type,src] of [[gl.VERTEX_SHADER,direct?this.boneDirectVertexSource(this.boneVertexSource(),palette):this.rigidVertexSource(this.boneVertexSource(),palette)],[gl.FRAGMENT_SHADER,'precision mediump float;uniform vec3 tint;varying float light;void main(){gl_FragColor=vec4(tint*light,1.0);}']]){const sh=gl.createShader(type);if(!sh)throw Error('Bone shader allocation failed');shaders.push(sh);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}for(const [name,loc] of Object.entries(locations))if(loc>=0)gl.bindAttribLocation(p,loc,name);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const sh of shaders)gl.deleteShader(sh);}},
-createProgram(gl,rigid=false,palette=0){function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}const p=gl.createProgram();const vertexSource=`attribute vec3 pos,norm;attribute float tendonMask;attribute vec3 fibreCoord;varying mediump vec3 fibreShade;varying float tendonShade;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying float light;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;void main(){fibreShade=fibreCoord;tendonShade=tendonMask;float x=pos.x*rot.x+(pos.y+100.0)*rot.y;float z=-pos.x*rot.y+(pos.y+100.0)*rot.x;float y=pos.z-782.895; vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x); q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x); gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);organNormal=n;organPoint=vec4(pos*0.05,camera.x);organRotC=vec3(rot.x,tilt.x,twist.x);organRotS=vec3(rot.y,tilt.y,twist.y);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}`;gl.attachShader(p,shader(gl.VERTEX_SHADER,rigid?this.rigidVertexSource(vertexSource,palette):vertexSource));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 tint;uniform vec3 organSurface;uniform vec3 organDetail;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;varying float light;varying float tendonShade;varying mediump vec3 fibreShade;uniform float fibreStrength;uniform float ligamentMaterial;uniform float ligamentStrain;void main(){if(organSurface.x>0.0){vec3 n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));// Smooth, band-limited procedural colour and analytic normal perturbation.
+createProgram(gl,rigid=false,palette=0){function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}const p=gl.createProgram();const vertexSource=`attribute vec3 pos,norm;attribute float tendonMask;attribute vec3 fibreCoord;varying mediump vec3 fibreShade;varying float tendonShade;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying float light;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;void main(){fibreShade=fibreCoord;tendonShade=tendonMask;float x=pos.x*rot.x+(pos.y+100.0)*rot.y;float z=-pos.x*rot.y+(pos.y+100.0)*rot.x;float y=pos.z-782.895; vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x); q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x); gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);organNormal=n;organPoint=vec4(pos*0.05,camera.x);organRotC=vec3(rot.x,tilt.x,twist.x);organRotS=vec3(rot.y,tilt.y,twist.y);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}`;gl.attachShader(p,shader(gl.VERTEX_SHADER,rigid?this.rigidVertexSource(vertexSource,palette):vertexSource));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 tint;uniform vec3 organSurface;uniform vec3 organDetail;uniform vec3 organHepatic;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;varying float light;varying float tendonShade;varying mediump vec3 fibreShade;uniform float fibreStrength;uniform float ligamentMaterial;uniform float ligamentStrain;void main(){if(organSurface.x>0.0){vec3 n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));// Smooth, band-limited procedural colour and analytic normal perturbation.
 vec3 q=organPoint.xyz*organDetail.z;
 vec3 d1=vec3(.83,.46,.31),d2=vec3(-.41,.76,.53),d3=vec3(.32,-.57,.76);
 float a1=dot(q,d1),a2=dot(q,d2)*1.61+1.7,a3=dot(q,d3)*2.37+3.1;
@@ -209,5 +217,38 @@ g.yz=vec2(g.y*organRotC.y-g.z*organRotS.y,g.y*organRotS.y+g.z*organRotC.y);
 g.xy=vec2(g.x*organRotC.z-g.y*organRotS.z,g.x*organRotS.z+g.y*organRotC.z);
 n=normalize(n-organDetail.y*detailFade*(g-n*dot(n,g)));
 vec3 tissue=tint*(1.0+organDetail.x*grain*mix(.45,1.0,detailFade));
-vec3 key=normalize(vec3(-0.3,0.5,-1.0));vec3 fill=normalize(vec3(0.65,0.15,-0.55));vec3 halfKey=normalize(key+vec3(0.0,0.0,-1.0));float diffuse=0.48+0.46*max(dot(n,key),0.0)+organSurface.z*max(dot(n,fill),0.0);float spec=organSurface.x*pow(max(dot(n,halfKey),0.0),organSurface.y);gl_FragColor=vec4(clamp(tissue*diffuse+spec*vec3(1.0,0.94,0.89),0.0,1.0),1.0);return;}float stripe=0.5+0.25*sin(6.2831853*fibreShade.x)+0.25*sin(6.2831853*fibreShade.y);if(ligamentMaterial>0.5&&fibreStrength>0.0){float primary=0.5+0.5*sin(6.2831853*fibreShade.x);float secondary=0.5+0.5*sin(6.2831853*fibreShade.y);float taut=clamp(ligamentStrain,0.0,1.0);stripe=mix(0.52*primary*primary+0.48*secondary,0.90*primary*primary+0.10*secondary,taut);}float shade=1.0-fibreStrength*fibreShade.z*stripe*(1.0-tendonShade);vec3 base=mix(tint,vec3(.96,.95,.90),tendonShade);if(ligamentMaterial>0.5){base=mix(base,vec3(.98,.965,.925),clamp(ligamentStrain*fibreStrength*fibreShade.z*0.28,0.0,0.08));}gl_FragColor=vec4(base*light*shade,1.0);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);anatomyOrganSurfaceLocationsV155.set(gl,gl.getUniformLocation(p,'organSurface'));anatomyOrganDetailLocationsV156.set(gl,gl.getUniformLocation(p,'organDetail'));return p;}
+if(organHepatic.x>0.5){
+ // Low-frequency mottling + band-limited capsule microfolds, never displace geometry.
+ vec3 p=organPoint.xyz;
+ float broad=sin(dot(p,vec3(.69,.31,.48))+.67*sin(dot(p,vec3(-.25,.84,.42))));
+ float patch=sin(dot(p,vec3(1.71,-.92,.74))+1.1*broad)*sin(dot(p,vec3(.34,1.32,-1.12)));
+ float pigment=.63*broad+.37*patch;
+ float wet=organHepatic.y;
+ float fade=smoothstep(1.15,2.7,organPoint.w);
+ vec3 microA=vec3(5.3,2.8,-1.9),microB=vec3(-2.2,4.7,3.8);
+ float phaseA=dot(p,microA),phaseB=dot(p,microB);
+ vec3 microGrad=.11*cos(phaseA)*sin(phaseB)*microA+.11*sin(phaseA)*cos(phaseB)*microB;
+ vec3 mg=vec3(microGrad.x*organRotC.x+microGrad.y*organRotS.x,microGrad.z,-microGrad.x*organRotS.x+microGrad.y*organRotC.x);
+ mg.yz=vec2(mg.y*organRotC.y-mg.z*organRotS.y,mg.y*organRotS.y+mg.z*organRotC.y);
+ mg.xy=vec2(mg.x*organRotC.z-mg.y*organRotS.z,mg.x*organRotS.z+mg.y*organRotC.z);
+ n=normalize(n-.10*fade*(mg-n*dot(n,mg)));
+ vec3 base=tint;
+ if(organHepatic.x<1.5)base=mix(tint,vec3(.57,.225,.17),.68);
+ else if(organHepatic.x<2.5)base=mix(tint,vec3(.37,.40,.16),.45);
+ else base=mix(tint,vec3(.73,.55,.44),.35);
+ vec3 chroma=organHepatic.x<1.5?vec3(1.0,.62,.48):vec3(.70,1.0,.58);
+ tissue=base*(vec3(1.0)+organHepatic.z*pigment*chroma);
+ vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.45,.65,-1.)),fillH=normalize(vec3(.78,.28,-.48));
+ float ndv=max(dot(n,view),0.),ndl=max(dot(n,keyH),0.),ndf=max(dot(n,fillH),0.);
+ float nh=max(dot(n,normalize(keyH+view)),0.),nf=max(dot(n,normalize(fillH+view)),0.);
+ float fres=pow(1.-ndv,4.);
+ float broadSpec=pow(nh,13.)*.095+pow(nf,20.)*.045;
+ float coat=wet*(.21*pow(nh,60.)+.09*pow(nf,42.));
+ float diffuseH=.34+.60*ndl+.16*ndf;
+ vec3 edge=base*(.10*fres);
+ gl_FragColor=vec4(clamp(tissue*diffuseH+edge+(broadSpec+coat)*vec3(1.,.94,.88),0.,1.),1.);
+ return;
+}
+
+vec3 key=normalize(vec3(-0.3,0.5,-1.0));vec3 fill=normalize(vec3(0.65,0.15,-0.55));vec3 halfKey=normalize(key+vec3(0.0,0.0,-1.0));float diffuse=0.48+0.46*max(dot(n,key),0.0)+organSurface.z*max(dot(n,fill),0.0);float spec=organSurface.x*pow(max(dot(n,halfKey),0.0),organSurface.y);gl_FragColor=vec4(clamp(tissue*diffuse+spec*vec3(1.0,0.94,0.89),0.0,1.0),1.0);return;}float stripe=0.5+0.25*sin(6.2831853*fibreShade.x)+0.25*sin(6.2831853*fibreShade.y);if(ligamentMaterial>0.5&&fibreStrength>0.0){float primary=0.5+0.5*sin(6.2831853*fibreShade.x);float secondary=0.5+0.5*sin(6.2831853*fibreShade.y);float taut=clamp(ligamentStrain,0.0,1.0);stripe=mix(0.52*primary*primary+0.48*secondary,0.90*primary*primary+0.10*secondary,taut);}float shade=1.0-fibreStrength*fibreShade.z*stripe*(1.0-tendonShade);vec3 base=mix(tint,vec3(.96,.95,.90),tendonShade);if(ligamentMaterial>0.5){base=mix(base,vec3(.98,.965,.925),clamp(ligamentStrain*fibreStrength*fibreShade.z*0.28,0.0,0.08));}gl_FragColor=vec4(base*light*shade,1.0);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);anatomyOrganSurfaceLocationsV155.set(gl,gl.getUniformLocation(p,'organSurface'));anatomyOrganDetailLocationsV156.set(gl,gl.getUniformLocation(p,'organDetail'));anatomyHepaticLocationsV159.set(gl,gl.getUniformLocation(p,'organHepatic'));return p;}
 });
