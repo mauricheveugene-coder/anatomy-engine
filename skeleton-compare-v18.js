@@ -81,15 +81,15 @@ function program(gl,original){
 }
 const db=()=>new Promise((resolve,reject)=>{const r=indexedDB.open('anatomy-skeleton-compare-v38',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Хранилище занято'))});
 async function stored(value){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction('models',value?'readwrite':'readonly'),store=tx.objectStore('models'),r=value?store.put(value,'v38'):store.get('v38');let result;r.onsuccess=()=>{result=r.result};tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Хранилище недоступно'))})}finally{d.close()}}
-// Face1: conservative reference lock for the jaw, facial relief and orbital walls.
-// These bones stay on the primary mesh until a region-specific sculpt audit passes.
-const FACE_REFERENCE = new Set(["Mandible","Left maxilla","Right maxilla","Left zygomatic bone","Right zygomatic bone","Left nasal bone","Right nasal bone","Left lacrimal bone","Right lacrimal bone","Frontal bone","Sphenoid bone","Ethmoid","Left palatine bone","Right palatine bone","Left inferior nasal concha","Right inferior nasal concha","Vomer"]);
+// Skull1: protect all 22 cranial/facial bones and six delicate auditory ossicles.
+// Keep original geometry until a region-specific sculpt audit passes.
+const SKULL_REFERENCE = new Set(["Mandible","Left maxilla","Right maxilla","Left zygomatic bone","Right zygomatic bone","Left nasal bone","Right nasal bone","Left lacrimal bone","Right lacrimal bone","Frontal bone","Sphenoid bone","Ethmoid","Left palatine bone","Right palatine bone","Left inferior nasal concha","Right inferior nasal concha","Vomer","Left parietal bone","Right parietal bone","Left temporal bone","Right temporal bone","Occipital bone","Left malleus (reconstruction)","Left incus (reconstruction)","Left stapes (reconstruction)","Right malleus (reconstruction)","Right incus (reconstruction)","Right stapes (reconstruction)"]);
 // The primary packed vertices already contain the renderer's original normals.
 function displayEntries(pack,rest,bones,referenceIndices){
   let nv=0,ni=0,protectedCount=0;
   const entries=pack.entries.map((e,i)=>{
     let entry=e;
-    if(FACE_REFERENCE.has(e.label)&&referenceIndices){
+    if(SKULL_REFERENCE.has(e.label)&&referenceIndices){
       const b=bones[i],start=b[6]*6,end=i+1<bones.length?bones[i+1][6]*6:rest.length;
       assert(b[0]===e.label&&end>start&&(end-start)%6===0,'Неверная геометрия эталона: '+e.label);
       const vertices=(end-start)/6,ix=referenceIndices.slice(b[4],b[4]+b[5]);
@@ -102,7 +102,7 @@ function displayEntries(pack,rest,bones,referenceIndices){
     const result={...entry,baseVertex:nv,firstIndex:ni};
     nv+=entry.vertices;ni+=entry.indices;return result;
   });
-  assert(!referenceIndices||protectedCount===FACE_REFERENCE.size,'Неполный набор эталонных костей лица');
+  assert(!referenceIndices||protectedCount===SKULL_REFERENCE.size,'Неполный набор эталонных костей черепа');
   return {...pack,entries,nv,ni,protectedCount};
 }
 function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,render,fingerprint}){
@@ -115,7 +115,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · лицо: эталон '+ready.protectedCount:'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
