@@ -28,3 +28,24 @@ const marginRef=C.update(ref,{toWorld,sample:(id,p)=>.75-p[2],margin:.01});
 const marginFast=C.update(fast,{toWorld,sample:(id,p)=>.75-p[2],margin:.01,loadKey:3});assert.deepEqual(marginFast,marginRef);assert.equal(fast.loadBuilds,5);
 C.update(fast,{toWorld,sample:()=>null});assert.equal(fast.loadBuilds,6);
 console.log('C20_CONTACT_CACHE '+JSON.stringify({steps:180,referenceSamples:refCalls,cachedSamples:fastCalls,exact:true}));
+
+ // MP87.3: compare every result, local coordinate, strain, load and sample
+ // sequence in exact reference/scalar runs, including changing frames,
+ // missing fields, multiple opponents, contact saturation and cached loads.
+ const mesh={...m,opponents:[2,3]},rs=A.create(mesh),cs=A.create(mesh),rc=C.create(rs),cc=C.create(cs);
+ let referenceCalls=0,scalarCalls=0,scalarVectors=new Set(),referenceVectors=new Set();
+ const vectors=[[-1.2,.3,.2],[.4,1.1,-.3],[.2,-.4,.9]];
+ const translate=(id,p,o)=>{for(let k=0;k<3;k++)o[k]=id*.17+vectors[0][k]*p[0]+vectors[1][k]*p[1]+vectors[2][k]*p[2];return o;};
+ const worldRef=(id,p)=>translate(id,p,[0,0,0]);
+ const worldInto=(id,x,y,z,out)=>{for(let k=0;k<3;k++)out[k]=id*.17+vectors[0][k]*x+vectors[1][k]*y+vectors[2][k]*z;};
+ for(let i=0;i<360;i++){
+   const phase=Math.floor(i/30),margin=phase%2?.08:.05,key=i%17===0?undefined:phase;
+   const values=p=>phase%4===0?.8-p[2]:phase%4===1?.4-p[2]:phase%4===2?2:.73-p[2];
+   const query=(id,p)=>phase%5===3&&id===3?null:values(p)+(id===3?.07:0);
+   const expected=C.update(rc,{toWorld:worldRef,sample:(id,p)=>{referenceCalls++;referenceVectors.add(p);return query(id,p);},dt:[.016,.03,.1][i%3],margin,loadKey:key});
+   const actual=C.update(cc,{toWorld:worldRef,toWorldInto:worldInto,sample:(id,p)=>{scalarCalls++;scalarVectors.add(p);return query(id,p);},dt:[.016,.03,.1][i%3],margin,loadKey:key});
+   assert.deepEqual(actual,expected);assert.deepEqual(cs.pos,rs.pos);assert.deepEqual(cs.strain,rs.strain);assert.deepEqual(cc.load,rc.load);
+   assert.equal(cc.loadBuilds,rc.loadBuilds);assert.equal(cc.loadHits,rc.loadHits);
+ }
+ assert.equal(referenceCalls,scalarCalls);assert.equal(scalarVectors.size,360);assert(referenceVectors.size>scalarVectors.size);
+ console.log('MP873_CONTACT_SCALAR '+JSON.stringify({steps:360,exact:true,referenceCalls,scalarCalls,referenceVectors:referenceVectors.size,scalarVectors:scalarVectors.size}));

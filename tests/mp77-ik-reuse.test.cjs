@@ -57,3 +57,16 @@ const same=new Function(cut('function mp872SamePose(','function mp872Fresh(')+';
 const stamp={revision:12,inputs:[1,-0,3,null,true]};
 assert(same(stamp,12,[1,-0,3,null,true]));assert(!same(null,12,stamp.inputs));assert(!same(stamp,13,stamp.inputs));assert(!same(stamp,12,[1,0,3,null,true]));assert(!same(stamp,12,[1,-0,4,null,true]));assert(!same(stamp,12,[1,-0,3,null,true,0]));
 console.log('MP87.2 exact initial projection: 200/200 synthetic sequences, 200 probes saved; 6 freshness checks passed');
+
+const live=new Function(cut('function mp872MatchLive(','function mp872Fresh(')+';return mp872MatchLive;')();
+const target=new Function(cut('function mp79FrameTarget(','function mp12Fps(')+';return mp79FrameTarget;')();
+let liveChecks=0;
+for(let n=0;n<200;n++){
+ const joints=[{m:[{value:n/7},{value:-0}]},{m:[{value:NaN}]}],shift=[n,0,-0],tail=[0,null,n/11,true,false],revision=n;
+ const snap={revision,inputs:[...joints.flatMap(j=>j.m.map(m=>m.value)),...shift,...tail]};
+ const check=()=>{const input=[...joints.flatMap(j=>j.m.map(m=>m.value)),...shift,...tail];assert.equal(live(snap,revision,joints,shift,...tail),same(snap,revision,input));liveChecks++;};
+ check();joints[0].m[1].value=0;check();joints[0].m[1].value=-0;shift[2]=0;check();shift[2]=-0;tail[4]=true;check();tail[4]=false;check();
+ assert.equal(live(snap,revision+1,joints,shift,...tail),false);
+}
+assert.equal(target(true,false,true,false,true),60);assert.equal(target(true,false,true,true,false),60);assert.equal(target(true,false,true,false,false),30);assert.equal(target(true,true,true,false,true),30);assert.equal(target(false,false,true,false,true),0);
+console.log('MP873_LIVE_FRESHNESS '+liveChecks+' exact live-input comparisons; normal joint scenes keep 60 FPS target, explicit economy unchanged');

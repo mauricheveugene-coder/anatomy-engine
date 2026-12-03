@@ -48,6 +48,8 @@ assert.equal(expectedAirwayCartilage.length,17);
    await page.evaluate(()=>{window.anatomyC20Samples=[];window.anatomyC20Profile=true;});
    await trial(true);
    const profile=await page.evaluate(()=>{window.anatomyC20Profile=false;return window.anatomyC20Samples||[];});
+   const target=await page.evaluate(()=>window.anatomyPower().targetFps);
+   console.log('MP873_CARTILAGE_TARGET '+JSON.stringify({name,target,profileSamples:profile.length}));
    assert(profile.length>0,'missing opt-in articular profile');
    const options=await page.locator('#cartilageSelect option').evaluateAll(a=>a.map(o=>o.value));
    for(const filter of options){
