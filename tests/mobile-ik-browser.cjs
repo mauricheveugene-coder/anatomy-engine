@@ -167,7 +167,14 @@ async function testIK(name,browser){
   assert.deepEqual((await readPose()).teeth,rest.teeth);
   const audit=await page.evaluate(()=>window.anatomyPelvisProbeAudit());
   assert.equal(audit.length,4);
-  for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
+  for(const q of audit){assert.deepEqual(q.scoped.state,q.reference.state);assert(q.scoped.probes<=q.reference.probes);assert(q.scoped.probes>0);assert.equal(q.scoped.scopedProbes,q.scoped.probes);assert.equal(q.scoped.resetAnchors,2*q.scoped.probes);assert.equal(q.reference.scopedProbes,0);}
+  const allIK=await page.evaluate(()=>window.anatomyAllIKProbeAudit());
+  assert.equal(allIK.length,20);
+  for(const q of allIK){assert.deepEqual(q.scoped.state,q.reference.state);assert.equal(q.scoped.probes,q.reference.probes);}
+  const perf=await page.evaluate(()=>window.anatomyIKPerformance());
+  assert(perf.fastFeet,'foot topology no longer supports exact fast path');
+  assert.equal(perf.scopeAnchors[10],1);
+  console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
   assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
   const pelvis=(await overlay()).rings[9];await drag(pelvis,8);

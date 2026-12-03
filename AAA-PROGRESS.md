@@ -189,3 +189,7 @@ Body18 browser acceptance passed in Chromium and WebKit (47032832629); real devi
 The pelvis search can run up to 505 pose probes per target. During lockFeet only the two actual foot anchors are reset/transformed using the same joint matrices and iteration order; all normal commits retain full geometry and attachment updates. The reference mode is available via pelvisProbeScope=0. Browser A/B audit covers translation and axial rotation, exact accepted angles/foot coordinates, and a real pointer drag. No measured iPhone FPS or new CI result yet.
 
 Previous candidate: 10 successful CI workflows, browser regression cancelled, 4 skipped. 200 synthetic anchor transform comparisons were exact. Rebased integration preserves Body18.2 and Telegram notification workflow; repeat CI required.
+
+## All IK — exact selected-anchor probes and lower-body fast path
+
+Extend scoped probes to every ordinary IK handle (one anchor per probe). For pelvis foot probes, skip unrelated upper-body transforms only when topology proves disjointness; stop deterministic iterations that no longer change joint angles, skip zero-angle-delta probes and unnecessary commits on rejected translations. Retain all original anatomical constraints and full commits on accepted changes. Browser A/B checks cover 20 target cases on all ordinary rings, four pelvis comparisons and actual drag. Target 60 FPS; new CI and physical device measurements pending.
