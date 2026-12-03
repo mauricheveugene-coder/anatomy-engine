@@ -30,3 +30,24 @@ const {runSculptBatch}=require('../studio/geometry-guard.js');const {createSurfa
  assert.deepEqual(guard.check(v),expected);
  console.log('PASS MP29a cached baseline orientation, area, repeated checks and snapshot isolation');
 }
+
+// MP29b: local edits must not bypass orientation checks or component-volume limits.
+{
+ const base=[...clone(v),...v.map(p=>[p[0]+3,p[1],p[2]])],faces=[...f,...f.map(i=>i+4)];
+ const guard=createGeometryGuard(base,faces,{maxVolumeChangeFraction:.1});
+ assert(guard.check(base).ok);
+ assert.deepEqual(guard.workStats(),{checks:1,facesChecked:0,facesReused:8,componentsChecked:0,componentsReused:2});
+ const local=clone(base);local[3][2]=.95;
+ assert(guard.check(local).ok);
+ assert.deepEqual(guard.workStats(),{checks:2,facesChecked:3,facesReused:13,componentsChecked:1,componentsReused:3});
+ local[3][2]=.8;
+ assert.equal(guard.check(local).reason,'component-volume');
+ assert(guard.check(base).ok);
+ const inverted=clone(base);inverted[7][2]=-1;
+ const wide=createGeometryGuard(base,faces,{maxVertexMoveMm:3,maxVolumeChangeFraction:2});
+ assert.equal(wide.check(inverted).reason,'face-orientation-or-area');
+ const pinned=createGeometryGuard(base,faces,{pins:[7]});
+ const moved=clone(base);moved[7][2]+=.01;
+ assert.equal(pinned.check(moved).reason,'landmark-moved');
+ console.log('PASS MP29b local geometry, component volume, invalidation and landmark checks');
+}
