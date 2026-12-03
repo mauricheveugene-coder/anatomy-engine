@@ -745,6 +745,17 @@
       },
       "mode": "synthetic worker mock; real browser worker not verified",
       "v28PriorCI": "independent and Next browser smoke passed; root failed"
+    },
+    "v28SharedUpload": {
+      "uploads": 480,
+      "checks": 460800,
+      "allocations": 2,
+      "retainedScratchBytes": 6144,
+      "oversizedTransient": true,
+      "baseline": "480 fresh allocations theoretical, not actual prior Next",
+      "priorWorkerCI": "passed 47005915320",
+      "browser": "not run for R2",
+      "iphone": "not measured"
     }
   },
   "scheduler": {
@@ -761,7 +772,7 @@
     "workerTimeoutMs": 3000
   },
   "pendingUpstream": [
-    "GPU dental; shared upload scratch MP25 and hidden buffers MP26; deferred tube optimization not present; root CI; V27 browser and device FPS validation"
+    "hidden layer GPU release beyond MP11; real worker and render performance; GPU dental; root CI and device tests"
   ],
   "muscleTendon": {
     "status": "existing visual numerical solver extracted; synchronous",

@@ -72,3 +72,6 @@ jobs:
       - name: sdf-worker.cjs
         if: always()
         run: node engine-next/tests/sdf-worker.cjs
+      - name: shared-organ-upload.cjs
+        if: always()
+        run: node engine-next/tests/shared-organ-upload.cjs

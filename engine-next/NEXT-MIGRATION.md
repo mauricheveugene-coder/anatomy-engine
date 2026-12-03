@@ -104,3 +104,6 @@ Remove duplicated organ menu; top Organs button mirrors master visibility, indiv
 
 ### V28 — SDF worker revision 1
 Port MP28 serialized background decode, transfer ArrayBuffers, CPU fallback, timeout and generation cancellation. Synthetic worker test: MP28_SDF_WORKER {"workerJobs":2,"exact":true,"transferredBytes":32,"fallback":true,"staleCanceled":true,"terminated":2}. Actual worker performance on iPhone not measured.
+
+### V28 — Shared upload revision 2
+Port bounded context-local synchronous mesh upload scratch to seven vascular, nervous, lymphatic and digestive/abdominal/thoracic modules. Preserve route caches and fallback packing; do not retain per-part arrays on shared path. 480 mock uploads, 460800 exact float comparisons, two allocations, 6144 retained bytes; oversized upload transient. Prior Next already had packing caches, so fresh-allocation comparison is theoretical. V28.1 SDF worker CI passed; R2 browser/device validation pending.
