@@ -22,7 +22,7 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  return Math.max(0,r-Math.min(r*.16,taper*(lateral*(fissure+horizontal)+notch)));
  }
  function lung(side,L,b){const P=lungProfiles[side],N=P.N,M=P.rows.length-1,v=[],f=[],shift=L.cageShift||[0,0,0];const pt=(i,j)=>{const a=j*Math.PI*2/N,raw=P.rows[i][2+j]*(1+.28*smooth((M-i-8)/9))*(1+.012*b),r=lungRelief(side,a,i/M,raw);return [P.rows[i][0]+r*Math.cos(a)+shift[0],P.rows[i][1]+r*Math.sin(a)+shift[1],P.z0+P.dz*i-4*b*(1-i/M)+shift[2]];};v.push(pt(0,0));for(let i=1;i<M;i++)for(let j=0;j<N;j++)v.push(pt(i,j));v.push(pt(M,0));for(let j=0;j<N;j++){const q=(j+1)%N;f.push(0,1+j,1+q);for(let i=0;i<M-2;i++){const a=1+i*N+j,b=1+i*N+q,c=a+N,d=b+N;f.push(a,c,b,b,c,d);}f.push(v.length-1,1+(M-2)*N+q,1+(M-2)*N+j);}return base.mesh(v,f);}
- function heart(L,b){return sphere(48,32,(t,a)=>{
+ function legacyHeart(L,b){return sphere(48,32,(t,a)=>{
  const z=Math.cos(t),s=Math.sin(t),x=Math.cos(a),y=Math.sin(a);
  const ventricular=1-smooth((z+.08)/.65),baseBlend=smooth((z-.35)/.42);
  const taper=1-.19*ventricular*smooth((-z-.15)/.7);
@@ -36,6 +36,80 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  const ry=31*s*(1-.15*ventricular)*taper*(1-.075*groove-.07*av-.045*posterior-.04*atrial);
  return [L.heart[0]+rx*x-17*z,L.heart[1]+ry*y+6*z+1.8*ventricular*(1-baseBlend)*s,L.heart[2]+54*z-2*b];
  });}
+ // V159 exterior-only reconstruction: original source-inspired myocardium and solid vascular shells.
+ // No chambers, valves, inner vessel walls or lumens. Coordinates remain in reference millimetres.
+ const heartColors={muscle:[.66,.25,.21],fat:[.78,.57,.34],coronary:[.70,.15,.12],cardiacVein:[.27,.39,.56],artery:[.67,.24,.20],vein:[.32,.43,.58],pulmonary:[.43,.34,.49],pulmonaryVein:[.66,.32,.27]};
+ const hd=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),bell=(v,w)=>Math.exp(-((v/w)**2));
+ const hCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],hDot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),hUnit=a=>mul(a,1/Math.max(1e-12,Math.hypot(...a)));
+ // Preserve the previous oblique axis and apex; expand ventricular shoulders and blend atrial/auricular lobes.
+ function heartPoint(z,a){
+  const s=Math.sqrt(Math.max(0,1-z*z)),x=Math.cos(a),y=Math.sin(a),v=1-smooth((z+.08)/.65);
+  const av=bell(z-.38-.055*x,.105),front=bell(hd(a,-1.23),.18)*v*smooth((z+1)/.32),back=bell(hd(a,1.10),.21)*v*smooth((z+1)/.38);
+  const atr=bell(z-.58,.27),right=atr*bell(hd(a,-2.62),.56),left=atr*bell(hd(a,-.52),.49);
+  const auricle=atr*(bell(hd(a,-2.1),.29)+.70*bell(hd(a,-.84),.27))*(.77+.23*Math.cos(21*a+9*z));
+  const relief=s*(.22*Math.sin(13*a+11*z)+.10*Math.sin(29*a-23*z)+.08*Math.sin(43*a+31*z));
+  const taper=1-.10*v*smooth((-z-.25)/.72),rX=40*s*(.90+.17*z)*taper*(1-.07*v*Math.max(0,-x)),rY=31*s*(1-.06*v)*taper;
+  const scale=1-.065*front-.048*back-.083*av+.20*right+.15*left+.08*auricle;
+  return [-17*z+(rX*scale+relief)*x,6*z+1.6*v*s+(rY*scale+relief)*y,54*z];
+ }
+ function heart(L,b){return sphere(64,40,(t,a)=>add(heartPoint(Math.cos(t),a),[L.heart[0],L.heart[1],L.heart[2]-2*b]));}
+ function hSpline(points,t){const u=clamp(t,0,1)*(points.length-1),i=Math.min(points.length-2,Math.floor(u)),q=u-i,p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];return p1.map((x,k)=>.5*((2*x)+(-p0[k]+p2[k])*q+(2*p0[k]-5*x+4*p2[k]-p3[k])*q*q+(-p0[k]+3*x-3*p2[k]+p3[k])*q*q*q));}
+ function heartTube(points,radii,N,M){
+  const vertices=[],tri=[],centers=[],end=points.length-1;let prev=null;
+  for(let j=0;j<=M;j++){
+   const t=j/M,u=t*end,i=Math.min(end-1,Math.floor(u)),r=radii[i]+(radii[i+1]-radii[i])*(u-i),p=hSpline(points,t),tangent=hUnit(sub(hSpline(points,Math.min(1,t+.001)),hSpline(points,Math.max(0,t-.001))));
+   let n=prev?hUnit(sub(prev,mul(tangent,hDot(prev,tangent)))):hUnit(hCross(tangent,Math.abs(tangent[2])<.9?[0,0,1]:[0,1,0]));if(Math.hypot(...n)<.5)n=hUnit(hCross(tangent,Math.abs(tangent[2])<.9?[0,0,1]:[0,1,0]));prev=n;const bin=hUnit(hCross(tangent,n));
+   for(let k=0;k<N;k++){const a=2*Math.PI*k/N,d=add(mul(n,Math.cos(a)),mul(bin,Math.sin(a)));vertices.push(add(p,mul(d,r*(1+.012*Math.sin(3*a+j*.3)))));}
+   centers.push(p);
+  }
+  for(let j=0;j<M;j++)for(let k=0;k<N;k++){const a=j*N+k,b=j*N+(k+1)%N,c=a+N,d=b+N;tri.push(a,b,c,b,d,c);}
+  // Solid closed end caps: no duplicated inner rings and no hollow cross-section.
+  for(const j of [0,M]){const c=vertices.length;vertices.push(centers[j]);for(let k=0;k<N;k++){const a=j*N+k,b=j*N+(k+1)%N;tri.push(...(j===0?[c,b,a]:[c,a,b]));}}
+  return base.mesh(vertices,tri);
+ }
+ function heartDetailed(L,b){
+  const body=heart(L,b),vertices=body.vertices.slice(),groups={muscle:[],fat:[]},structures=[{id:'myocardium',first:0,vertices:body.vertices.length,triangles:body.tri.length/3,exteriorOnly:true}],origin=[L.heart[0],L.heart[1],L.heart[2]-2*b];
+  for(let i=0;i<body.tri.length;i+=3){const ids=Array.from(body.tri.subarray(i,i+3)),q=ids.map(k=>sub(vertices[k],origin)).reduce(add,[0,0,0]).map(x=>x/3),z=clamp(q[2]/54,-1,1),a=Math.atan2(q[1]-6*z,q[0]+17*z);const fat=bell(z-.38-.055*Math.cos(a),.105)*(.77+.23*Math.sin(8*a+.4))>.56||((bell(hd(a,-1.23),.16)>.65||bell(hd(a,1.10),.15)>.68)&&z<.24&&z>-.84);groups[fat?'fat':'muscle'].push(...ids);}
+  function tube(id,kind,pts,rs,N=10,M=18){const m=heartTube(pts,rs,N,M),off=vertices.length;vertices.push(...m.vertices.map(p=>add(p,origin)));(groups[kind]??=[]).push(...Array.from(m.tri,k=>k+off));structures.push({id,first:off,vertices:m.vertices.length,triangles:m.tri.length/3,exteriorOnly:true,sides:N,segments:M});}
+  // Existing named vascular root coordinates are retained; all ends are solid.
+  tube('aorta','artery',[[-8,-5,42],[-8,-5,61],[-2,0,75],[10,9,79],[23,19,70],[25,24,46]],[11,12,11.5,10.8,10.3,9.5],18,40);
+  tube('brachiocephalic-trunk','artery',[[-4,0,73],[-11,0,86],[-18,1,97]],[5.8,5.5,5],12,14);
+  tube('left-common-carotid','artery',[[9,8,77],[9,9,90],[10,10,101]],[4.4,4.2,4],12,14);
+  tube('left-subclavian','artery',[[20,16,73],[27,17,85],[34,19,93]],[5,4.7,4.5],12,14);
+  tube('superior-vena-cava','vein',[[-21,-1,22],[-30,2,39],[-31,2,59],[-31,2,79]],[11,11,10.5,10],18,28);
+  tube('inferior-vena-cava','vein',[[-23,3,-8],[-29,11,-14],[-30,16,-27]],[11,10.7,10],16,18);
+  tube('pulmonary-trunk','pulmonary',[[-11,-22,35],[-9,-26,48],[-2,-23,59],[6,-15,64]],[10.7,11,10.4,10],18,26);
+  tube('left-pulmonary-artery','pulmonary',[[6,-15,64],[22,-10,64],[42,-6,62]],[9,8,7.3],14,20);
+  tube('right-pulmonary-artery','pulmonary',[[6,-15,64],[1,1,61],[-14,14,59],[-42,15,58]],[8.5,8,7.5,7],14,24);
+  for(const side of [-1,1])for(const [off,tag] of [[12,'upper'],[-12,'lower']]){const a=[12+side*9,13,22+off*.45],end=[side*43,24,30+off];tube((side>0?'left':'right')+'-pulmonary-vein-'+tag,'pulmonaryVein',[a,add(mix(a,end,.5),[0,4,0]),end],[5.5,5.4,5.2],12,18);}
+  const routes=[
+   ['LAD','coronary',[[25,-1.28],[9,-1.24],[-12,-1.22],[-32,-1.13],[-48,-.9]],2.1,.65],
+   ['great-cardiac-vein','cardiacVein',[[24,-1.05],[8,-1.04],[-12,-1.02],[-31,-.9],[-46,-.72]],1.9,.55],
+   ['right-coronary','coronary',[[24,-2.05],[21,-2.5],[19,-3.15],[20,-3.8],[19,-4.55]],2.2,1.1],
+   ['circumflex','coronary',[[25,-.97],[22,-.3],[21,.55],[23,1.2],[21,1.85]],1.9,.9],
+   ['posterior-descending','coronary',[[18,1.13],[0,1.14],[-21,1.18],[-43,1.05]],1.6,.5],
+   ['middle-cardiac-vein','cardiacVein',[[17,1.32],[-3,1.34],[-24,1.38],[-44,1.25]],1.8,.5],
+   ['coronary-sinus','cardiacVein',[[20,1.1],[20,1.75],[21,2.4],[20,3.0]],2.6,1.8],
+   ['diagonal-1','coronary',[[7,-1.24],[-1,-.8],[-12,-.45],[-25,-.1]],1.3,.32],
+   ['diagonal-2','coronary',[[-12,-1.22],[-20,-.77],[-35,-.3]],1,.28],
+   ['right-ventricular-branch','coronary',[[17,-2.65],[1,-2.45],[-18,-2.13],[-35,-1.8]],1.4,.35],
+   ['right-marginal','coronary',[[20,-3.1],[1,-3.1],[-19,-2.8],[-34,-2.3]],1.3,.32],
+   ['obtuse-marginal','coronary',[[21,.15],[3,.22],[-17,.4],[-36,.65]],1.2,.3],
+   ['anterior-small-vein','cardiacVein',[[9,-1.04],[0,-.55],[-19,-.12],[-33,.15]],.9,.25],
+   ['small-cardiac-vein','cardiacVein',[[20,-3.4],[0,-3.35],[-15,-2.95],[-30,-2.6]],1.1,.3],
+   ['posterior-branch','coronary',[[3,1.14],[-8,1.75],[-23,2.05]],.9,.25],
+   ['posterior-left-vein','cardiacVein',[[20,1.75],[6,2],[-15,2.2],[-31,1.95]],1.1,.28],
+   ['anterior-fine-1','coronary',[[-6,-.62],[-16,-.28],[-25,.18]],.52,.17],
+   ['anterior-fine-2','coronary',[[-18,-2.13],[-27,-2.5],[-35,-2.65]],.55,.18],
+   ['anterior-fine-3','cardiacVein',[[-16,-.95],[-27,-.6],[-39,-.2]],.5,.16]];
+  for(const [id,kind,ctrl,r0,r1] of routes){
+   const pts=[],rs=[];for(let i=0;i<=12;i++){const t=i/12,[z,a]=hSpline(ctrl,t),r=r0+(r1-r0)*t,p=heartPoint(clamp(z/54,-.99,.99),a);pts.push(add(p,[Math.cos(a)*r*.38,Math.sin(a)*r*.38,0]));rs.push(r);}
+   tube(id,kind,pts,rs,r0>1.5?10:8,24);
+  }
+  if(vertices.length>65535)throw Error('Heart exterior exceeds 16-bit index budget');
+  const indices=[],ranges=[];for(const [kind,ids] of Object.entries(groups)){if(!ids.length)continue;ranges.push({kind,first:indices.length,count:ids.length,color:heartColors[kind],major:['artery','vein','pulmonary','pulmonaryVein'].includes(kind)});indices.push(...ids);}
+  return {...base.mesh(vertices,indices),body,structures,ranges,exteriorOnly:true};
+ }
  // Preserve the superior attachment region; smoothly increase shortening toward the apex.
  function cardiacDeform(q,L,b,pulse){
  const z0=L.heart[2]-2*b,z=clamp((q[2]-z0)/54,-1,1);
@@ -72,12 +146,12 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  function setThoraxVisible(v){visible=!!v;mp40Residency?.observe();error='';if(!visible){stop();stopHeart();}sync();render();}
  if(button)button.onclick=()=>setThoraxVisible(!visible);if(slider)slider.oninput=()=>{stop();setBreath(+slider.value/100);};if(play&&opts.breathingEnabled!==false)play.onclick=()=>{if(running)stop();else if(typeof requestAnimationFrame==='function'){setThoraxVisible(true);running=true;start=null;sync();animationId=requestAnimationFrame(tick);}};sync();
  function setSelection(ids,activate=false){selection=new Set(ids);abdominal.setSelection(ids,activate);if(activate&&[...selection].some(id=>thoraxNames.some(n=>n[0]===id)))setThoraxVisible(true);else render();}
- function update(only=null){const next=[breath,...upper.flatMap(a=>a.now),...lower.flatMap(a=>a.now)].join(',');let changed=false;for(const p of parts){if(only?.size&&!only.has(p.id))continue;const localKey=next+(p.id==='heart'?'|'+pulse:'');if(localKey===p.key)continue;p.key=localKey;changed=true;if(p.localBreath!==breath||!p.localMesh){p.localMesh=geometry(p.id,L,breath);p.localBreath=breath;}const m=p.localMesh;let local=m.vertices;if(p.id==='heart'){local=local.map(q=>cardiacDeform(q,L,breath,pulse));}const world=local.map(q=>{const w=p.id==='diaphragm'?1:smooth((L.apex-q[2])/Math.max(1,L.apex-L.edge));return mix(map(upper,q),map(lower,q),w);});p.geometry=base.mesh(world,m.tri);p.localVolume=p.id==='heart'&&pulse!==0?base.mesh(local,m.tri).volume:m.volume;p.dirty=true;}if(changed)updates++;key=next;}
- function draw(){abdominal.draw();drawCalls=0;mp40Residency?.observe();if(!visible)return;const stamp=opts.layerProfiler?.start();try{update(selection);for(const p of parts){if(selection.size&&!selection.has(p.id))continue;const m=p.geometry;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.geometryVisible==='function'&&!AnatomyRenderer.geometryVisible(gl,m))continue;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffers');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.uploadOrganPacked==='function')AnatomyRenderer.uploadOrganPacked(gl,m);else{const size=m.vertices.length*6;const out=p.packed?.length===size?p.packed:(p.packed=new Float32Array(size));for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);}p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,colors[p.id]);const drawPart=()=>{if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawGeometryRanges==='function')drawCalls+=AnatomyRenderer.drawGeometryRanges(gl,m);else{gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}};if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawOrganSurface==='function')AnatomyRenderer.drawOrganSurface(gl,p.id,drawPart);else drawPart();}}catch(e){error=String(e.message||e);visible=false;key='';for(const p of parts)p.key=null;stop();stopHeart();sync();}finally{try{restore();}finally{opts.layerProfiler?.finish('layer:thorax',stamp);}}}
- function diagnostics(){if(visible)update();return {...abdominal.diagnostics(),thorax:{memory:mp40Residency?.stats()||null,visible,breath,running,pulse,heartRunning,uploads,updates,drawCalls,error,layout:L,parts:parts.map(p=>({id:p.id,triangles:p.geometry?.tri.length/3||0,volume:p.localVolume,restVolume:p.restVolume,posedVolume:p.geometry?.volume})),registration:'V151 shallow lung fissure relief and refined cardiac sulci; V149 respiratory anchors retained; no dynamic collision or clinical validation'}};}
- function auditBounds(){if(visible)update(selection);return [...(abdominal.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts,visible,selection,'thorax'):[])];}
- function fitBounds(){update();return [...abdominal.fitBounds(),...anatomyAuditBoundsV110(parts,true,new Set(),'thorax')];}
+ function update(only=null){const next=[breath,...upper.flatMap(a=>a.now),...lower.flatMap(a=>a.now)].join(',');let changed=false;for(const p of parts){if(only?.size&&!only.has(p.id))continue;const localKey=next+(p.id==='heart'?'|'+pulse:'');if(localKey===p.key)continue;p.key=localKey;changed=true;if(p.localBreath!==breath||!p.localMesh){p.localMesh=p.id==='heart'?heartDetailed(L,breath):geometry(p.id,L,breath);p.localBreath=breath;}const m=p.localMesh;let local=m.vertices;if(p.id==='heart'){local=local.map(q=>cardiacDeform(q,L,breath,pulse));}const world=local.map(q=>{const w=p.id==='diaphragm'?1:smooth((L.apex-q[2])/Math.max(1,L.apex-L.edge));return mix(map(upper,q),map(lower,q),w);});p.geometry=base.mesh(world,m.tri);if(p.id==='heart'){p.geometry.ranges=m.ranges;p.geometry.structures=m.structures;p.geometry.exteriorOnly=true;p.auditGeometry=base.mesh(world.slice(0,m.body.vertices.length),m.body.tri);p.localVolume=pulse!==0?base.mesh(local.slice(0,m.body.vertices.length),m.body.tri).volume:m.body.volume;}else p.localVolume=m.volume;p.dirty=true;}if(changed)updates++;key=next;}
+ function draw(){abdominal.draw();drawCalls=0;mp40Residency?.observe();if(!visible)return;const stamp=opts.layerProfiler?.start();try{update(selection);for(const p of parts){if(selection.size&&!selection.has(p.id))continue;const m=p.geometry;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.geometryVisible==='function'&&!AnatomyRenderer.geometryVisible(gl,m))continue;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffers');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.uploadOrganPacked==='function')AnatomyRenderer.uploadOrganPacked(gl,m);else{const size=m.vertices.length*6;const out=p.packed?.length===size?p.packed:(p.packed=new Float32Array(size));for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);}p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,colors[p.id]);const drawPart=()=>{if(p.id==='heart'&&m.ranges){const vascularVisible=dom?.getElementById('vascularLayer')?.getAttribute('aria-pressed')==='true';for(const range of m.ranges){if(range.major&&vascularVisible)continue;gl.uniform3fv(tint,range.color);gl.drawElements(gl.TRIANGLES,range.count,gl.UNSIGNED_SHORT,range.first*2);drawCalls++;}return;}if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawGeometryRanges==='function')drawCalls+=AnatomyRenderer.drawGeometryRanges(gl,m);else{gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}};if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawOrganSurface==='function')AnatomyRenderer.drawOrganSurface(gl,p.id,drawPart);else drawPart();}}catch(e){error=String(e.message||e);visible=false;key='';for(const p of parts)p.key=null;stop();stopHeart();sync();}finally{try{restore();}finally{opts.layerProfiler?.finish('layer:thorax',stamp);}}}
+ function diagnostics(){if(visible)update();return {...abdominal.diagnostics(),thorax:{memory:mp40Residency?.stats()||null,visible,breath,running,pulse,heartRunning,uploads,updates,drawCalls,error,layout:L,parts:parts.map(p=>({id:p.id,triangles:p.geometry?.tri.length/3||0,volume:p.localVolume,restVolume:p.restVolume,posedVolume:(p.auditGeometry||p.geometry)?.volume,...(p.id==='heart'?{exteriorOnly:!!p.geometry?.exteriorOnly,structures:p.geometry?.structures?.length||0,renderVertices:p.geometry?.vertices.length||0,renderTriangles:p.geometry?.tri.length/3||0}: {})})),registration:'V159 exterior-only heart; compact reference-inspired geometry, solid vessel caps; myocardial audit separate from decorative vessels; no clinical or dynamic collision validation'}};}
+ function auditBounds(){if(visible)update(selection);return [...(abdominal.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(parts.map(p=>p.auditGeometry?{...p,geometry:p.auditGeometry}:p),visible,selection,'thorax'):[])];}
+ function fitBounds(){update();return [...abdominal.fitBounds(),...anatomyAuditBoundsV110(parts.map(p=>p.auditGeometry?{...p,geometry:p.auditGeometry}:p),true,new Set(),'thorax')];}
  return {draw,auditBounds,fitBounds,setVisible:abdominal.setVisible,setThoraxVisible,setBreath,setPulse,setSelection,diagnostics,stop,stopHeart,getBreath:()=>breath,getPulse:()=>pulse};}
- return {names,thoraxNames,layout,geometry,cardiacDeform,abdominalTravel,respiratoryAnchor,create};
+ return {names,thoraxNames,layout,geometry,heartDetailed,legacyHeart,cardiacDeform,abdominalTravel,respiratoryAnchor,create};
 })(typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:typeof require==='function'?require('./abdominal-v50.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyThoracicV70;
