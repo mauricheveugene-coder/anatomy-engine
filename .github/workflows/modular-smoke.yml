@@ -33,3 +33,4 @@ jobs:
       - run: node tests/ligament-stable-mp69.test.cjs
       - run: node tests/ligament-fused-mp71.test.cjs
       - run: node tests/ligament-replay-mp72.test.cjs
+      - run: node tests/ligament-pose-archive-mp73.test.cjs
