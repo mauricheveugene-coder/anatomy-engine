@@ -195,6 +195,16 @@ async function testIK(name,browser){
     if(Math.hypot(q.dx,q.dy)<1.5){assert.equal(q.optimized.commits,0);assert.equal(q.optimized.skipped,1);}
   }
   console.log('MP87_IK_NOOP_AB '+JSON.stringify({name,cases:noop}));
+  const initial=await page.evaluate(()=>window.anatomyIKInitialProjectionAudit());
+  assert.equal(initial.length,35);
+  for(const q of initial){
+    assert(q.equal,'MP87.2 exact continuous state '+JSON.stringify(q));
+    assert.equal(q.optimized.commits,q.reference.commits);
+    const saved=q.kind==='continuous'?1:0;
+    assert.equal(q.optimized.reuses,saved);
+    assert.equal(q.reference.probes-q.optimized.probes,saved);
+  }
+  console.log('MP872_INITIAL_PROJECTION_AB '+JSON.stringify({name,cases:initial}));
   const gpuBeforeChest=await page.evaluate(()=>window.anatomyGpuBones());
   assert(gpuBeforeChest.enabled&&gpuBeforeChest.lazyCpuPositions,'automatic mobile GPU path unavailable');
   assert((await page.evaluate(()=>window.anatomyBoneShader())).enabled,'compact bone shader unavailable');
@@ -341,7 +351,7 @@ async function testIK(name,browser){
 // Same scene, same pointer sequence, same viewport; fresh page per mode. Diagnostic, not real-device acceptance.
 async function compareRenderModes(name,browser){
  const results=[];
- for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0'],['direct-bones','boneShader=1&gpuBonePalette=0&boneRigidDirect=1'],['palette-dental','boneShader=1&gpuBonePalette=1&gpuDental=1'],['ik-noop','boneShader=1&gpuBonePalette=0&ikNoop=1']]){
+ for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0'],['direct-bones','boneShader=1&gpuBonePalette=0&boneRigidDirect=1'],['palette-dental','boneShader=1&gpuBonePalette=1&gpuDental=1'],['ik-noop','boneShader=1&gpuBonePalette=0&ikNoop=1'],['ik-initial','boneShader=1&gpuBonePalette=0&ikInitialProjection=1']]){
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -353,8 +363,8 @@ async function compareRenderModes(name,browser){
    await page.mouse.move(chest.x,chest.y);await page.mouse.down();
    for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
    await page.mouse.up();
-   const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {noop:window.anatomyIKNoop(),shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
-   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental','ik-noop'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');assert.equal(result.noop.enabled,label==='ik-noop');results.push({label,...result});
+   const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {initial:window.anatomyIKInitialProjection(),noop:window.anatomyIKNoop(),shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
+   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental','ik-noop','ik-initial'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');assert.equal(result.noop.enabled,label==='ik-noop');assert.equal(result.initial.enabled,label==='ik-initial');results.push({label,...result});
   }finally{await page.close();}
  }
  const explicit=results.find(r=>r.label==='dental'),auto=results.find(r=>r.label==='mobile-auto');
@@ -365,6 +375,7 @@ async function compareRenderModes(name,browser){
  assert.equal(direct.calls,auto.calls,'MP84 preserves draw calls');
  assert.equal(combined.triangles,auto.triangles,'MP84 combined palette preserves triangles');
  const noop=results.find(r=>r.label==='ik-noop');assert.equal(noop.triangles,auto.triangles,'MP87 preserves submitted bone triangles');assert.equal(noop.calls,auto.calls,'MP87 preserves draw calls');
+ const initial=results.find(r=>r.label==='ik-initial');assert.equal(initial.triangles,auto.triangles,'MP87.2 preserves submitted bone triangles');assert.equal(initial.calls,auto.calls,'MP87.2 preserves draw calls');assert(initial.initial.initialReuses>0,'MP87.2 must exercise actual queued IK');
  console.log('MP83_RENDER_AB '+JSON.stringify({name,results}));
 }
 (async()=>{
