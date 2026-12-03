@@ -5,7 +5,8 @@
 globalThis.AnatomySkeletonCompareV18=(()=>{
 'use strict';
 const SMOOTH_SHA='6d065673cc40fb484fba018fc4b784a925ff4d2cd7061af5b232d0acfeddd5b0';
-const PACK_SHAS=new Set(['737e4d5ca415e20ae3edd69e828af38922f62594f6b03c5d7164812978c49c4d',SMOOTH_SHA]);
+const SMOOTH2_SHA='22d44b483a2bcb3aa236fb7f7766a188e34070d91e6e4506895d216fb81757c4';
+const PACK_SHAS=new Set(['737e4d5ca415e20ae3edd69e828af38922f62594f6b03c5d7164812978c49c4d',SMOOTH_SHA,SMOOTH2_SHA]);
 const PACK_BYTES=31052449, TRIANGLES=2056486;
 const SOURCE_IDS=new Set(['55a8d22','c586f87d']);
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join('');
@@ -54,7 +55,7 @@ async function parsePack(blob,bones,fingerprint){
     const out={...e,v,ix,baseVertex:nv,firstIndex:ni};nv+=e.vertices;ni+=e.indices;return out;
   });
   assert(ni/3===TRIANGLES&&meta.triangleCount===TRIANGLES,'Неверное количество треугольников');
-  return {entries,nv,ni,smooth:digest===SMOOTH_SHA};
+  return {entries,nv,ni,smooth:digest===SMOOTH2_SHA?2:digest===SMOOTH_SHA?1:0};
 }
 function packVertices(v,ix){
   const n=v.length/3,out=new Float32Array(n*6);
@@ -89,9 +90,9 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>ready?.smooth?'V38 · Sculpt Smooth1 · эксперимент':'V38 · только внешний вид';
+  const variantLabel=()=>ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth+' · эксперимент':'V38 · только внешний вид';
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
-  async function fetchSmooth(){try{const response=await fetch('./Skeleton-38-Sculpt-Smooth1.aev38.gz',{cache:'no-store'});if(!response.ok)return null;const blob=await unpack(await response.blob());if(blob.size!==PACK_BYTES||hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))!==SMOOTH_SHA)return null;return blob}catch{return null}}
+  async function fetchSmooth(){for(const [version,sha] of [[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
   const dispose=m=>{if(!m)return;gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo);gl.deleteProgram(m.shader.p)};
   const originalMode=(msg='')=>{wanted=false;active=false;importButton.hidden=true;status.textContent=msg;sync();render()};
