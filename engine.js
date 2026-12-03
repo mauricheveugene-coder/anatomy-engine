@@ -2009,7 +2009,7 @@ function ikView(){const w=c.clientWidth,h=c.clientHeight,f=statureFactor(),s=fit
 function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}=v;const x=p[0]*ca+(p[1]+100)*sa,z=-p[0]*sa+(p[1]+100)*ca,y=(p[2]-782.895)*cp-z*sp;const qx=x*cr-y*sr,qy=x*sr+y*cr;return [w/2+qx*f*s*mag+panX,h/2-(-.88+(qy+853.375)*f*2*s/h)*mag*h/2+panY]}
 function ikControlLayout(view){
   const entries=ikHandles.map(h=>({h,anchor:projectIK(h.a.now,view)}));
-  const placed=entries.filter(q=>!q.h.distal).map(q=>q.anchor);
+  const placed=entries.filter(q=>!q.h.distal&&q.h.shoulder===undefined).map(q=>q.anchor);
   const rect=c.getBoundingClientRect();
   // Reserve the larger halo, touch margin and twist marker within the viewport.
   const margin=ikDistalTouchHalfSize+2;
@@ -2018,9 +2018,9 @@ function ikControlLayout(view){
   const inside=(x,y)=>[clamp(x,bounds[0],bounds[2]),clamp(y,bounds[1],bounds[3])];
   // Verify actual DOM hit targets, not merely projected canvas coordinates.
   const accessible=p=>document.elementFromPoint(rect.left+p[0],rect.top+p[1])===c;
-  for(const q of entries){
-    q.xy=q.anchor;
-    if(!q.h.distal)continue;
+  // Lay out legacy controls first so shoulder points cannot displace their hit targets.
+  for(const q of entries)q.xy=q.anchor;
+  for(const q of [...entries.filter(q=>q.h.distal),...entries.filter(q=>q.h.shoulder!==undefined)]){
     const [x,y]=q.anchor;
     if(x<-15||x>view.w+15||y<-15||y>view.h+15)continue;
     const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
@@ -2061,13 +2061,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelIKDr
 function drawIK(){
   const view=ikView(),detailColor=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;
   for(const {h,xy:[x,y],anchor:[ax,ay]} of ikControlLayout(view)){
-    if(h.distal&&Math.hypot(x-ax,y-ay)>2){
+    if((h.distal||h.shoulder!==undefined)&&Math.hypot(x-ax,y-ay)>2){
       ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(x,y);ctx.lineWidth=1;ctx.strokeStyle=detailColor;ctx.stroke();
     }
     const feedback=mp86Feedback?.h===h?mp86Feedback:null;
     const alpha=feedback?(feedback.until?Math.max(0,Math.min(1,(feedback.until-performance.now())/120)):1):0;
     const rgb=feedback?.mode==='rotate'?'255,211,56':'75,190,255';
-    const activeDetail=alpha>0?`rgba(${rgb},${.25+.75*alpha})`:detailColor;
+    const activeDetail=alpha>0?`rgba(${rgb},${Math.min(1,ringOpacity/60)+(1-Math.min(1,ringOpacity/60))*alpha})`:detailColor;
     ctx.beginPath();
     ctx.arc(x,y,h.r,0,Math.PI*2);
     if(h===jawHandle||h.point){
@@ -2095,7 +2095,7 @@ function startIK(e){
     if(d<=h.r+9||inTouchSquare){
       // A visible distal rim is selectable even inside the large wrist/ankle touch disk.
       // Preserve priority for exact centers, including hinge points and chin.
-      const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=8?Math.abs(d-h.r)-20:d;
+      const candidate=d<=7?d-100:h.shoulder!==undefined?d+100:h.distal&&Math.abs(d-h.r)<=8?Math.abs(d-h.r)-20:d;
       if(candidate<score){best=h;dist=d;score=candidate;bestXY=[cx,cy];}
     }
   }
