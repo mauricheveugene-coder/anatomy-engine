@@ -785,9 +785,30 @@ window.anatomyLigamentQueue=()=>({enabled:mp51Enabled,budgetMs:4,maxBuildsPerSli
 
 // MP52: single-flight worker, current pose only, bounded resident SDF grids.
 const mp52Param=new URLSearchParams(location.search).get('ligamentWorker'),mp52Enabled=mp51Enabled&&c20Enabled&&!mp48bEnabled&&typeof Worker==='function'&&mp52Param!=='0'&&(!c20TestMode||mp52Param==='1');
-let mp52Worker=null,mp52Active=null,mp52Ready=null,mp52Failed=false,mp52Serial=0,mp52Resident=new Map();
-const mp52Stats={submitted:0,accepted:0,discarded:0,errors:0,gridBytes:0,meshBytes:0,residentBytes:0};
-function mp52Stop(){if(mp52Active){clearTimeout(mp52Active.timer);mp52Stats.discarded++;}if(mp52Ready)mp52Stats.discarded++;mp52Active=mp52Ready=null;mp52Worker?.terminate();mp52Worker=null;mp52Resident.clear();mp52Stats.residentBytes=0;}
+// MP53: bounded SDF residency across ligament jobs, keyed by immutable grid identity.
+function mp53GridResidency(limit=24*1024*1024){
+ let resident=new Map(),tokens=new WeakMap(),serial=0;
+ function plan(near){
+  const next=new Map(resident),required=new Set(),fields=[];let bytes=0,sent=0,reused=0,evicted=0;
+  for(const f of near){
+   const grid=f.d;if(!ArrayBuffer.isView(grid)||!Number.isSafeInteger(grid.byteLength))return null;
+   let token=tokens.get(grid);if(token===undefined){token='grid-'+(++serial);tokens.set(grid,token);}
+   if(!required.has(token)){required.add(token);bytes+=grid.byteLength;if(bytes>limit)return null;}
+   const prior=next.get(token);next.delete(token);next.set(token,grid);
+   if(prior===grid){reused+=grid.byteLength;}else sent+=grid.byteLength;
+   fields.push({token,id:f.id,o:f.o,n:f.n,step:f.step,quant:f.quant,d:prior===grid?undefined:grid,contactOrigin:f.contactOrigin,contactAxes:f.contactAxes,worldBounds:f.worldBounds});
+  }
+  let residentBytes=0;for(const grid of next.values())residentBytes+=grid.byteLength;
+  for(const [token,grid] of next){if(residentBytes<=limit)break;if(required.has(token))continue;next.delete(token);residentBytes-=grid.byteLength;evicted++;}
+  if(residentBytes>limit)return null;
+  return {fields,retain:[...next.keys()],residentBytes,sent,reused,evicted,commit(){resident=next;}};
+ }
+ return {plan,clear(){resident.clear();tokens=new WeakMap();},bytes:()=>{let n=0;for(const q of resident.values())n+=q.byteLength;return n;}};
+}
+
+let mp52Worker=null,mp52Active=null,mp52Ready=null,mp52Failed=false,mp52Serial=0;const mp53Resident=mp53GridResidency();
+const mp52Stats={submitted:0,accepted:0,discarded:0,errors:0,gridBytes:0,meshBytes:0,residentBytes:0,gridReusedBytes:0,gridEvictions:0};
+function mp52Stop(){if(mp52Active){clearTimeout(mp52Active.timer);mp52Stats.discarded++;}if(mp52Ready)mp52Stats.discarded++;mp52Active=mp52Ready=null;mp52Worker?.terminate();mp52Worker=null;mp53Resident.clear();mp52Stats.residentBytes=0;}
 function mp52Fail(error){mp52Stats.errors++;mp52Failed=true;mp52Stop();console.warn('Ligament worker fallback',error);if(showJoints){jointDirty=true;render();}}
 function mp52GetWorker(){
  if(mp52Worker)return mp52Worker;
@@ -803,7 +824,7 @@ function mp52GetWorker(){
  w.onmessageerror=()=>{if(w===mp52Worker)mp52Fail('message error');};
  return w;
 }
-window.anatomyLigamentWorker=()=>({enabled:mp52Enabled&&!mp52Failed,failed:mp52Failed,active:!!mp52Active,ready:!!mp52Ready,...mp52Stats,policy:'exact pose and field revision; one job; only local SDF grids resident'});
+window.anatomyLigamentWorker=()=>({enabled:mp52Enabled&&!mp52Failed,failed:mp52Failed,active:!!mp52Active,ready:!!mp52Ready,...mp52Stats,policy:'exact pose and field revision; one job; bounded 24 MiB SDF grid LRU'});
 function mp52Mesh(b,N,S,signature,make,eligible=true){
  if(!eligible||!mp52Enabled||mp52Failed||!ligamentAutoContact)return automaticLigamentMesh(b,make(),N,S);
  if(mp52Ready){
@@ -823,11 +844,7 @@ function mp52Mesh(b,N,S,signature,make,eligible=true){
  const near=raw.localFields,bytes=near.reduce((n,f)=>n+(f.d.byteLength??f.d.length*8),0);
  if(bytes>24*1024*1024)return automaticLigamentMesh(b,data,N,S);
  try{
-  const w=mp52GetWorker(),next=new Map(),fields=near.map((f,i)=>{
-   const token=f.id+':'+i,prior=mp52Resident.get(token),grid=prior===f.d?undefined:f.d;
-   next.set(token,f.d);if(grid)mp52Stats.gridBytes+=grid.byteLength??grid.length*8;
-   return {token,id:f.id,o:f.o,n:f.n,step:f.step,quant:f.quant,d:grid,contactOrigin:f.contactOrigin,contactAxes:f.contactAxes,worldBounds:f.worldBounds};
-  });
+  const w=mp52GetWorker(),plan=mp53Resident.plan(near);if(!plan)return automaticLigamentMesh(b,data,N,S);const fields=plan.fields;
   const pose=c20PoseRevision,fieldRevision=c20FieldRevision,time=performance.now(),id=++mp52Serial;
   let history=ligamentTemporalHistory.get(b);
   if(!history||history.fieldRevision!==fieldRevision||history.poseRevision!==pose-1||time-history.time>250)history={};
@@ -835,8 +852,8 @@ function mp52Mesh(b,N,S,signature,make,eligible=true){
   const job={id,b,signature,pose,fields:fieldRevision,time,size:data.length};
   job.timer=setTimeout(()=>{if(mp52Active===job)mp52Fail('timeout');},15000);mp52Active=job;
   const arrayInput=Array.isArray(data),mesh=arrayInput?new Float64Array(data):data.slice(),meshBytes=mesh.byteLength;
-  w.postMessage({kind:'contact',id,mesh,arrayInput,N,S,fields,report,history},[mesh.buffer]);
-  mp52Resident=next;mp52Stats.residentBytes=bytes;mp52Stats.meshBytes+=meshBytes;mp52Stats.submitted++;return null;
+  w.postMessage({kind:'contact',id,mesh,arrayInput,N,S,fields,retain:plan.retain,report,history},[mesh.buffer]);
+  plan.commit();mp52Stats.residentBytes=plan.residentBytes;mp52Stats.gridBytes+=plan.sent;mp52Stats.gridReusedBytes+=plan.reused;mp52Stats.gridEvictions+=plan.evicted;mp52Stats.meshBytes+=meshBytes;mp52Stats.submitted++;return null;
  }catch(error){mp52Fail(error);return automaticLigamentMesh(b,data,N,S);}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)mp52Stop();});
