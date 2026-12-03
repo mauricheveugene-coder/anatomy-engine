@@ -391,7 +391,7 @@ const thorax={name:'Грудной отдел',m:[mode('Наклон вперё�
 const pelvis={name:'Таз',p:[0,-80,810],m:[mode('Наклон вперёд / назад',-20,20,[1,0,0]),mode('Боковой наклон',-15,15,[0,1,0]),mode('Поворот',-25,25,[0,0,1])]};
 for(const j of [thorax,pelvis]){joints.push(j);js.add(new Option(j.name,joints.length-1));}
 const toeGroups=[];
-for(const side of ['left','right']){const j={name:side==='left'?'Левая стопа — пальцы':'Правая стопа — пальцы',m:[]};for(const [n,d] of ['big','second','third','fourth','little'].entries()){const ids=['Proximal','Middle','Distal'].map(part=>bones.findIndex(b=>b[0]===`${part} phalanx of ${side} ${d} toe`)).filter(i=>i>=0);const met=bones.findIndex(b=>b[0]===`${side==='left'?'Left':'Right'} ${ribOrd[n]} metatarsal bone`);const m=mode(['Большой','Второй','Третий','Четвёртый','Мизинец'][n],-30,45,[1,0,0]);j.m.push(m);toeGroups.push({ids,met,m});}joints.push(j);js.add(new Option(j.name,joints.length-1));}
+for(const side of ['left','right']){const j={name:side==='left'?'Левая стопа — пальцы':'Правая стопа — пальцы',m:[]};for(const [n,d] of ['big','second','third','fourth','little'].entries()){const ids=['Proximal','Middle','Distal'].map(part=>bones.findIndex(b=>b[0]===`${part} phalanx of ${side} ${d} toe`)).filter(i=>i>=0);const met=bones.findIndex(b=>b[0]===`${side==='left'?'Left':'Right'} ${ribOrd[n]} metatarsal bone`);const m=mode(['Большой','Второй','Третий','Четвёртый','Мизинец'][n],-30,45,[1,0,0]);j.m.push(m);toeGroups.push({ids,met,m,side});}joints.push(j);js.add(new Option(j.name,joints.length-1));}
 for(const g of fingerGroups.filter(g=>g.ids.length===2)){const j=joints.find(j=>j.name===(g.side==='left'?'Левая кисть':'Правая кисть'));g.opp=mode('Противопоставление большого пальца',0,40,[0,0,1]);j.m.push(g.opp);}
 function digitsExtra(){for(const g of toeGroups){if(!g.m.value)continue;for(let n=g.ids.length-1;n>=0;n--){const a=center(n?g.ids[n-1]:g.met),b=center(g.ids[n]);moveBones(g.ids.slice(n),a.map((x,i)=>(x+b[i])/2),digitAxis(a,b,[0,0,-1]),g.m.value*Math.PI/180*(n?0.65:1));}}for(const g of fingerGroups){if(!g.opp||!g.opp.value)continue;const p=center(g.met);moveBones([g.met,...g.ids],p,digitAxis(p,center(g.ids[0]),sub(center(g.side==='left'?67:161),p)),g.opp.value*Math.PI/180);}}
 
@@ -1903,8 +1903,8 @@ function resetTPose(){resetLigamentTemporal();cancelIKDrag();pelvisShift=[0,0,0]
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
 // The old 6% setting controls opacity. Apply the requested 10:6 ratio to the visual radii.
 const ikRingScale=10/6,ikTouchHalfSize=22;
-function addIK(id,p,m,twist=null,r=22){ikHandles.push({a:anchor(id,p),bone:id,m,twist,r:r*ikRingScale});}
-for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null);}
+function addIK(id,p,m,twist=null,r=22,point=false){ikHandles.push({a:anchor(id,p),bone:id,m,twist,r:point?6:r*ikRingScale,point});}
+for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null,22,true);}
 addIK(45,center(45),joints[12].m.slice(0,2),joints[12].m[2],25);
 addIK(199,center(199),pelvis.m.slice(0,2),pelvis.m[2],25);
 addIK(18,center(18),[...thorax.m.slice(0,2),...joints[14].m.slice(0,2)],thorax.m[2],25);
@@ -1912,7 +1912,16 @@ let ikDrag=null,ikQueued=false,ikTarget=null;
 const pelvisHandle=ikHandles[9];
 // Anterior midline vertex of the rest mandible (FJ3289), at the mental protuberance.
 const jawHandle={a:anchor(102,[-.2,-172.3,1428.5]),r:6};
+// Distal rings use existing local joint modes and digit chains, never proximal IK.
+for(const k of [0,3,6,9]){
+  const side=k<6?'left':'right',hand=k%6===0,j=joints[k+2];
+  const digits=(hand?fingerGroups:toeGroups).filter(g=>g.side===side&&g.met>=0&&g.ids.length>0);
+  const mid=digits[hand?2:1];if(!mid)continue;
+  const tip=center(mid.ids[0]),base=center(mid.met),p=base.map((v,i)=>(v+tip[i])/2);
+  ikHandles.push({a:anchor(mid.met,p),bone:mid.met,r:15,twist:j.m[0],digits,hand,distal:true,side});
+}
 ikHandles.push(jawHandle);
+window.anatomyDistalIK=()=>ikHandles.map(h=>({kind:h===jawHandle?'jaw':h.point?'point':h.distal?(h.hand?'hand':'foot'):'ring',side:h.side??null,position:h.a.now.slice(),radius:h.r,rotation:h.twist?.value??null,curl:h.distal?h.digits.map(g=>g.m.value):null,fist:h.hand?h.digits[0].fist.value:null}));
 function captureFeet(){for(const f of footLocks)f.target=f.h.a.now.slice();}
 function mp78FootProbeScope(locks,boneCount){
  const byBone=new Array(boneCount),groups=[];let count=0;
@@ -1947,7 +1956,7 @@ function drawIK(){
     const [x,y]=projectIK(h.a.now,view);
     ctx.beginPath();
     ctx.arc(x,y,h.r,0,Math.PI*2);
-    if(h===jawHandle){
+    if(h===jawHandle||h.point){
       ctx.fillStyle=detailColor;
       ctx.fill();
       continue;
@@ -1978,6 +1987,12 @@ function startIK(e){
     id:e.pointerId,type:e.pointerType,h:best,x:e.clientX,y:e.clientY,
     dx:cx-x,dy:cy-y,twist:!!best.twist&&dist>=best.r-7,cx,cy,angle:Math.atan2(y-cy,x-cx)
   };
+  if(best.distal){
+    ikDrag.distalGesture=dist<best.r*.55?'curl':null;
+    ikDrag.startRadius=dist;ikDrag.startAngle=ikDrag.angle;
+    ikDrag.startY=e.clientY;
+    ikDrag.startCurl=best.hand?Math.max(best.digits[0].fist.value,...best.digits.map(g=>g.m.value))/90:best.digits.reduce((sum,g)=>sum+g.m.value,0)/(45*best.digits.length);
+  }
   if(best===jawHandle){
     // Give the full opening range at least 44 CSS px of vertical travel at fit zoom.
     ikDrag.degreesPerPixel=(jawOpening.hi-jawOpening.lo)/Math.max(2*ikTouchHalfSize,44*view.f*view.s*view.mag);
@@ -1989,6 +2004,30 @@ function queueIK(e){
   const d=ikDrag,deltaY=e.clientY-d.y;
   if(e.clientX===d.x&&!deltaY)return;
   d.x=e.clientX;d.y=e.clientY;
+  if(d.h.distal){
+    const rect=c.getBoundingClientRect(),x=d.x-rect.left-d.cx,y=d.y-rect.top-d.cy;
+    const radius=Math.hypot(x,y),angle=Math.atan2(y,x);
+    const da=Math.atan2(Math.sin(angle-d.startAngle),Math.cos(angle-d.startAngle));
+    const dr=radius-d.startRadius;
+    if(!d.distalGesture){
+      const arc=Math.abs(da)*Math.max(d.startRadius,8);
+      if(Math.max(arc,Math.abs(dr))<3)return;
+      d.distalGesture=arc>Math.abs(dr)?'rotate':'radial';
+    }
+    if(d.distalGesture==='rotate'){
+      const delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));
+      d.angle=angle;d.h.twist.value+=delta*180/Math.PI;
+    }else{
+      const amount=d.distalGesture==='radial'?-dr:(d.y-d.startY);
+      const curl=Math.max(d.h.hand?0:-30/45,Math.min(1,d.startCurl+amount/44));
+      for(const g of d.h.digits)g.m.value=curl*(d.h.hand?90:45);
+      if(d.h.hand){
+        d.h.digits[0].fist.value=curl*90;
+        for(const g of d.h.digits)if(g.opp)g.opp.value=curl*g.opp.hi*.65;
+      }
+    }
+    syncJoint(false);schedulePose(false);return;
+  }
   if(d.h===jawHandle){
     if(!deltaY)return;
     const angle=(ikTarget?.h===jawHandle?ikTarget.angle:jawOpening.value)+deltaY*d.degreesPerPixel;
