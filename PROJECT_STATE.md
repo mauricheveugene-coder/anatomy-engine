@@ -1,6 +1,6 @@
 # Состояние Anatomy Engine
 
-Обновлено 2026-12-03. Ветка `codex/runtime-performance-stage-1` синхронизирована с [`aa2edee`](https://github.com/mauricheveugene-coder/anatomy-engine/commit/aa2edee5c30db8fd8751e0cb88537599ef6753a4) из `main`. В объединённом коде сохранены очередь MP68, повторное использование контактной геометрии MP69, восстановление WebGL MP70, экспериментальный объединённый Worker MP71 и исправления жизненного цикла PWA MP71–MP72. Разработка по `AAA-TASKS.json` — **57.500% (23/40)**. Приёмка AAA по `AAA-PROGRESS.md` — **0.000% (0/10)**. [Черновик PR №118](https://github.com/mauricheveugene-coder/anatomy-engine/pull/118).
+Обновлено 2026-12-03. Ветка `codex/runtime-performance-stage-1` синхронизирована с [`01115c1`](https://github.com/mauricheveugene-coder/anatomy-engine/commit/01115c1d9338f237ef9d59bc35f948fbdddd5162) из `main`. В объединённом коде сохранены очередь MP68, повторное использование контактной геометрии MP69, восстановление WebGL MP70, экспериментальный объединённый Worker MP71 и исправления жизненного цикла PWA MP71–MP72 и повторное использование контактной геометрии MP72. Разработка по `AAA-TASKS.json` — **57.500% (23/40)**. Приёмка AAA по `AAA-PROGRESS.md` — **0.000% (0/10)**. [Черновик PR №118](https://github.com/mauricheveugene-coder/anatomy-engine/pull/118).
 
 ## Карта движков
 
