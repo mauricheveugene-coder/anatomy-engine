@@ -206,10 +206,13 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   // Reject the candidate unless normalized edge energy decreases, including
   // edges connecting changed vertices to protected neighbors.
   let beforeEnergy=0,afterEnergy=0;
+  // Memoize the exact post-pass normal length per vertex, not per edge.
+  const afterLengths=changed?new Float64Array(n):null;
+  function afterLength(i){const j=i*6+3;return afterLengths[i]||(afterLengths[i]=Math.hypot(out[j],out[j+1],out[j+2]));}
   if(changed)for(let i=0;i<unique;i++){
     const a=Math.floor(keys[i]/n),b=keys[i]%n;
     if(a!==b&&(!ring[a]||!ring[b])&&lengths[a]>1e-8&&lengths[b]>1e-8){
-      const x=a*6+3,y=b*6+3,la=Math.hypot(out[x],out[x+1],out[x+2]),lb=Math.hypot(out[y],out[y+1],out[y+2]);
+      const x=a*6+3,y=b*6+3,la=afterLength(a),lb=afterLength(b);
       beforeEnergy+=1-Math.max(-1,Math.min(1,cosine(a,b)));
       afterEnergy+=1-Math.max(-1,Math.min(1,(out[x]*out[y]+out[x+1]*out[y+1]+out[x+2]*out[y+2])/(la*lb)));
     }
@@ -367,7 +370,7 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   const pos=(p,i)=>[p[i*6],p[i*6+1],p[i*6+2]];
   const normalLengths=new Float64Array(n);
   const norm=i=>{const j=i*6+3,l=Math.hypot(packed[j],packed[j+1],packed[j+2]);normalLengths[i]=l;return l>1e-8?[packed[j]/l,packed[j+1]/l,packed[j+2]/l]:null};
-  const sub=(a,b)=>a.map((v,k)=>v-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   if(!packed.every(Number.isFinite)||!ix.every(i=>Number.isInteger(i)&&i>=0&&i<n))return null;
   const pts=Array.from({length:n},(_,i)=>pos(packed,i)),norms=Array.from({length:n},(_,i)=>norm(i));
   const edges=new Map(),adj=Array.from({length:n},()=>[]),locked=new Uint8Array(n),faces=[],grid=new Map();
@@ -405,18 +408,22 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   }
   if(diagnostics)diagnostics.gridReferences=references;
   // Ray intersection: accept only the first hit and only an oppositely oriented face.
+  // Each ray visits the same faces in the same order, with an epoch marker
+  // instead of a newly allocated Set. The 2000-face safety cap is unchanged.
+  const seenFaces=new Uint32Array(faces.length);let epoch=0;
   function thickness(origin,dir,i,points){
-    const end=origin.map((v,k)=>v+12*dir[k]),lo=origin.map((v,k)=>Math.floor((Math.min(v,end[k])-.04)/cell)),hi=origin.map((v,k)=>Math.floor((Math.max(v,end[k])+.04)/cell)),seen=new Set();
-    let best=12.000001,opposite=false;
+    epoch++;if(epoch>0xffffffff){seenFaces.fill(0);epoch=1;}
+    const end=origin.map((v,k)=>v+12*dir[k]),lo=origin.map((v,k)=>Math.floor((Math.min(v,end[k])-.04)/cell)),hi=origin.map((v,k)=>Math.floor((Math.max(v,end[k])+.04)/cell));
+    let best=12.000001,opposite=false,seenCount=0;
     for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(const f of grid.get(key(x,y,z))||[]){
-      if(seen.has(f))continue;seen.add(f);if(seen.size>2000)return null;
+      if(seenFaces[f]===epoch)continue;seenFaces[f]=epoch;if(++seenCount>2000)return null;
       const F=faces[f];if(F.ids.includes(i))continue;
       const p=points===pts?F.p:F.ids.map(j=>points[j]),u=points===pts?F.u:sub(p[1],p[0]),v=points===pts?F.v:sub(p[2],p[0]);
       const h=cross(dir,v),det=dot(u,h);if(Math.abs(det)<1e-9)continue;
       const s=sub(origin,p[0]),a=dot(s,h)/det;if(a< -1e-7||a>1.0000001)continue;
       const q=cross(s,u),b=dot(dir,q)/det;if(b< -1e-7||a+b>1.0000001)continue;
       const t=dot(v,q)/det;if(t<=.001||t>=best)continue;
-      const nn=cross(u,v),l=Math.hypot(...nn);best=t;opposite=l>1e-8&&dot(nn,dir)/l>.65;
+      const nn=points===pts?F.nn:cross(u,v),l=points===pts?F.area:Math.hypot(...nn);best=t;opposite=l>1e-8&&dot(nn,dir)/l>.65;
     }
     return best<=12&&opposite?best:null;
   }
