@@ -651,6 +651,134 @@
         ]
       },
       "next": "Check exact current head mandatory CI and main compatibility; merge only on success, then post-merge checks; Body21.4 offline candidate loading into experimental renderer, visual and device validation pending."
+    },
+    {
+      "pr": 148,
+      "title": "Liver (Движок органов — печень) V161.1",
+      "head": "eaec0683c0b7ec30497a028dd14b48d51ee7ed36",
+      "branch": "chatgpt/liver-v159-realistic-surface",
+      "base": "3d70d504c5b6f6d1421accf74e0dd0d5a8d22447",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/148",
+      "merged": false,
+      "runs": [
+        {
+          "name": "Frame and worker budget regression",
+          "id": 47069004894,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47069004825,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "MP83 mobile renderer acceptance",
+          "id": 47069004911,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47069004922,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47069005011,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Liver V161.1 material and topology regression",
+          "id": 47069004828,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47069004903,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47069004811,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47069005022,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 47069004880,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit SDF coverage",
+          "id": 47069004864,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47069005232,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body19 surface distance audit",
+          "id": 47069004877,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 47069004819,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt Body21 constrained bone fit",
+          "id": 47069004914,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 47068996773,
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ],
+      "next": "Complete fresh CI, inspect actual V161.1 renders, investigate any repeated pointercancel with MP-IK owner; no merge until required tests, compatibility and contact review.",
+      "evidence": {
+        "previousHead": "02d1a8a3ffa95734f81781c76a260b86a9d475a0",
+        "previousLiverRun": 47067553266,
+        "previousFailedChromiumJob": 144118344689,
+        "geometry": {
+          "degenerateBefore": 4,
+          "degenerateAfter": 0,
+          "boundaryBefore": 8,
+          "boundaryAfter": 0,
+          "capVertices": [
+            712,
+            713
+          ],
+          "displacementMm": 0.2275,
+          "meshCount": 5,
+          "localPairClassificationsUnchanged": 6
+        },
+        "nodeTest": "success",
+        "limitations": "Endpoint topology and pair contact detection only; no continuous collision, containment or real iPhone validation."
+      }
     }
   ],
   "openPRs": [
