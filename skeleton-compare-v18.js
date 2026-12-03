@@ -81,7 +81,29 @@ function program(gl,original){
 }
 const db=()=>new Promise((resolve,reject)=>{const r=indexedDB.open('anatomy-skeleton-compare-v38',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Хранилище занято'))});
 async function stored(value){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction('models',value?'readwrite':'readonly'),store=tx.objectStore('models'),r=value?store.put(value,'v38'):store.get('v38');let result;r.onsuccess=()=>{result=r.result};tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Хранилище недоступно'))})}finally{d.close()}}
-function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
+// Preserve reference anatomy exactly where the alternate mesh lost fine details.
+// The primary packed vertices already contain the renderer's original normals.
+function displayEntries(pack,rest,bones,referenceIndices){
+  let nv=0,ni=0,protectedCount=0;
+  const entries=pack.entries.map((e,i)=>{
+    let entry=e;
+    if(e.label==='Mandible'&&referenceIndices){
+      const b=bones[i],start=b[6]*6,end=i+1<bones.length?bones[i+1][6]*6:rest.length;
+      assert(b[0]==='Mandible'&&end>start&&(end-start)%6===0,'Неверная нижняя челюсть эталона');
+      const vertices=(end-start)/6,ix=referenceIndices.slice(b[4],b[4]+b[5]);
+      assert(ix.length===b[5]&&ix.length%3===0&&ix.every(j=>j<vertices),'Индексы челюсти эталона');
+      const anchor=[rest[start],rest[start+1],rest[start+2]],packed=rest.slice(start,end);
+      for(let j=0;j<packed.length;j+=6){for(let k=0;k<3;k++)packed[j+k]-=anchor[k]}
+      entry={...e,anchor,vertices,indices:ix.length,ix,packed};
+      protectedCount++;
+    }
+    const result={...entry,baseVertex:nv,firstIndex:ni};
+    nv+=entry.vertices;ni+=entry.indices;return result;
+  });
+  assert(!referenceIndices||protectedCount===1,'Не найдена эталонная нижняя челюсть');
+  return {...pack,entries,nv,ni,protectedCount};
+}
+function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,render,fingerprint}){
   const style=document.createElement('style');style.textContent='#aeSkeletonCompare18{position:absolute;z-index:11;bottom:7px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;max-width:calc(100% - 78px);pointer-events:none}#aeSkeletonCompare18 .ae-skeleton-tabs{display:flex;gap:2px;padding:3px;border:1px solid rgba(220,220,235,.16);border-radius:18px;background:rgba(38,38,44,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 3px 14px #0005;pointer-events:auto}#aeSkeletonCompare18 button{height:30px;min-height:30px;min-width:76px;padding:0 11px;margin:0;border:0;border-radius:14px;background:transparent;color:#e5e3df;font:600 11px system-ui;white-space:nowrap}#aeSkeletonCompare18 button[aria-pressed=true]{background:#d8b779;color:#171719}#aeSkeletonCompare18 button:disabled{opacity:.55}#aeSkeletonCompare18 output{max-width:100%;padding:2px 6px;border-radius:6px;color:#e6d6ae;background:rgba(27,27,30,.85);font:10px system-ui;text-align:center;overflow-wrap:anywhere;line-height:1.2}#aeSkeletonCompare18 output:empty{display:none}';
   document.head.append(style);
   const el=document.createElement('div');el.id='aeSkeletonCompare18';
@@ -91,7 +113,7 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth+' · эксперимент':'V38 · только внешний вид';
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · челюсть эталон':'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -107,14 +129,14 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
     let shader=null,vbo=null,ibo=null;
     try{
       assert(gl.getExtension('OES_element_index_uint'),'Устройство не поддерживает индексные буферы V38');
-      const p=await parsePack(blob,bones,fingerprint());assert(!gl.isContextLost(),'WebGL недоступен');
+      const p=displayEntries(await parsePack(blob,bones,fingerprint()),rest,bones,referenceIndices);assert(!gl.isContextLost(),'WebGL недоступен');
       const frames=bones.map((_,i)=>frame(rest,bones[i][6]*6,i+1<bones.length?bones[i+1][6]*6:rest.length));
       shader=program(gl,original);vbo=gl.createBuffer();ibo=gl.createBuffer();assert(vbo&&ibo,'Недостаточно памяти');
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,p.nv*24,gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.ni*4,gl.STATIC_DRAW);
       assert(gl.getError()===gl.NO_ERROR,'WebGL: не удалось выделить память');restore();
       for(let i=0;i<p.entries.length;i++){
-        const e=p.entries[i],verts=packVertices(e.v,e.ix),ix=new Uint32Array(e.ix.length);
+        const e=p.entries[i],verts=e.packed||packVertices(e.v,e.ix),ix=new Uint32Array(e.ix.length);
         for(let j=0;j<ix.length;j++)ix[j]=e.baseVertex+e.ix[j];
         assert(!gl.isContextLost(),'Контекст WebGL потерян');
         gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferSubData(gl.ARRAY_BUFFER,e.baseVertex*24,verts);
@@ -122,7 +144,7 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,smooth:p.smooth,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
       status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
@@ -142,12 +164,12 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
       gl.uniform2f(u.rot,Math.cos(view.a),Math.sin(view.a));gl.uniform2f(u.tilt,Math.cos(view.pitch),Math.sin(view.pitch));gl.uniform2f(u.twist,Math.cos(view.roll),Math.sin(view.roll));
       gl.uniform2f(u.scale,2*view.s/view.w,2*view.s/view.h);gl.uniform1f(u.factor,view.f);gl.uniform3f(u.camera,view.mag,2*view.panX/view.w,-2*view.panY/view.h);
       for(let i=0;i<entries.length;i++){const e=entries[i];transform(frames[i],pose,e.anchor,m,t);gl.uniformMatrix3fv(u.basis,false,m);gl.uniform3fv(u.offset,t);gl.uniform3fv(u.tint,selection.has(i)?highlight:normal);gl.drawElements(gl.TRIANGLES,e.count,gl.UNSIGNED_INT,e.first*4)}
-      return {triangles:TRIANGLES,calls:entries.length};
+      return {triangles:ready.triangles,calls:entries.length};
     }catch(error){active=false;wanted=false;status.textContent='V38 отключён: '+(error.message||error);sync();gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);return null}
     finally{restore()}
   }
   sync();
   return {draw,mode:()=>active?'v18':'original'};
 }
-return {create,frame,transform,packVertices,parsePack};
+return {create,frame,transform,packVertices,parsePack,displayEntries};
 })();
