@@ -31,8 +31,8 @@ const listen=()=>new Promise(r=>server.listen(0,'127.0.0.1',r));
    // Hold automatic reload. A failed install must keep version 1 and remove partial cache.
    await page.locator('#autoUpdate').uncheck();
    failed=true;version=2;
-   await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;await new Promise((resolve,reject)=>{let timer;const cleanup=()=>{clearTimeout(timer);r.removeEventListener('updatefound',found);};function found(){const w=r.installing;if(!w)return;const state=()=>{if(w.state==='redundant'||w.state==='activated'){cleanup();resolve(w.state);}};w.addEventListener('statechange',state);state();}r.addEventListener('updatefound',found);timer=setTimeout(()=>{cleanup();reject(Error('Failed install state not observed'));},30000);r.update().catch(err=>{cleanup();reject(err);});});});
-   assert.equal(await asset(),'asset-version-1');assert.equal(await page.evaluate(k=>caches.has(k),cacheName(2)),false);
+   const failedState=await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;return new Promise((resolve,reject)=>{let timer;const cleanup=()=>{clearTimeout(timer);r.removeEventListener('updatefound',found);};function found(){const w=r.installing;if(!w)return;const state=()=>{if(w.state==='redundant'||w.state==='activated'){cleanup();resolve(w.state);}};w.addEventListener('statechange',state);state();}r.addEventListener('updatefound',found);timer=setTimeout(()=>{cleanup();reject(Error('Failed install state not observed'));},30000);r.update().catch(err=>{cleanup();reject(err);});});});
+   assert.equal(failedState,'redundant','failed version must never activate');assert.equal(await asset(),'asset-version-1');assert.equal(await page.evaluate(k=>caches.has(k),cacheName(2)),false);
    // New source bytes ensure the browser attempts the next install after failure.
    failed=false;version=3;const oldLoads=await page.evaluate(()=>Number(sessionStorage.getItem('loads')));
    await page.evaluate(()=>{window.testBusy=true;window.oldController=navigator.serviceWorker.controller;});
@@ -47,6 +47,18 @@ const listen=()=>new Promise(r=>server.listen(0,'127.0.0.1',r));
    await page.waitForTimeout(2500);assert.equal(await page.evaluate(()=>Number(sessionStorage.getItem('loads'))),oldLoads+1,'exactly one reload');
    assert.deepEqual(errors,[]);
    console.log(name+': MP71 PWA install, offline cache, failed update, manual busy-aware update passed');
+   // A first visit should observe future controllers even without a manual page reload.
+   version=4;const fresh=await browser.newContext({serviceWorkers:'allow'}),fp=await fresh.newPage(),freshErrors=[];fp.on('pageerror',e=>freshErrors.push(e.message));
+   try{
+    await fp.goto(url);await fp.waitForFunction(()=>!!navigator.serviceWorker.controller,{}, {timeout:30000});
+    assert.equal(await fp.evaluate(()=>Number(sessionStorage.getItem('loads'))),1,'first control must not reload');
+    await fp.evaluate(()=>{window.testBusy=true;window.oldController=navigator.serviceWorker.controller;});version=5;
+    await fp.locator('#updateCheck').click();await fp.waitForFunction(()=>!!navigator.serviceWorker.controller&&navigator.serviceWorker.controller!==window.oldController,{}, {timeout:30000});
+    await fresh.setOffline(true);await fp.evaluate(()=>window.testBusy=false);
+    try{await fp.waitForTimeout(2500);assert.equal(await fp.evaluate(()=>Number(sessionStorage.getItem('loads'))),1,'offline update must defer reload');}finally{await fresh.setOffline(false);}
+    await fp.waitForFunction(()=>Number(sessionStorage.getItem('loads'))===2,{}, {timeout:30000});assert.equal(await fp.locator('#version').textContent(),'5');assert.deepEqual(freshErrors,[]);
+    console.log(name+': MP72 first-visit update and offline deferral passed');
+   }finally{await fresh.close();}
   }finally{await browser.close();}
  }}finally{await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
