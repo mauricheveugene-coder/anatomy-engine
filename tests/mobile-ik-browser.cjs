@@ -177,8 +177,7 @@ async function testIK(name,browser){
   console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
   const gpuBeforeChest=await page.evaluate(()=>window.anatomyGpuBones());
   assert(gpuBeforeChest.enabled&&gpuBeforeChest.lazyCpuPositions,'automatic mobile GPU path unavailable');
-  assert(gpuBeforeChest.palette.size>=2,'mobile matrix palette unavailable');
-  assert((await page.evaluate(()=>window.anatomyGpuDental())).enabled,'mobile rigid dental path unavailable');
+  assert((await page.evaluate(()=>window.anatomyBoneShader())).enabled,'compact bone shader unavailable');
   assert((await page.evaluate(()=>window.anatomyIKFrameQueue())).unified);
   await page.evaluate(()=>window.anatomyPerformance(true));
   const beforeChest=await overlay();
@@ -197,7 +196,7 @@ async function testIK(name,browser){
   console.log('CHEST_GPU_WORK '+JSON.stringify({name,before:gpuBeforeChest.normalWork,after:gpuAfterChest.normalWork}));
   const renderProfile=await page.evaluate(()=>{const p=window.anatomyPerformance();return {stagesMs:p.stagesMs,meanMs:p.meanMs,p95Ms:p.p95Ms,drawCalls:p.render?.boneDrawCalls,submittedTriangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,queue:window.anatomyIKFrameQueue(),palette:window.anatomyGpuBones().palette,dental:window.anatomyGpuDental()};});
   assert(renderProfile.queue.flushes>0);
-  assert(renderProfile.palette.rebuilds>0);
+  assert((await page.evaluate(()=>window.anatomyBoneShader())).frames>0);
   console.log('CHEST_RENDER_PROFILE '+JSON.stringify({name,...renderProfile}));
   await page.evaluate(()=>window.anatomyPerformance(false));
   console.log('CHEST_IK_FRAME_REPORT '+JSON.stringify({name,benchmark:chestBenchmark,solves:chestPerf.solves-perf.solves}));
@@ -216,11 +215,32 @@ async function testIK(name,browser){
   console.log(name+' PASS mobile IK rings/opacity, capture, closest control, jaw/teeth, head and reset'+(cdp?', touch cancellation and pinch on a control':''));
 }
 
+// Same scene, same pointer sequence, same viewport; fresh page per mode. Diagnostic, not real-device acceptance.
+async function compareRenderModes(name,browser){
+ const results=[];
+ for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1']]){
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  try{
+   await inspectOverlay(page);await page.goto(origin+'/index.html?mobilePerf=1&gpuBoneLazyPositions=1&'+query,{waitUntil:'load',timeout:120000});
+   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0&&window.anatomyC20Render?.()?.lodReady);
+   await page.locator('#zoom').click();await page.waitForFunction(()=>window.ikOverlay.rings.length===11);
+   const chest=await page.evaluate(()=>window.ikOverlay.rings[10]);
+   await page.evaluate(()=>window.anatomyPerformance(true));await page.evaluate(()=>window.anatomyBenchmarkStart());
+   await page.mouse.move(chest.x,chest.y);await page.mouse.down();
+   for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
+   await page.mouse.up();
+   const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
+   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette');assert.equal(result.dental,label==='dental');results.push({label,...result});
+  }finally{await page.close();}
+ }
+ console.log('MP82_RENDER_AB '+JSON.stringify({name,results}));
+}
 (async()=>{
   for(const [name,type] of Object.entries({chromium,webkit})){
     if(process.env.ANATOMY_TEST_BROWSER&&process.env.ANATOMY_TEST_BROWSER!==name)continue;
     const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-    try{await testIK(name,browser);}
+    try{await testIK(name,browser);await compareRenderModes(name,browser);}
     finally{await browser.close();}
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
