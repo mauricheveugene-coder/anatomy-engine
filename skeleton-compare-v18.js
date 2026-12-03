@@ -153,6 +153,31 @@ function body6PeakCandidate(i,curvature,adj){
   for(const j of adj[i]){const v=curvature[j];if(Number.isFinite(v)){count++;total+=Math.abs(v);}}
   return count>=4&&count>=adj[i].length*.75&&c>=1.8*(total/count)+.002;
 }
+async function body8SortDenseEdges(keys,n,pause=async()=>{}){
+  if(!(keys instanceof Float64Array)||n<=65536||keys.length<4*n)return body4SortEdges(keys,n*n-1,pause);
+  const counts=new Uint32Array(n),scratch=new Float64Array(keys.length);
+  let src=keys,dst=scratch;
+  for(let pass=0;pass<2;pass++){
+    counts.fill(0);
+    for(let i=0;i<src.length;i++){
+      const v=src[i],digit=pass===0?v%n:Math.floor(v/n);
+      counts[digit]++;
+      if((i&2047)===2047)await pause();
+    }
+    let offset=0;
+    for(let d=0;d<n;d++){
+      const count=counts[d];counts[d]=offset;offset+=count;
+      if((d&2047)===2047)await pause();
+    }
+    for(let i=0;i<src.length;i++){
+      const v=src[i],digit=pass===0?v%n:Math.floor(v/n);
+      dst[counts[digit]++]=v;
+      if((i&2047)===2047)await pause();
+    }
+    const tmp=src;src=dst;dst=tmp;await pause();
+  }
+  return src;
+}
 async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   const region=body2Region(label),n=packed.length/6;
   const report={region,status:'invalid',changed:0,vertices:n};
@@ -166,19 +191,26 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   for(let i=0;i<ix.length;i+=3){
     const a=ix[i],b=ix[i+1],c=ix[i+2];
     if(!Number.isInteger(a)||a<0||a>=n||!Number.isInteger(b)||b<0||b>=n||!Number.isInteger(c)||c<0||c>=n)return report;
-    const A=a*6,B=b*6,C=c*6,ux=packed[B]-packed[A],uy=packed[B+1]-packed[A+1],uz=packed[B+2]-packed[A+2],vx=packed[C]-packed[A],vy=packed[C+1]-packed[A+1],vz=packed[C+2]-packed[A+2];
-    if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)<=1e-10)locked[a]=locked[b]=locked[c]=1;
+    // Degenerate triangles can only add locks; skip the area calculation
+    // when all three vertices are already locked. Still emit all edge keys.
+    if(!(locked[a]&&locked[b]&&locked[c])){
+      const A=a*6,B=b*6,C=c*6,ux=packed[B]-packed[A],uy=packed[B+1]-packed[A+1],uz=packed[B+2]-packed[A+2],vx=packed[C]-packed[A],vy=packed[C+1]-packed[A+1],vz=packed[C+2]-packed[A+2];
+      if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)<=1e-10)locked[a]=locked[b]=locked[c]=1;
+    }
     keys[i]=Math.min(a,b)*n+Math.max(a,b);keys[i+1]=Math.min(b,c)*n+Math.max(b,c);keys[i+2]=Math.min(c,a)*n+Math.max(c,a);
     if(i%6144===0)await pause();
   }
-  keys=await body4SortEdges(keys,n*n-1,pause);
+  keys=await body8SortDenseEdges(keys,n,pause);
   const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
   function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
   // Body8: compact sorted edges in place while classifying multiplicity.
-  // Subsequent passes need each distinct edge only. Non-manifold/boundary
-  // endpoints are already locked, so cannot contribute to unlocked averaging.
+  // Subsequent passes need each distinct edge only. An edge whose two
+  // endpoints are already locked cannot extend the protected ring, enter
+  // the unlocked average or contribute to the energy check. Drop it only
+  // after multiplicity and relief classification; preserve the order of
+  // every retained edge and all locked-to-unlocked connections.
   let visits=0,unique=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(!(locked[a]&&locked[b])&&(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b])))locked[a]=locked[b]=1;if(!(locked[a]&&locked[b]))keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
   const ring=locked.slice();
   for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;if((i&2047)===2047)await pause();}
   for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;
@@ -205,10 +237,13 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   // Reject the candidate unless normalized edge energy decreases, including
   // edges connecting changed vertices to protected neighbors.
   let beforeEnergy=0,afterEnergy=0;
+  // Memoize the exact post-pass normal length per vertex, not per edge.
+  const afterLengths=changed?new Float64Array(n):null;
+  function afterLength(i){const j=i*6+3;return afterLengths[i]||(afterLengths[i]=Math.hypot(out[j],out[j+1],out[j+2]));}
   if(changed)for(let i=0;i<unique;i++){
     const a=Math.floor(keys[i]/n),b=keys[i]%n;
     if(a!==b&&(!ring[a]||!ring[b])&&lengths[a]>1e-8&&lengths[b]>1e-8){
-      const x=a*6+3,y=b*6+3,la=Math.hypot(out[x],out[x+1],out[x+2]),lb=Math.hypot(out[y],out[y+1],out[y+2]);
+      const x=a*6+3,y=b*6+3,la=afterLength(a),lb=afterLength(b);
       beforeEnergy+=1-Math.max(-1,Math.min(1,cosine(a,b)));
       afterEnergy+=1-Math.max(-1,Math.min(1,(out[x]*out[y]+out[x+1]*out[y+1]+out[x+2]*out[y+2])/(la*lb)));
     }
