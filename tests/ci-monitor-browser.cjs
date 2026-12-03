@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const {chromium,webkit}=require('playwright');
+const html=fs.readFileSync(path.join(__dirname,'../ci-monitor.html'),'utf8');
+const serve=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);});
+const run=async engine=>{const browser=await engine.launch({headless:true});try{const page=await browser.newPage();let requests=0;const api='https://api.github.com/repos/mauricheveugene-coder/anatomy-engine/';
+ await page.clock.install();
+ await page.route(api+'**',async route=>{
+  requests++;assert(route.request().url().includes('check-runs'));assert(!route.request().headers().authorization);
+  const items=[{id:1,name:'smoke',status:'completed',conclusion:'success',details_url:'https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/10/job/1'},{id:2,name:'browser',status:requests===1?'in_progress':'completed',conclusion:requests===1?null:'failure'}];
+  await route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'x-ratelimit-remaining,x-ratelimit-reset','x-ratelimit-remaining':'40'},body:JSON.stringify({total_count:items.length,check_runs:items})});
+ });
+ await page.goto('http://127.0.0.1:'+serve.address().port+'/ci-monitor.html?sha='+'a'.repeat(40));
+ await page.waitForFunction(()=>document.querySelector('#pct').textContent==='50.0%');
+ assert.equal(await page.locator('#left').textContent(),'1');
+ assert.equal(await page.locator('#bad').textContent(),'0');
+ await page.clock.fastForward(76000);
+ await page.waitForFunction(()=>document.querySelector('#pct').textContent==='100.0%');
+ assert.equal(requests,2);assert.equal(await page.locator('#bad').textContent(),'1');assert.equal(await page.locator('#left').textContent(),'0');
+ assert.equal(await page.locator('#status').textContent(),'Завершено с проблемами');
+ assert((await page.locator('#updated').textContent()).includes('Последняя проверка:'));
+ console.log(engine.name()+': PASS automatic live refresh 50 -> 100%, failure retained');
+ }finally{await browser.close();}};
+(async()=>{await new Promise(resolve=>serve.listen(0,'127.0.0.1',resolve));try{await run(chromium);await run(webkit);}finally{serve.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
