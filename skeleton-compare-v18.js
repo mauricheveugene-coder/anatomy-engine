@@ -76,6 +76,23 @@ function body5ReliefEdge(p,a,b,la,lb){
   return l<.05||(x*p[i+3]+y*p[i+4]+z*p[i+5])/la>limit||
     -(x*p[j+3]+y*p[j+4]+z*p[j+5])/lb>limit;
 }
+// Body9: protect possible concave relief in the four eligible skull bones.
+ // The existing geometry and normal solvers expand this mask independently.
+async function body9ReliefMask(packed,ix,contact,pause=async()=>{}){
+  const n=packed.length/6;
+  if(!Number.isInteger(n)||contact.length!==n||ix.length%3)throw Error('Invalid relief input');
+  const mask=contact.slice(),lengths=new Float64Array(n);
+  for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(!(lengths[i]>1e-8))mask[i]=1;if((i&2047)===2047)await pause();}
+  for(let i=0;i<ix.length;i+=3){
+    for(let k=0;k<3;k++){
+      const a=ix[i+k],b=ix[i+(k+1)%3];
+      if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>=n||b>=n)throw Error('Invalid relief index');
+      if(body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))mask[a]=mask[b]=1;
+    }
+    if(i%3072===0)await pause();
+  }
+  return mask;
+}
 async function body5ContactMask(entry,packed,entries,bounds,index,profile,pause=async()=>{}){
   const n=packed.length/6,mask=new Uint8Array(n),own=bounds[index],m=profile.margin;
   if(!own||bounds.length!==entries.length||entries[index]!==entry||bounds.some(b=>!b)){mask.fill(1);return mask}
@@ -594,7 +611,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         const e=p.entries[i];let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
         if(e.packed&&face2Eligible(e.label)){
           let slice=performance.now();const pause=async()=>{if(performance.now()-slice>=7){await new Promise(r=>setTimeout(r,0));slice=performance.now()}};
-          const contact=await face2ContactMask(e,p.entries,pause);
+          const contact=await body9ReliefMask(verts,e.ix,await face2ContactMask(e,p.entries,pause),pause);
           const geometry=await face2Geometry(verts,e.ix,pause,contact);
           if(geometry){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
           const result=face2Normals(verts,e.ix,contact,0.965925826,e.label==='Occipital bone');
@@ -666,5 +683,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask};
 })();
