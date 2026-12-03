@@ -1,0 +1,37 @@
+// Body9: real reference skull, exact dental preservation and signed relief.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')();
+const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRenderer;')();
+const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
+(async()=>{
+ const {v,indices}=R.prepareMesh({getExtension:()=>null},raw,ix,bones);
+ const source=S.displayEntries({entries:bones.map(b=>({label:b[0],vertices:0,indices:0}))},v,bones,indices);
+ assert.equal(source.protectedCount,28);
+ const report=[];
+ for(const [i,e] of source.entries.entries()){
+  if(!e.packed)continue;
+  const before=e.packed.slice(),oldIx=e.ix.slice();
+  let out=e.packed;
+  if(S.face2Eligible(e.label)){
+   const contact=await S.face2ContactMask(e,source.entries);
+   const mask=await S.body9ReliefMask(out,e.ix,contact);
+   for(let j=0;j<mask.length;j++)if(contact[j])assert.equal(mask[j],1);
+   const g=await S.face2Geometry(out,e.ix,async()=>{},mask);out=g?.packed??out;
+   const n=S.face2Normals(out,e.ix,mask,0.965925826,e.label==='Occipital bone');out=n?.packed??out;
+   const a=await S.body7MeshAudit(before,out,e.ix,async()=>{},mask);
+   assert(a&&a.protectedChanges===0&&a.flipped===0&&a.degenerateAfter<=a.degenerateBefore&&a.maxMove<=.03502);
+   report.push({label:e.label,contact:contact.reduce((a,b)=>a+b,0),locked:mask.reduce((a,b)=>a+b,0),audit:a});
+  }else{
+   const b=bones[i],start=b[6]*6,end=(bones[i+1]?.[6]??v.length/6)*6,expected=v.slice(start,end);
+   for(let j=0;j<expected.length;j+=6)for(let k=0;k<3;k++)expected[j+k]-=e.anchor[k];
+   assert.deepEqual(out,expected);assert.deepEqual(e.ix,indices.slice(b[4],b[4]+b[5]));
+  }
+  assert.deepEqual(e.packed,before);assert.deepEqual(e.ix,oldIx);
+ }
+ assert.equal(report.length,4);
+ for(const label of ['Mandible','Left maxilla','Right maxilla'])assert(source.entries.some(e=>e.label===label&&e.packed&&!S.face2Eligible(label)));
+ const p=new Float32Array([0,0,-.3,0,0,1,1,0,0,0,0,1,0,1,0,0,0,1]);
+ const mask=await S.body9ReliefMask(p,new Uint32Array([0,1,2]),new Uint8Array(3));
+ assert.deepEqual(mask,new Uint8Array([1,1,1]));
+ console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
