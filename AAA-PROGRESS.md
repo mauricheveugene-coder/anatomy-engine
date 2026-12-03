@@ -122,3 +122,5 @@ MP68: [browser regression](https://github.com/mauricheveugene-coder/anatomy-engi
 Модульные проверки пройдены. Предварительный полный browser smoke остановился на тайм-ауте открытия панели «Анатомия». При непрерывном приседании в отдельных кадрах всё ещё отсутствовала готовая геометрия связок. Проверка FPS и стабильности на физическом iPhone 15 Pro остаётся открытой. [Детали и методика](PROJECT_STATE.md) · [PR №118](https://github.com/mauricheveugene-coder/anatomy-engine/pull/118).
 
 Синхронизация PR №118 с `9079c23` сохраняет MP68–MP71. Повторены MP71 parity и целевой Chromium-сценарий отмены задачи/загрузки волокон. Первый полный локальный browser smoke остановился на тайм-ауте включения слоя мышц. [PROJECT_STATE.md](PROJECT_STATE.md).
+
+После синхронизации с `aa2edee` повторены Node-проверки обновлений. Целевые Chromium/WebKit-сценарии связок прошли, а MP71–MP72 lifecycle подтвердился в Chromium. В Linux WebKit воспроизводится сбой офлайн-чтения, ранее подтверждённый на базовой main `9079c23`. [PROJECT_STATE.md](PROJECT_STATE.md).
