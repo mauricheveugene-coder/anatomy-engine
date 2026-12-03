@@ -59,5 +59,21 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
  const abort=new Error('cancel');await assert.rejects(S.body11CheckSelfContact(faces,pts,candidate,new Set([0]),grid,4,async()=>{throw abort}),e=>e===abort);
  assert.equal(pts[0][2],0);
  console.log('BODY11 swept self-contact fixtures passed');
+ // Body12: coplanar disjoint triangles with overlapping axis-aligned boxes.
+ const d=[[0,0,0],[2,0,0],[0,2,0],[1.2,1.2,0],[2,1.2,0],[1.2,2,0]];
+ const d0=[0,1,2],d1=[3,4,5],dc=d.map(p=>p.slice());
+ assert(S.body11ContactRisk(d0,d1,S.body11SweptBounds(d0,d,dc),S.body11SweptBounds(d1,d,dc)));
+ assert(S.body12Separated(d0,d1,d,dc));
+ assert(S.body12Separated(d1,d0,d,dc));
+ const dg=new Map([['0,0,0',[0,1]]]);
+ assert.equal(await S.body11CheckSelfContact([{ids:d0},{ids:d1}],d,dc,new Set([0]),dg,4,async()=>{}),null);
+ // Move one vertex into the second triangle: swept envelopes overlap.
+ dc[0]=[1.4,1.4,0];
+ assert(!S.body12Separated(d0,d1,d,dc));
+ assert.equal(await S.body11CheckSelfContact([{ids:d0},{ids:d1}],d,dc,new Set([0]),dg,4,async()=>{}),'self-contact-risk');
+ // Touching is ambiguous, not accepted as separated.
+ const touch=[[0,0,0],[1,0,0],[0,1,0],[1,0,0],[2,0,0],[1,1,0]];
+ assert(!S.body12Separated(d0,d1,touch,touch));
+ console.log('BODY12 conservative separation fixtures passed');
  console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
