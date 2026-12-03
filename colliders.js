@@ -55,3 +55,36 @@ function createSdfBroadPhase(){
  function query(lo,hi,pad=0){stats.queries++;stats.baselineChecks+=fields.length;const l=lo.map(x=>x-pad),h=hi.map(x=>x+pad);const exact=f=>f.worldBounds&&f.worldBounds.every(([a,b],k)=>b>=l[k]&&a<=h[k]);if(!l.every(Number.isFinite)||!h.every(Number.isFinite)||l.some((x,k)=>x>h[k])||l.length!==3||h.length!==3)return fields.filter(exact);const [lx,ly,lz]=l,[hx,hy,hz]=h,ids=[];function visit(n){if(!n)return;stats.nodeChecks++;const a=n.lo,b=n.hi;if(a[0]>hx||b[0]<lx||a[1]>hy||b[1]<ly||a[2]>hz||b[2]<lz)return;if(n.items){for(const i of n.items){stats.fieldChecks++;const q=versions[i];if(q[0][1]>=lx&&q[0][0]<=hx&&q[1][1]>=ly&&q[1][0]<=hy&&q[2][1]>=lz&&q[2][0]<=hz)ids.push(i);}}else{visit(n.left);visit(n.right);}}visit(root);for(const i of fallback){stats.fieldChecks++;if(exact(fields[i]))ids.push(i);}return ids.sort((a,b)=>a-b).map(i=>fields[i]);}
  return {refresh,query,stats:()=>({...stats,fields:fields.length,refitsSinceBuild,qualityRatio:buildCost>0&&Number.isFinite(treeCost)?treeCost/buildCost:null})};
 }
+
+// MP52: identical SDF contact callback on main and worker threads.
+function createLigamentContactPush(near,individual=false){
+ const push=p=>{
+  let best=null,mag=0;
+  for(const f of near){
+   if(!sdfContainsWorld(f,...p))continue;
+   const v=sdfPush(f,...p,undefined,-.5);if(!v||v.length!==3||!Array.from(v).every(Number.isFinite))continue;
+   const n=Math.hypot(...v);if(n>mag){mag=n;best=Array.from(v);}
+  }
+  return best;
+ }; push.penetration=p=>{
+  let depth=0;
+  for(const f of near){
+   if(!sdfContainsWorld(f,...p))continue;
+   const d=sdfWorldSample(f,...p);
+   if(Number.isFinite(d))depth=Math.max(depth,-d-0.5);
+  }
+  return depth;
+ };
+ push.attachmentNormal=(id,p)=>{
+  const f=near.find(f=>f.id===id);if(!f)return null;
+  const gradient=[];
+  for(let k=0;k<3;k++){
+   const a=p.slice(),b=p.slice();a[k]+=.5;b[k]-=.5;
+   const x=ownerDistance(f,a),y=ownerDistance(f,b);
+   if(x===null||y===null)return null;gradient.push(x-y);
+  }
+  const n=Math.hypot(...gradient);return n>1e-8?gradient.map(x=>x/n):null;
+ };
+ function ownerDistance(f,p){if(!f||!sdfContainsWorld(f,...p))return null;const d=sdfWorldSample(f,...p);return Number.isFinite(d)?d:null;}
+ push.individual=individual;push.nearCount=near.length;push.localFields=near;return push;
+}

@@ -2429,7 +2429,7 @@ function createPackedCache(){
    const i=(begin+visited)%n,e=entries[i];
    if(signatures[i]!==e.signature){
     if(rebuilt>0&&(rebuilt>=maxBuilds||clock()-start>=budgetMs))break;
-    const t=clock(),part=e.build();if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
+    const t=clock(),part=e.build(e.signature);if(part===null)break;if(part.length!==e.size)throw Error('Ligament topology changed: '+e.key);
     data.set(part,offsets[i]);signatures[i]=e.signature;rebuilt++;
     maxBuildMs=Math.max(maxBuildMs,clock()-t);
     if(e.size)changed.push({start:offsets[i],count:e.size});
