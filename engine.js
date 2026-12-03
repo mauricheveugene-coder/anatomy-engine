@@ -1916,7 +1916,7 @@ const jawHandle={a:anchor(102,[-.2,-172.3,1428.5]),r:6};
 for(const k of [0,3,6,9]){
   const side=k<6?'left':'right',hand=k%6===0,j=joints[k+2];
   const digits=(hand?fingerGroups:toeGroups).filter(g=>g.side===side&&g.met>=0&&g.ids.length>0);
-  const mid=digits[hand?2:1];if(!mid)continue;
+  const mid=digits.find(g=>g.met===j.ids.find(i=>new RegExp(hand?'third metacarpal':'second metatarsal','i').test(bones[i][0])))??digits[hand?2:1];if(!mid||digits.length!==5)continue;
   const tip=center(mid.ids[0]),base=center(mid.met),p=base.map((v,i)=>(v+tip[i])/2);
   ikHandles.push({a:anchor(mid.met,p),bone:mid.met,r:15,twist:j.m[0],digits,hand,distal:true,side});
 }
@@ -1973,11 +1973,16 @@ function drawIK(){
 }
 function startIK(e){
   const rect=c.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,view=ikView();
-  let best=null,dist=Infinity;
+  let best=null,dist=Infinity,score=Infinity;
   for(const h of ikHandles){
     const [cx,cy]=projectIK(h.a.now,view),dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy);
     const inTouchSquare=e.pointerType==='touch'&&Math.max(Math.abs(dx),Math.abs(dy))<=ikTouchHalfSize;
-    if((d<=h.r+9||inTouchSquare)&&d<dist){best=h;dist=d;}
+    if(d<=h.r+9||inTouchSquare){
+      // A visible distal rim is selectable even inside the large wrist/ankle touch disk.
+      // Preserve priority for exact centers, including hinge points and chin.
+      const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=6?Math.abs(d-h.r)-20:d;
+      if(candidate<score){best=h;dist=d;score=candidate;}
+    }
   }
   if(!best)return false;
   stopPoseLoop(true);
@@ -1989,7 +1994,7 @@ function startIK(e){
   };
   if(best.distal){
     ikDrag.distalGesture=dist<best.r*.55?'curl':null;
-    ikDrag.startRadius=dist;ikDrag.startAngle=ikDrag.angle;
+    ikDrag.startRadius=dist;ikDrag.startAngle=ikDrag.angle;ikDrag.angleValid=dist>=best.r*.4;
     ikDrag.startY=e.clientY;
     ikDrag.startCurl=best.hand?Math.max(best.digits[0].fist.value,...best.digits.map(g=>g.m.value))/90:best.digits.reduce((sum,g)=>sum+g.m.value,0)/(45*best.digits.length);
   }
@@ -2009,17 +2014,24 @@ function queueIK(e){
     const radius=Math.hypot(x,y),angle=Math.atan2(y,x);
     const da=Math.atan2(Math.sin(angle-d.startAngle),Math.cos(angle-d.startAngle));
     const dr=radius-d.startRadius;
+    const radial=x*Math.cos(d.startAngle)+y*Math.sin(d.startAngle)-d.startRadius;
     if(!d.distalGesture){
       const arc=Math.abs(da)*Math.max(d.startRadius,8);
       if(Math.max(arc,Math.abs(dr))<3)return;
-      d.distalGesture=arc>Math.abs(dr)?'rotate':'radial';
+      d.distalGesture=radial<0&&radius<d.startRadius*.55?'radial':arc>Math.abs(dr)?'rotate':'radial';
     }
     if(d.distalGesture==='rotate'){
+      // atan2 is unstable around the center; reacquire angle without a discontinuity.
+      if(radius<d.h.r*.4){d.angleValid=false;return;}
+      if(!d.angleValid){d.angle=angle;d.angleValid=true;return;}
       const delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));
       d.angle=angle;d.h.twist.value+=delta*180/Math.PI;
     }else{
-      const amount=d.distalGesture==='radial'?-dr:(d.y-d.startY);
-      const curl=Math.max(d.h.hand?0:-30/45,Math.min(1,d.startCurl+amount/44));
+      const radialGesture=d.distalGesture==='radial';
+      // Full flexion is reachable from the rim to the center; beyond the center
+      // the signed radial coordinate keeps the direction continuous.
+      const amount=radialGesture?-radial/Math.max(8,d.startRadius):(d.y-d.startY)/44;
+      const curl=Math.max(d.h.hand?0:-30/45,Math.min(1,d.startCurl+amount));
       for(const g of d.h.digits)g.m.value=curl*(d.h.hand?90:45);
       if(d.h.hand){
         d.h.digits[0].fist.value=curl*90;
