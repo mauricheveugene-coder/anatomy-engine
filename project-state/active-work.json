@@ -669,111 +669,105 @@
     },
     {
       "pr": 148,
-      "title": "Liver (Движок органов — печень) V161.1",
-      "head": "eaec0683c0b7ec30497a028dd14b48d51ee7ed36",
+      "title": "Liver (Движок органов — печень) V162",
+      "head": "be48508b5c1727f2e51cf159e8224e7b3d25c93d",
       "branch": "chatgpt/liver-v159-realistic-surface",
-      "base": "3d70d504c5b6f6d1421accf74e0dd0d5a8d22447",
+      "base": "aa34fc9a04666e955bfd3f28912befad8c3ef5d7",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/148",
       "merged": false,
       "runs": [
         {
-          "name": "Frame and worker budget regression",
-          "id": 47069004894,
+          "name": "Import B1 rebuilt coccyx",
+          "id": 47070897291,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 47070897132,
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "name": "PWA lifecycle regression",
-          "id": 47069004825,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "MP83 mobile renderer acceptance",
-          "id": 47069004911,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Import B1 rebuilt coccyx",
-          "id": 47069004922,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Sculpt 0.2 isolated release gate",
-          "id": 47069005011,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "Liver V161.1 material and topology regression",
-          "id": 47069004828,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Import C11 and C12 validated geometry",
-          "id": 47069004903,
-          "status": "completed",
-          "conclusion": "skipped"
-        },
-        {
-          "name": "C20 adaptive renderer verification",
-          "id": 47069004811,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Browser regression tests",
-          "id": 47069005022,
-          "status": "in_progress",
-          "conclusion": null
-        },
-        {
-          "name": "Main stable zoom verification",
-          "id": 47069004880,
+          "name": "Frame and worker budget regression",
+          "id": 47070897072,
           "status": "completed",
           "conclusion": "success"
         },
         {
           "name": "Audit SDF coverage",
-          "id": 47069004864,
+          "id": 47070897293,
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "name": "Sculpt real mesh regression",
-          "id": 47069005232,
+          "name": "Main stable zoom verification",
+          "id": 47070897125,
           "status": "completed",
           "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 47070897143,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 47070897258,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 47070897050,
+          "status": "completed",
+          "conclusion": "skipped"
         },
         {
           "name": "Sculpt Body19 surface distance audit",
-          "id": 47069004877,
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "name": "Modular smoke tests",
-          "id": 47069004819,
+          "id": 47070897155,
           "status": "completed",
           "conclusion": "success"
         },
         {
           "name": "Sculpt Body21 constrained bone fit",
-          "id": 47069004914,
+          "id": 47070897201,
           "status": "completed",
           "conclusion": "success"
         },
         {
+          "name": "Modular smoke tests",
+          "id": 47070897153,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Liver V162 material and topology regression",
+          "id": 47070897152,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
           "name": "PWA lifecycle regression",
-          "id": 47068996773,
-          "status": "in_progress",
-          "conclusion": null
+          "id": 47070897049,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "C20 adaptive renderer verification",
+          "id": 47070897382,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "MP83 mobile renderer acceptance",
+          "id": 47070897148,
+          "status": "completed",
+          "conclusion": "success"
         }
       ],
-      "next": "Complete fresh CI, inspect actual V161.1 renders, investigate any repeated pointercancel with MP-IK owner; no merge until required tests, compatibility and contact review.",
+      "next": "Diagnose WebKit side-view difference and zoom reflectance, keep mandatory tests; V163 isolated fossa candidate needs real render and further clearance checks. No merge.",
       "evidence": {
         "previousHead": "02d1a8a3ffa95734f81781c76a260b86a9d475a0",
         "previousLiverRun": 47067553266,
@@ -792,8 +786,38 @@
           "localPairClassificationsUnchanged": 6
         },
         "nodeTest": "success",
-        "limitations": "Endpoint topology and pair contact detection only; no continuous collision, containment or real iPhone validation."
-      }
+        "limitations": "Endpoint topology and pair contact detection only; no continuous collision, containment or real iPhone validation.",
+        "v162": {
+          "run": 47070897152,
+          "failedJob": 144129737768,
+          "artifact": 15701508335,
+          "changedChromium": [
+            884,
+            22,
+            51
+          ],
+          "changedWebKit": [
+            803,
+            17,
+            0
+          ],
+          "nodeTest": "success"
+        },
+        "v163": {
+          "branch": "chatgpt/liver-v163-fossa-study",
+          "head": "672884f6d2b129b10244b42309e5bcc4a790ecb9",
+          "run": 47071119736,
+          "result": "success",
+          "baselineInside": 49,
+          "candidateInside": 47,
+          "offsetMm": 0.5,
+          "volumeDeltaFraction": 0.0002812156452724215,
+          "newlyInside": 0,
+          "flips": 0,
+          "production": false
+        }
+      },
+      "mergeable": true
     }
   ],
   "openPRs": [
