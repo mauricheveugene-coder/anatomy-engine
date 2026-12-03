@@ -176,3 +176,10 @@ C20: эталонная полная детализация исключает M
 C20: тесты инвентаря учитывают добавленную хрящевую сетку карины V18 (627 сеток, 24 в дыхательных путях/гортани, 546 суставных контактов). На предыдущей ветке Chromium подтвердил 21 299 отсечённых треугольников без отличий пикселей. Сохранены MP75–MP76; новый CI и физический iPhone ещё не проверены.
 
 MP76 + IK: все 11 активных CI прошли на 57b0808. MP77: обработчик челюсти перенесён в обёртку solveIK, чтобы сохранить изолированный тест нового решателя. После синхронизации полный CI и физический iPhone ещё не проверены.
+
+
+## Sculpt Body16 — integration candidate (not released)
+
+Body8–15 isolated CI passed, including signed V38 offline audit, exact regional baseline comparisons, protected skull relief, swept separation tests, compact edge buffers and quality gate decision regression. Body16 starts from current main db45e328, retains concurrent engines and updates only sculpt files, tests and cache revision. Full integration CI, actual iPhone measurements and visual acceptance pending. No AAA certification claimed.
+
+Body18 browser acceptance passed in Chromium and WebKit (47032832629); real device and integrated C20 acceptance pending. Synchronized latest main 86af26dd including cartilage and mobile IK changes.
