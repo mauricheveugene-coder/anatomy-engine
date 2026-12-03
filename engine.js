@@ -292,7 +292,7 @@ function mp47CommandBounds(bounds,commands){
 }
 
 function mp46PoseCache(bones,rest,pose,matrices=null,deferNormals=false,deferPositions=false){
- let previous=null,current=null;const pendingNormals=new Uint8Array(bones.length),pendingPositions=new Uint8Array(bones.length);let restBounds=null,posedBounds=null;
+ let previous=null,current=null;const positionRevisions=new Float64Array(bones.length);const pendingNormals=new Uint8Array(bones.length),pendingPositions=new Uint8Array(bones.length);let restBounds=null,posedBounds=null;
  const stats={commits:0,rebuiltBones:0,reusedBones:0,resetBones:0,vertexTransforms:0,lastRebuiltBones:0,lastReusedBones:0,lastVertexTransforms:0,cpuNormalTransforms:0,deferredNormalTransforms:0,restoredNormalTransforms:0,normalMaterializations:0,lastDeferredNormalTransforms:0,deferredPositionTransforms:0,restoredPositionTransforms:0,positionMaterializations:0};
  function begin(){current=Array.from({length:bones.length},()=>[]);}
  function record(id,command){current[id].push(command);}
@@ -303,7 +303,7 @@ function mp46PoseCache(bones,rest,pose,matrices=null,deferNormals=false,deferPos
   for(let id=0;id<bones.length;id++){
    const commands=current[id];
    if(previous&&same(commands,previous[id])){reused++;continue;}
-   changed[id]=1;rebuilt++;
+   changed[id]=1;rebuilt++;positionRevisions[id]++;
    if(matrices)matrices[id]=mp47Compose(commands);
    const start=bones[id][6]*6,end=id+1<bones.length?bones[id+1][6]*6:pose.length;
    if(deferPositions){if(!boundsCopied){posedBounds=posedBounds?posedBounds.slice():new Array(bones.length);boundsCopied=true;}posedBounds[id]=mp47CommandBounds(restBounds[id],commands);pendingPositions[id]=1;pendingNormals[id]=1;stats.deferredPositionTransforms+=(end-start)/6*commands.length;deferred+=(end-start)/6*commands.length;if(!commands.length)stats.resetBones++;continue;}
@@ -361,7 +361,7 @@ function mp46PoseCache(bones,rest,pose,matrices=null,deferNormals=false,deferPos
   }
   return [x,y,z];
  }
- return {begin,record,finish,positions,fullPose,pointAt,bounds:()=>posedBounds,stats:()=>({...stats,pendingNormalBones:pendingNormals.reduce((n,x)=>n+x,0),pendingPositionBones:pendingPositions.reduce((n,x)=>n+x,0)})};
+ return {begin,record,finish,positions,fullPose,pointAt,positionRevision:id=>positionRevisions[id],bounds:()=>posedBounds,stats:()=>({...stats,pendingNormalBones:pendingNormals.reduce((n,x)=>n+x,0),pendingPositionBones:pendingPositions.reduce((n,x)=>n+x,0)})};
 }
 
 const mp46Enabled=mp8Enabled&&!c20TestMode&&new URLSearchParams(location.search).get('poseCache')!=='0',mp47Matrices=gpuBones?new Array(bones.length):null,mp47LazyNormals=gpuBones&&rigidParams.get('gpuBoneLazyNormals')!=='0',mp47LazyPositions=mp47LazyNormals&&(rigidParams.get('gpuBoneLazyPositions')==='1'||mp80GpuAuto&&rigidParams.get('gpuBoneLazyPositions')!=='0'),mp46Cache=mp46PoseCache(bones,rest,pose,mp47Matrices,mp47LazyNormals,mp47LazyPositions),mp46Empty=new Uint8Array(bones.length);window.anatomyPoseCache=()=>({enabled:mp46Enabled,...mp46Cache.stats()});
@@ -1711,7 +1711,9 @@ const mp88AirwayIds=[...cervical,...thoracic.slice(0,5)],mp88AirwayScoped=rigidP
 function mp88AirwayPose(){if(!mp88AirwayScoped||!mp46Enabled)return mp46Cache.fullPose();for(const id of mp88AirwayIds)mp46Cache.positions(id);return pose;}
 const organOrigin=[0,-102,1387.2],organFrame=[organOrigin,...[0,1,2].map(k=>organOrigin.map((x,i)=>x+(i===k?10:0)))].map(p=>anchor(47,p));
 const bronchOrigin=[0,-105,1279.6],bronchFrame=[bronchOrigin,...[0,1,2].map(k=>bronchOrigin.map((x,i)=>x+(i===k?10:0)))].map(p=>anchor(thoracic[3],p));
-airway=AnatomyOrgans.create({breathingEnabled:false,gl,frame:organFrame,bronchFrame,swallowState:currentSwallowState,useV13:true,primaryWalls:true,lowerFit:true,airwayV18:true,clearance:lower=>{const stamp=mp28Work.start();try{return AnatomyOrgans.boneEnvelope(mp88AirwayPose(),bones,mp88AirwayIds,lower);}finally{mp28Work.finish('airwayEnvelope',stamp);}},larynxDemand:(query,upper,state)=>softTissue.larynxDemand(query,state),bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,status:document.getElementById("organRenderError")});window.anatomyAirway=window.anatomyAirwayCartilage=()=>airway.diagnostics();
+// Exact dependency snapshot: local anchors, every bone read by clearance, hyoid and all swallow-state fields.
+function mp88AirwayKey(){if(!mp88AirwayScoped||!mp46Enabled)return null;return [...organFrame.flatMap(a=>a.now),...bronchFrame.flatMap(a=>a.now),...mp88AirwayIds.map(id=>mp46Cache.positionRevision(id)),mp46Cache.positionRevision(47),...Object.values(currentSwallowState())];}
+airway=AnatomyOrgans.create({poseDependency:mp88AirwayKey,breathingEnabled:false,gl,frame:organFrame,bronchFrame,swallowState:currentSwallowState,useV13:true,primaryWalls:true,lowerFit:true,airwayV18:true,clearance:lower=>{const stamp=mp28Work.start();try{return AnatomyOrgans.boneEnvelope(mp88AirwayPose(),bones,mp88AirwayIds,lower);}finally{mp28Work.finish('airwayEnvelope',stamp);}},larynxDemand:(query,upper,state)=>softTissue.larynxDemand(query,state),bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,status:document.getElementById("organRenderError")});window.anatomyAirway=window.anatomyAirwayCartilage=()=>airway.diagnostics();
 const tissueFrame=id=>[[0,0,0],[1,0,0],[0,1,0],[0,0,1]].map(q=>anchor(id,q));
 const softTissue=AnatomySoftTissue.create({gl,mainProgram:p,headFrame:tissueFrame(46),larynxFrame:tissueFrame(47),swallowState:currentSwallowState,larynxOffset:()=>airway.larynxOffset(),restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},render,status:document.getElementById('eyeRenderError')});
 let abdominalV45=null;try{if(typeof AnatomyLymphaticV110!=='undefined'||typeof AnatomyNervousV100!=='undefined'||typeof AnatomyVascularV90!=='undefined'||typeof AnatomyVascularV80!=='undefined'||typeof AnatomyOrgansV70!=='undefined'||typeof AnatomyThoracicV60!=='undefined'||typeof AnatomyAbdominalV50!=='undefined'||typeof AnatomyAbdominalV45!=='undefined'){const abdominalAPI=typeof AnatomyLymphaticV110!=='undefined'?AnatomyLymphaticV110:typeof AnatomyNervousV100!=='undefined'?AnatomyNervousV100:typeof AnatomyVascularV90!=='undefined'?AnatomyVascularV90:typeof AnatomyVascularV80!=='undefined'?AnatomyVascularV80:typeof AnatomyOrgansV70!=='undefined'?AnatomyOrgansV70:typeof AnatomyThoracicV60!=='undefined'?AnatomyThoracicV60:typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:AnatomyAbdominalV45;abdominalV45=abdominalAPI.create({gl,bones,center,lumbar,thoracic,joints,anchor,layerProfiler:mp28Work,bonePose:()=>mp46Cache.fullPose(),boneIndices:indices,bindOffset,restore:()=>{gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);bindOffset(0);},tint,render,breathingEnabled:false,button:document.getElementById('abdominalV45Toggle'),status:document.getElementById('abdominalV45Status')});window.anatomyAbdominalV45=window.anatomyAbdominalV50=window.anatomyOrgansV60=window.anatomyOrgansV70=window.anatomyOrgansV80=window.anatomyOrgansV90=window.anatomyOrgansV100=window.anatomyOrgansV110=()=>abdominalV45.diagnostics();window.anatomyOrganAuditV110=()=>abdominalV45.audit?.();window.anatomyOrganAuditV120=options=>abdominalV45.auditSurfaces?.(options);window.anatomyOrganReviewV130=options=>abdominalV45.reviewContacts?.(options);window.anatomyBoneAuditV141=options=>abdominalV45.auditBones?.(options);
