@@ -1842,7 +1842,22 @@ function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}
 function drawIK(){const view=ikView();for(const h of ikHandles){const [x,y]=projectIK(h.a.now,view);ctx.beginPath();ctx.arc(x,y,h.r,0,Math.PI*2);ctx.lineWidth=7;ctx.strokeStyle=`rgba(75,190,255,${ringOpacity/100})`;ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle=`rgba(105,217,239,${Math.min(1,ringOpacity/60)})`;ctx.stroke();if(h.twist){ctx.beginPath();ctx.arc(x,y,h.r+5,-1.1,-.3);ctx.stroke();}ctx.beginPath();ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();}}
 function startIK(e){const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,view=ikView();let best=null,dist=Infinity;for(const h of ikHandles){const p=projectIK(h.a.now,view),d=Math.hypot(x-p[0],y-p[1]);if(d<=h.r+9&&d<dist){best=h;dist=d}}if(!best)return false;stopPoseLoop(true);stopCamera();const p=projectIK(best.a.now,view);ikDrag={id:e.pointerId,h:best,dx:p[0]-x,dy:p[1]-y,twist:!!best.twist&&dist>=best.r-7,cx:p[0],cy:p[1],angle:Math.atan2(y-p[1],x-p[0])};c.setPointerCapture(e.pointerId);return true}
 function queueIK(e){const r=c.getBoundingClientRect(),d=ikDrag,x=e.clientX-r.left,y=e.clientY-r.top;if(d.twist){const angle=Math.atan2(y-d.cy,x-d.cx),delta=Math.atan2(Math.sin(angle-d.angle),Math.cos(angle-d.angle));d.angle=angle;const m=d.h.twist,old=m.value;m.value=Math.max(m.lo,Math.min(m.hi,m.value+delta*180/Math.PI));syncJoint(false);if(d.h===pelvisHandle){constrainPelvisRotation(m,old);syncJoint(false);applyPose()}else{schedulePose(footLocks.some(f=>f.h===d.h))}return;}ikTarget={h:d.h,x:x+d.dx,y:y+d.dy};if(ikQueued)return;ikQueued=true;requestAnimationFrame(()=>{ikQueued=false;const t=ikTarget;ikTarget=null;if(t&&zoomMode)solveIK(t)})}
-function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
+function solveIK(t){const stamp=mp28Work.start(),benchmark=mp58Frame.recording()?performance.now():null;try{return mp28SolveIK(t);}finally{mp28Work.finish('ikSolve',stamp);if(benchmark!==null)mp58Frame.work('ikSolve',performance.now()-benchmark);}}// MP77: accepted trial projection is exact for the next iteration's initial pose.
+// Do not carry projections across calls, changed targets, or rejected trials.
+function mp77IkPlan(ms,shoulders){
+ const groups=shoulders.filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];
+ for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));
+ for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);
+ const probes=ms.map(m=>{const group=groups.find(g=>g.includes(m));return {m,group:group||[m],order:group?[1,0,2]:[0]};});
+ return {trialModes,order,probes,indices:trialModes.map(m=>ms.indexOf(m))};
+}
+function mp77ProjectionReuse(){
+ let projection=null;
+ return {base(compute){const reused=projection!==null;const value=reused?projection:compute();projection=null;return {value,reused};},accept(value){projection=value;},clear(){projection=null;}};
+}
+
+const mp77Plans=new WeakMap(),mp77Reuse=rigidParams.get('ikProjectionReuse')!=='0',mp77Stats={planHits:0,planBuilds:0,baseProbesSaved:0};window.anatomyIkReuse=()=>({enabled:mp77Reuse,...mp77Stats});
+// MP76: accept only finite, improving IK steps; restore coupled coordinates before every trial.
 function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3){
  const before=modes.map(m=>m.value);
  const restore=()=>{for(const i of restoreOrder)modes[i].value=before[i];};
@@ -1860,21 +1875,6 @@ function mp76TryStep(modes,restoreOrder,deltas,errorBefore,evaluate,maxTrials=3)
  }finally{if(!accepted)restore();}
 }
 
-// MP77: accepted trial projection is exact for the next iteration's initial pose.
-// Do not carry projections across calls, changed targets, or rejected trials.
-function mp77IkPlan(ms,shoulders){
- const groups=shoulders.filter(g=>g.some(m=>ms.includes(m))),trialModes=[...new Set([...groups.flat(),...ms])],order=[];
- for(const g of groups)for(const k of [1,0,2])order.push(trialModes.indexOf(g[k]));
- for(let i=0;i<trialModes.length;i++)if(!order.includes(i))order.push(i);
- const probes=ms.map(m=>{const group=groups.find(g=>g.includes(m));return {m,group:group||[m],order:group?[1,0,2]:[0]};});
- return {trialModes,order,probes,indices:trialModes.map(m=>ms.indexOf(m))};
-}
-function mp77ProjectionReuse(){
- let projection=null;
- return {base(compute){const reused=projection!==null;const value=reused?projection:compute();projection=null;return {value,reused};},accept(value){projection=value;},clear(){projection=null;}};
-}
-
-const mp77Plans=new WeakMap(),mp77Reuse=rigidParams.get('ikProjectionReuse')!=='0',mp77Stats={planHits:0,planBuilds:0,baseProbesSaved:0};window.anatomyIkReuse=()=>({enabled:mp77Reuse,...mp77Stats});
 const mp76IkStats={accepted:0,rejected:0,trials:0};window.anatomyIkStepStats=()=>({...mp76IkStats});
 // MP75: reversible finite-difference probes of coupled joint coordinates.
 function mp75Probe(m,group,restoreOrder,evaluate){
