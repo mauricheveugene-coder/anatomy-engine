@@ -247,7 +247,7 @@ g.yz=vec2(g.y*organRotC.y-g.z*organRotS.y,g.y*organRotS.y+g.z*organRotC.y);
 g.xy=vec2(g.x*organRotC.z-g.y*organRotS.z,g.x*organRotS.z+g.y*organRotC.z);
 n=normalize(n-organDetail.y*detailFade*(g-n*dot(n,g)));
 vec3 tissue=tint*(1.0+organDetail.x*grain*mix(.45,1.0,detailFade));
-if(organHepatic.x>3.5){
+if(organHepatic.x>3.5&&organHepatic.x<7.5){
  float legacyFamily=organHepatic.x-4.;
  // Low-frequency mottling + band-limited capsule microfolds, never displace geometry.
  vec3 p=organPoint.xyz;
@@ -282,7 +282,9 @@ if(organHepatic.x>3.5){
 }
 
 if(organHepatic.x>0.5){
- // V160: smooth stochastic tissue pigment and capsule normal detail; local-frame anchored.
+ // V162: stable liver capsule reflectance across detail LOD; +8 selects the V161.1 reference.
+ float family=organHepatic.x>7.5?organHepatic.x-8.:organHepatic.x;
+ bool liverV162=organHepatic.x<1.5;
  vec3 p=organPoint.xyz;
  vec4 low=hepaticNoise(p*.72+vec3(7.1,3.8,11.3));
  vec4 mid=hepaticNoise(p*2.35+vec3(15.7,1.9,8.2));
@@ -297,20 +299,27 @@ if(organHepatic.x>0.5){
  vec3 gradient=hepaticViewGrad(mid.yzw*.012+fine.yzw*.031*fade+tiny.yzw*.018*closeFade);
  n=normalize(n-(gradient-n*dot(n,gradient)));
  vec3 base=tint;
- if(organHepatic.x<1.5){
+ if(family<1.5){
   base=mix(vec3(.34,.075,.058),vec3(.59,.205,.135),clamp(.5+pigment*.88,0.,1.));
   base=mix(base,vec3(.36,.075,.065),clamp((.26-mid.x)*.46,0.,.11));
- }else if(organHepatic.x<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
+ }else if(family<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
  else base=mix(vec3(.59,.40,.32),vec3(.82,.66,.55),clamp(.5+pigment*.65,0.,1.));
  base*=1.+organHepatic.z*(fine.x-.5)*fade;
  vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.50,.65,-.88)),fillH=normalize(vec3(.76,.15,-.66)),rimH=normalize(vec3(.15,.80,.52));
  float ndv=max(dot(n,view),0.),ndl=max(dot(n,keyH),0.),ndf=max(dot(n,fillH),0.);
  float nh=max(dot(n,normalize(keyH+view)),0.),nf=max(dot(n,normalize(fillH+view)),0.);
  float fres=.04+.96*pow(1.-ndv,5.);
- float rough=mix(0.20,0.36,clamp(.55*mid.x+.45*fine.x,0.,1.));
+ // Liver roughness is driven by medium-scale tissue; microdetail contribution fades continuously.
+ float rough=mix(0.20,0.36,clamp(liverV162?mix(mid.x,fine.x,.12*fade):.55*mid.x+.45*fine.x,0.,1.));
  float exponent=mix(165.,48.,rough*2.3);
  float broadSpec=pow(nh,19.)*.050+pow(nf,25.)*.024;
  float coat=wet*(.48*pow(nh,exponent)+.19*pow(nf,exponent*.80));
+ if(liverV162){
+  // Suppress specular energy on unlit surfaces and at grazing view angles.
+  float visK=smoothstep(0.,.14,ndl)*smoothstep(0.,.10,ndv),visF=smoothstep(0.,.14,ndf)*smoothstep(0.,.10,ndv);
+  broadSpec=pow(nh,19.)*.050*visK+pow(nf,25.)*.024*visF;
+  coat=wet*(.48*pow(nh,exponent)*visK+.19*pow(nf,exponent*.80)*visF);
+ }
  float diffuseH=.39+.56*ndl+.16*ndf;
  vec3 rim=base*(.10*max(dot(n,rimH),0.)+.055*fres);
  vec3 lightTint=vec3(1.,.94,.88);
