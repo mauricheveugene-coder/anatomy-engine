@@ -11,6 +11,23 @@ const runtimeStage1=require('./runtime-stage1-browser.cjs');
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyJointSpec==='function',{},{timeout:120000});
+   // O02: verify each airway layer independently and together through real filter controls.
+   {
+    const read=()=>page.evaluate(()=>window.anatomyAirwayCartilage());
+    const expectLayers=async(cartilage,organs,ligaments)=>{
+     await page.waitForFunction(([c,o,l])=>{const s=window.anatomyAirwayCartilage(),d=s.layerDraws;return s.error===''&&s.layers?.cartilage===c&&s.layers?.organs===o&&s.layers?.ligaments===l&&(c?d.cartilage>0:d.cartilage===0)&&(o?d.organs>0:d.organs===0)&&(l?d.ligaments>0:d.ligaments===0);},[cartilage,organs,ligaments],{timeout:120000});
+     const s=await read();if(!cartilage&&!organs&&!ligaments)assert.equal(s.totalDrawCalls,0);else{assert(s.loaded&&s.bronchLoaded);assert(s.layerMeshes.cartilage.length>0&&s.layerMeshes.organs.length>0&&s.layerMeshes.ligaments.length>0);const ids=Object.values(s.layerMeshes).flat();assert.equal(new Set(ids).size,ids.length,'airway geometry must belong to exactly one category');}
+    };
+    await expectLayers(false,false,false);
+    await selectControl(page,'cartilageSelect','airway');await expectLayers(true,false,false);
+    const organs=await openGroup(page,'organ');await organs.locator('input[value="airway"]').check();await expectLayers(true,true,false);
+    await clickControl(page,'cartilageLayer');await expectLayers(false,true,false);
+    const ligaments=await openGroup(page,'ligament');await ligaments.locator('input[value="airway"]').check();await expectLayers(false,true,true);
+    await clickControl(page,'organLayer');if(await page.locator('#organLayer').getAttribute('aria-pressed')!=='false')await clickControl(page,'organLayer');await expectLayers(false,false,true);
+    await clickControl(page,'jointLayer');await expectLayers(false,false,false);
+    await clickControl(page,'filterReset');
+    console.log(name+': O02 airway category isolation passed');
+   }
    // Ligament integration: exercise actual collapsed multiselect UI.
    {
     const allLig=await page.evaluate(()=>window.anatomyLigaments());
@@ -123,19 +140,19 @@ const runtimeStage1=require('./runtime-stage1-browser.cjs');
    await selectControl(page,'cartilageSelect','auricular');await page.waitForFunction(()=>window.anatomyEarCartilage().meshes.length===2&&window.anatomyEarCartilage().meshes.every(m=>m.uploads>0));const ears=await page.evaluate(()=>window.anatomyEarCartilage());assert.equal(ears.error,'');assert.deepEqual(ears.meshes.map(m=>m.bone),[188,94]);assert(ears.meshes.every(m=>m.vertices===16176&&m.triangles===32348));await selectControl(page,'cartilageSelect','nasal');await page.waitForFunction(()=>window.anatomyNasal().meshes===5&&window.anatomyNasal().vertices>0);
    await page.evaluate(()=>{window.__nasalHybrid=window.anatomyHybrid;window.anatomyHybrid=null;});
    // Establish a deterministic neutral pose after the previous pelvis and shoulder tests.
-   const beforeRevision=await page.evaluate(()=>window.anatomyNasal().revision);
+   const beforeRevision=await page.evaluate(()=>window.anatomyNasal().poseRevision);
    await clickControl(page,'resetView');
-   await page.waitForFunction(r=>window.anatomyNasal().revision>r,beforeRevision);
+   await page.waitForFunction(r=>{const s=window.anatomyNasal();return s.geometryCurrent&&s.poseRevision>r;},beforeRevision);
    async function nasalPoseAt(j,a){
     await page.locator('#joint').selectOption(String(j));await page.locator('#motion').selectOption('0');
     await page.locator('#bend').fill(String(a));
-    await page.waitForFunction(([j,a])=>{const s=window.anatomyNasal(),live=window.anatomyJointSpec();return live[j].m[0].value===a&&s.pose?.every((row,k)=>row.every((v,n)=>v===live[k].m[n].value));},[j,a]);
+    await page.waitForFunction(([j,a])=>{const s=window.anatomyNasal(),live=window.anatomyJointSpec();return live[j].m[0].value===a&&s.geometryCurrent&&s.pose?.every((row,k)=>row.every((v,n)=>v===live[k].m[n].value));},[j,a]);
     return page.evaluate(()=>window.anatomyNasal());
    }
    const d=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(...p.map((x,k)=>x-b[i][k]))));
    const rest=await nasalPoseAt(13,0),jaw=await nasalPoseAt(13,30);
    console.log('C17_JAW '+JSON.stringify({rest,jaw,frameDelta:d(rest.frame,jaw.frame),centerDelta:d(rest.centers,jaw.centers)}));
-   assert(d(rest.frame,jaw.frame)<.0001,'nasal skull frame must not follow jaw');assert(d(rest.centers,jaw.centers)<.01,'nasal cartilage must not follow jaw');
+   assert(d(rest.frame,jaw.frame)<.0001,'nasal skull frame must not follow jaw');assert(d(rest.centers,jaw.centers)<.01,'nasal cartilage must not follow jaw');assert(jaw.poseRevision>rest.poseRevision,'jaw pose must be acknowledged');if(JSON.stringify(rest.frame)===JSON.stringify(jaw.frame))assert.equal(jaw.revision,rest.revision,'unchanged skull frame must reuse nasal geometry');
    await nasalPoseAt(13,0);const head=await nasalPoseAt(12,20);
    console.log('C17_HEAD '+JSON.stringify({frameDelta:d(rest.frame,head.frame),centerDelta:d(rest.centers,head.centers)}));
    assert(head.centers.every((p,i)=>Math.hypot(...p.map((x,k)=>x-rest.centers[i][k]))>1),'nasal cartilage must follow skull');
