@@ -69,3 +69,6 @@ jobs:
       - name: mp27-next.cjs
         if: always()
         run: node engine-next/tests/mp27-next.cjs
+      - name: sdf-worker.cjs
+        if: always()
+        run: node engine-next/tests/sdf-worker.cjs

@@ -101,3 +101,6 @@ Port MP27 phase-aware frame scheduler and refit preview muscle bounds after part
 
 ## 0.2.16 — Modular V28
 Remove duplicated organ menu; top Organs button mirrors master visibility, individual selection stays in question/filter panel. Disable breathing in live runtime including muscle UI and M37 callbacks; retain neutral anatomy and standalone research APIs. Syntax and static UI checks passed, browser verification pending.
+
+### V28 — SDF worker revision 1
+Port MP28 serialized background decode, transfer ArrayBuffers, CPU fallback, timeout and generation cancellation. Synthetic worker test: MP28_SDF_WORKER {"workerJobs":2,"exact":true,"transferredBytes":32,"fallback":true,"staleCanceled":true,"terminated":2}. Actual worker performance on iPhone not measured.

@@ -74,7 +74,8 @@
         "anatomical_field_grid.json",
         "shoulder-field-data.js",
         "forearm-field-data.js",
-        "lower-body-field-data.js"
+        "lower-body-field-data.js",
+        "sdf-decode-worker.js"
       ]
     },
     {
@@ -258,7 +259,8 @@
         "anatomy-shared-engines.js",
         "colliders.js",
         "sdf-regions.js",
-        "anatomy-tissue-audit.js"
+        "anatomy-tissue-audit.js",
+        "sdf-decode-worker.js"
       ]
     },
     {
@@ -731,6 +733,18 @@
       "syntax": "six JS files and inline scripts parsed",
       "ui": "duplicate organ panel and breathing control ids removed, organ filter retained",
       "browser": "not run"
+    },
+    "v28Worker": {
+      "test": {
+        "workerJobs": 2,
+        "exact": true,
+        "transferredBytes": 32,
+        "fallback": true,
+        "staleCanceled": true,
+        "terminated": 2
+      },
+      "mode": "synthetic worker mock; real browser worker not verified",
+      "v28PriorCI": "independent and Next browser smoke passed; root failed"
     }
   },
   "scheduler": {
