@@ -17,6 +17,23 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
   const a=report[r]??(report[r]={total:0,changed:0,vertices:0,states:{}});a.total++;a.states[g.state]=(a.states[g.state]||0)+1;
   if(g.state==='changed'){a.changed++;a.vertices+=g.changed;assert(g.maxMove<=S.BODY3_PROFILES[r].maxMove+.0001);assert(g.packed.every(Number.isFinite));const q=await S.body7MeshAudit(before,g.packed,e.ix);assert(q&&q.flipped===0&&q.degenerateBefore===q.degenerateAfter);a.maxMove=Math.max(a.maxMove??0,q.maxMove);a.maxAreaChange=Math.max(a.maxAreaChange??0,q.maxAreaChange);}
  }
+ // Audit the normal-only path on the repository's original regional geometry.
+ const normals={};
+ for(let i=0;i<entries.length;i++){
+  const e=entries[i],region=S.body2Region(e.label);if(!region)continue;
+  const a=normals[region]??={total:0,states:{},normalChanged:0,maxAngle:0,moved:0,energyBefore:0,energyAfter:0};a.total++;
+  if(e.label==='Coccyx (reconstruction)'){a.states.reference=1;continue;}
+  const mask=await S.body5ContactMask(e,e.packed,entries,bounds,i,S.BODY3_PROFILES[region]);
+  const r=await S.body5Normals(e.label,e.packed,e.ix,async()=>{},mask);
+  a.states[r.status]=(a.states[r.status]??0)+1;
+  if(r.packed){
+    const q=await S.body7MeshAudit(e.packed,r.packed,e.ix,async()=>{},mask);
+    assert(q&&q.moved===0&&q.protectedChanges===0&&q.flipped===0&&q.maxNormalAngle<=2.001&&q.maxAreaChange===0);
+    assert(r.afterEnergy<r.beforeEnergy);
+    a.normalChanged+=q.normalChanged;a.maxAngle=Math.max(a.maxAngle,q.maxNormalAngle);a.moved+=q.moved;a.energyBefore+=r.beforeEnergy;a.energyAfter+=r.afterEnergy;
+  }
+ }
+ console.log('BODY7_REFERENCE_NORMALS '+JSON.stringify(normals));
  const pos=[0,0,5],tri=[],lat=24,lon=48;
  for(let j=1;j<lat;j++)for(let k=0;k<lon;k++){const a=Math.PI*j/lat,b=2*Math.PI*k/lon;pos.push(5*Math.sin(a)*Math.cos(b),5*Math.sin(a)*Math.sin(b),5*Math.cos(a));}
  const bottom=pos.length/3;pos.push(0,0,-5);
