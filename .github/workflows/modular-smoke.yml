@@ -34,3 +34,4 @@ jobs:
       - run: node tests/ligament-fused-mp71.test.cjs
       - run: node tests/ligament-replay-mp72.test.cjs
       - run: node tests/ligament-pose-archive-mp73.test.cjs
+      - run: node tests/ligament-preview-mp74.test.cjs
