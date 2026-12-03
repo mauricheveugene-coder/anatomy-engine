@@ -24,6 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npm install --no-save --ignore-scripts playwright@1.64.0
       - run: npx playwright install --with-deps chromium webkit
       - run: node tests/mp71-pwa-lifecycle.cjs

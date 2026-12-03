@@ -1,7 +1,7 @@
 name: C20 cartilage baseline
 on:
   pull_request:
-    paths: ['engine.js','articular-contact.js','articular-engine.js','tests/articular-contact.cjs','tests/cartilage-baseline-c20.cjs','.github/workflows/cartilage-c20.yml']
+    paths: ['engine.js','articular-contact.js','articular-engine.js','tests/articular-contact.cjs','tests/cartilage-baseline-c20.cjs','tests/mp874-articular-gpu.cjs','.github/workflows/cartilage-c20.yml']
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,7 @@ jobs:
           node --check tests/cartilage-baseline-c20.cjs
           python3 -m http.server 8000 > /tmp/anatomy-http.log 2>&1 &
           node tests/cartilage-baseline-c20.cjs
+          node tests/mp874-articular-gpu.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
