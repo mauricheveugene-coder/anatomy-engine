@@ -6,6 +6,8 @@ on:
       - 'update.js'
       - 'tests/mp70-recovery.test.cjs'
       - 'tests/mp72-updater.test.cjs'
+      - 'joint-math.js'
+      - 'tests/mp75-joint-probes.test.cjs'
       - 'renderer.js'
       - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp62-muscle-rest.test.cjs'
@@ -17,6 +19,8 @@ on:
       - 'update.js'
       - 'tests/mp70-recovery.test.cjs'
       - 'tests/mp72-updater.test.cjs'
+      - 'joint-math.js'
+      - 'tests/mp75-joint-probes.test.cjs'
       - 'renderer.js'
       - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp62-muscle-rest.test.cjs'
@@ -37,3 +41,4 @@ jobs:
       - run: node tests/mp62-muscle-rest.test.cjs
       - run: node tests/mp70-recovery.test.cjs
       - run: node tests/mp72-updater.test.cjs
+      - run: node tests/mp75-joint-probes.test.cjs
