@@ -1954,24 +1954,30 @@ function projectIK(p,v=ikView()){const {w,h,s,f,ca,sa,cp,sp,cr,sr,mag,panX,panY}
 function ikControlLayout(view){
   const entries=ikHandles.map(h=>({h,anchor:projectIK(h.a.now,view)}));
   const placed=entries.filter(q=>!q.h.distal).map(q=>q.anchor);
-  const clamp=(v,n)=>Math.max(24,Math.min(n-24,v));
+  const rect=c.getBoundingClientRect();
+  const bounds=[Math.max(24,24-rect.left),Math.max(24,24-rect.top),Math.min(view.w-24,document.documentElement.clientWidth-rect.left-24),Math.min(view.h-24,document.documentElement.clientHeight-rect.top-24)];
+  const clamp=(v,lo,hi)=>hi<lo?(hi+lo)/2:Math.max(lo,Math.min(hi,v));
+  const inside=(x,y)=>[clamp(x,bounds[0],bounds[2]),clamp(y,bounds[1],bounds[3])];
+  // Verify actual DOM hit targets, not merely projected canvas coordinates.
+  const accessible=p=>document.elementFromPoint(rect.left+p[0],rect.top+p[1])===c;
   for(const q of entries){
     q.xy=q.anchor;
     if(!q.h.distal)continue;
     const [x,y]=q.anchor;
     if(x<-15||x>view.w+15||y<-15||y>view.h+15)continue;
     const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
-    let best=[clamp(x,view.w),clamp(y,view.h)],bestScore=score(best);
+    let best=inside(x,y),bestScore=accessible(best)?score(best):-Infinity;
     // Prefer the true projected anchor; otherwise search the nearest free position.
     if(bestScore<34){
       const offset=q.h.side==='left'?0:Math.PI;
-      search:for(const r of [12,24,36,48,60,72]){
+      search:for(const r of [12,24,36,48,60,72,96]){
         for(let i=0;i<16;i++){
           const theta=offset+(i%2===0?i/2:-(i+1)/2)*Math.PI/8;
-          const p=[clamp(x+r*Math.cos(theta),view.w),clamp(y+r*Math.sin(theta),view.h)];
+          const p=inside(x+r*Math.cos(theta),y+r*Math.sin(theta));
           const v=score(p);
-          if(v>bestScore){best=p;bestScore=v;}
-          if(v>=34){best=p;break search;}
+          if(v<=bestScore||!accessible(p))continue;
+          best=p;bestScore=v;
+          if(v>=34)break search;
         }
       }
     }
