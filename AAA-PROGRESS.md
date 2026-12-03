@@ -203,6 +203,10 @@ First candidate `6932f4fb`: nine CI workflows passed (modular smoke, stable zoom
 
 Candidate `7f6333b8`: 11 active workflows passed; [browser regression](https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47044086132) failed. Chromium left hand passed full grip (all five 90 degrees), reopening, radial closure and rotation checks; left foot center was not a canvas hit. Fixed viewport bounds and actual DOM hit selection for distal rings; constrained interactive canvas to stage, added matching overlay rect assertion and exact DOM hit diagnostics; cache prefix grip2. Changes `5eebe5a4`, `89243bca`, `6ebfdc7a`, `db2cf508`. The current main at inspection was `6afb35d7` (two new Body19 tests/workflow, no overlapping changed files). Repeat CI and real iPhone pending; no merge or AAA score changes.
 
+### IK Grip — enlarged distal rings
+
+Branch from `a86acc9d` (5/5 main push workflows successful). Four palm/forefoot ring radii 15 → 22 CSS px (diameter 30 → 44); touch square 44 → 60 CSS px. Preserve elbow/knee/jaw point size and proximal rings; increase distal separation target to 50 CSS px and viewport margin to 32. Existing grip/rotation tests preserved and assert larger geometry and touch size. Commits `285cf442`, `294e5aa6`, `9352df56`; cache grip3. CI and actual iPhone usability pending; no milestone change. Physical round-surface contact not implemented in this batch.
+
 ## MP80 — GPU rigid skeleton and sparse comparison frames
 
 Previous 12/12 CI passed but chest mean pose commit was 56.74 ms Chromium / 121.56 ms WebKit. Enable existing rigid GPU skeleton and lazy exact CPU position mirror by default for mobile profile, preserving explicit CPU fallback and shader failure fallback. Original skeleton-only scene uses full visible bone ranges instead of CPU triangle chunk materialization (bone-level culling and LOD retained). Skeleton V38 comparison reads three exact Float32-replayed frame points per bone, rather than materializing all CPU vertices. Main Body18 parallel changes preserved. New CI must verify no CPU mesh materialization during chest drag; physical iPhone acceptance remains pending.
@@ -223,3 +227,5 @@ MP82 integration: reconciled main a86acc9 distal controls and Body20 reference m
 ## MP82–MP84 — combined integration gate
 
 MP82 PR #133 head 54dbd50 passed 13 applicable PR workflows. MP83.1 da534b4e dedicated Chromium and WebKit jobs both passed (run 47050746206): mean CPU frame time reference/automatic 19.1375/8.60 ms Chromium, 47.4375/36.4375 ms WebKit. All modes submitted 269201 bone triangles; these are headless CPU timings, not physical iPhone FPS. MP84 opt-in direct rigid shader and combined palette/dental experiment are unaccepted pending A/B and full integration CI. The combined PR #141 now targets main a86acc9; MP82 is already included in its ancestry and must not be merged separately. No AAA certification or device FPS claim. Require fresh applicable CI including modular smoke, browser regressions, mobile A/B, frame budget, recovery/PWA, and geometry guards for the exact combined head before merging.
+
+MP84 integration synchronization: retain enlarged distal grip rings from main f6a4bb26 with all size/clearance tests. New combined CI required; no release yet.

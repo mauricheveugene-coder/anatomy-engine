@@ -1931,7 +1931,7 @@ for(const el of [js,motion,document.getElementById('resetView'),c])el.addEventLi
 function resetTPose(){resetLigamentTemporal();cancelIKDrag();pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return;joints.forEach((j,i)=>{for(const k of i===0||i===6?[1,0,2]:j.m.map((_,k)=>k))j.m[k].value=savedPose[i][k];});syncJoint();applyPose()}
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
 // The old 6% setting controls opacity. Apply the requested 10:6 ratio to the visual radii.
-const ikRingScale=10/6,ikTouchHalfSize=22;
+const ikRingScale=10/6,ikTouchHalfSize=22,ikDistalRadius=22,ikDistalTouchHalfSize=30,ikDistalSpacing=50;
 function addIK(id,p,m,twist=null,r=22,point=false){ikHandles.push({a:anchor(id,p),bone:id,m,twist,r:point?6:r*ikRingScale,point});}
 for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null,22,true);}
 addIK(45,center(45),joints[12].m.slice(0,2),joints[12].m[2],25);
@@ -1949,10 +1949,10 @@ for(const k of [0,3,6,9]){
   const digits=(hand?fingerGroups:toeGroups).filter(g=>g.side===side&&g.met>=0&&g.ids.length>0);
   const mid=digits.find(g=>g.met===j.ids.find(i=>new RegExp(hand?'third metacarpal':'second metatarsal','i').test(bones[i][0])))??digits[hand?2:1];if(!mid||digits.length!==5)continue;
   const tip=center(mid.ids[0]),base=center(mid.met),p=base.map((v,i)=>(v+tip[i])/2);
-  ikHandles.push({a:anchor(mid.met,p),bone:mid.met,r:15,twist:j.m[0],digits,hand,distal:true,side});
+  ikHandles.push({a:anchor(mid.met,p),bone:mid.met,r:ikDistalRadius,twist:j.m[0],digits,hand,distal:true,side});
 }
 ikHandles.push(jawHandle);
-window.anatomyDistalIK=()=>ikHandles.map(h=>({kind:h===jawHandle?'jaw':h.point?'point':h.distal?(h.hand?'hand':'foot'):'ring',side:h.side??null,position:h.a.now.slice(),radius:h.r,rotation:h.twist?.value??null,curl:h.distal?h.digits.map(g=>g.m.value):null,fist:h.hand?h.digits[0].fist.value:null}));
+window.anatomyDistalIK=()=>ikHandles.map(h=>({kind:h===jawHandle?'jaw':h.point?'point':h.distal?(h.hand?'hand':'foot'):'ring',side:h.side??null,position:h.a.now.slice(),radius:h.r,touchHalfSize:h.distal?ikDistalTouchHalfSize:ikTouchHalfSize,rotation:h.twist?.value??null,curl:h.distal?h.digits.map(g=>g.m.value):null,fist:h.hand?h.digits[0].fist.value:null}));
 function captureFeet(){for(const f of footLocks)f.target=f.h.a.now.slice();}
 function mp78FootProbeScope(locks,boneCount){
  const byBone=new Array(boneCount),groups=[];let count=0;
@@ -2003,7 +2003,9 @@ function ikControlLayout(view){
   const entries=ikHandles.map(h=>({h,anchor:projectIK(h.a.now,view)}));
   const placed=entries.filter(q=>!q.h.distal).map(q=>q.anchor);
   const rect=c.getBoundingClientRect();
-  const bounds=[Math.max(24,24-rect.left),Math.max(24,24-rect.top),Math.min(view.w-24,document.documentElement.clientWidth-rect.left-24),Math.min(view.h-24,document.documentElement.clientHeight-rect.top-24)];
+  // Reserve the larger halo, touch margin and twist marker within the viewport.
+  const margin=ikDistalTouchHalfSize+2;
+  const bounds=[Math.max(margin,margin-rect.left),Math.max(margin,margin-rect.top),Math.min(view.w-margin,document.documentElement.clientWidth-rect.left-margin),Math.min(view.h-margin,document.documentElement.clientHeight-rect.top-margin)];
   const clamp=(v,lo,hi)=>hi<lo?(hi+lo)/2:Math.max(lo,Math.min(hi,v));
   const inside=(x,y)=>[clamp(x,bounds[0],bounds[2]),clamp(y,bounds[1],bounds[3])];
   // Verify actual DOM hit targets, not merely projected canvas coordinates.
@@ -2016,7 +2018,7 @@ function ikControlLayout(view){
     const score=p=>Math.min(...placed.map(a=>Math.hypot(p[0]-a[0],p[1]-a[1])));
     let best=inside(x,y),bestScore=accessible(best)?score(best):-Infinity;
     // Prefer the true projected anchor; otherwise search the nearest free position.
-    if(bestScore<34){
+    if(bestScore<ikDistalSpacing){
       const offset=q.h.side==='left'?0:Math.PI;
       search:for(const r of [12,24,36,48,60,72,96]){
         for(let i=0;i<16;i++){
@@ -2025,7 +2027,7 @@ function ikControlLayout(view){
           const v=score(p);
           if(v<=bestScore||!accessible(p))continue;
           best=p;bestScore=v;
-          if(v>=34)break search;
+          if(v>=ikDistalSpacing)break search;
         }
       }
     }
@@ -2061,11 +2063,12 @@ function startIK(e){
   let best=null,dist=Infinity,score=Infinity,bestXY=null;
   for(const {h,xy:[cx,cy]} of ikControlLayout(view)){
     const dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy);
-    const inTouchSquare=e.pointerType==='touch'&&Math.max(Math.abs(dx),Math.abs(dy))<=ikTouchHalfSize;
+    const touchHalfSize=h.distal?ikDistalTouchHalfSize:ikTouchHalfSize;
+    const inTouchSquare=e.pointerType==='touch'&&Math.max(Math.abs(dx),Math.abs(dy))<=touchHalfSize;
     if(d<=h.r+9||inTouchSquare){
       // A visible distal rim is selectable even inside the large wrist/ankle touch disk.
       // Preserve priority for exact centers, including hinge points and chin.
-      const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=6?Math.abs(d-h.r)-20:d;
+      const candidate=d<=7?d-100:h.distal&&Math.abs(d-h.r)<=8?Math.abs(d-h.r)-20:d;
       if(candidate<score){best=h;dist=d;score=candidate;bestXY=[cx,cy];}
     }
   }
