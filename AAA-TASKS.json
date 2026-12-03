@@ -236,8 +236,36 @@
       "id": "O02",
       "area": "Органы и другие системы",
       "title": "Подтвердить корректное разделение хрящей трахеи и мягких тканей во всех фильтрах",
-      "status": "open",
-      "evidence": []
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "tests/browser-smoke.cjs",
+          "marker": "O02 airway category isolation passed",
+          "reviewedBlob": "9ec5f61951930b9f23583b3d53eedde4ebcf4f10"
+        },
+        {
+          "path": "organ-engine.js",
+          "marker": "function airwayLayer(role)",
+          "reviewedBlob": "eb59601024670beacc0eee7110eb50c5eacc0210"
+        },
+        {
+          "path": "engine.js",
+          "marker": "const airwayLayers={cartilage:",
+          "reviewedBlob": "0bc9a5f7c3efbd670e4bfb35c043fc58498d390e"
+        }
+      ],
+      "validation": {
+        "commit": "3b8dbc6db7c79146602d5168f0b7f37a2d38ce9a",
+        "runId": 47023474021,
+        "jobId": 143970629682,
+        "conclusion": "success",
+        "browsers": [
+          "chromium",
+          "webkit"
+        ],
+        "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47023474021",
+        "scope": "Actual UI toggles, independent and simultaneous layers, disjoint IDs, no draw after hide; success logged for both engines."
+      }
     },
     {
       "id": "O03",
@@ -465,8 +493,31 @@
       "id": "T03",
       "area": "Устойчивость",
       "title": "Полный актуальный browser smoke без блокирующих ошибок",
-      "status": "open",
-      "evidence": []
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "tests/browser-smoke.cjs",
+          "marker": "nasal cartilage must not follow jaw",
+          "reviewedBlob": "9ec5f61951930b9f23583b3d53eedde4ebcf4f10"
+        },
+        {
+          "path": "engine.js",
+          "marker": "function mp67FrameMatches",
+          "reviewedBlob": "0bc9a5f7c3efbd670e4bfb35c043fc58498d390e"
+        }
+      ],
+      "validation": {
+        "commit": "3b8dbc6db7c79146602d5168f0b7f37a2d38ce9a",
+        "runId": 47023474021,
+        "jobId": 143970629682,
+        "conclusion": "success",
+        "browsers": [
+          "chromium",
+          "webkit"
+        ],
+        "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47023474021",
+        "scope": "Full browser-smoke job success on MP67, both browsers report initialization, zoom and reset passed; later MP68 not yet certified by this run."
+      }
     },
     {
       "id": "T04",
