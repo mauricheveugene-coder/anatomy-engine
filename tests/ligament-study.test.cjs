@@ -4,12 +4,12 @@ for(const side of ['left','right'])for(const id of Object.keys(S.profiles)){cons
 
 
  // MP76 exact legacy packing reference, independent of the optimized loop.
-function legacyPack(b,N,S){
+function legacyPack(b,N,sections){
  const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
- const g=S.create(b,N,S),normals=g.v.map(()=>[0,0,0]),faces=g.f.map(f=>cross(sub(g.v[f[1]],g.v[f[0]]),sub(g.v[f[2]],g.v[f[0]])));
- for(let i=0;i<2*N*S;i++)for(const j of g.f[i])normals[j]=add(normals[j],faces[i]);
+ const g=S.create(b,N,sections),normals=g.v.map(()=>[0,0,0]),faces=g.f.map(f=>cross(sub(g.v[f[1]],g.v[f[0]]),sub(g.v[f[2]],g.v[f[0]])));
+ for(let i=0;i<2*N*sections;i++)for(const j of g.f[i])normals[j]=add(normals[j],faces[i]);
  const out=new Float32Array(g.f.length*18);let o=0;
- for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);const face=unit(faces[i]),smooth=unit(i<2*N*S?normals[j]:faces[i]);out.set(dot(face,smooth)>0?smooth:face,o+3);o+=6;}
+ for(let i=0;i<g.f.length;i++)for(const j of g.f[i]){out.set(g.v[j],o);const face=unit(faces[i]),smooth=unit(i<2*N*sections?normals[j]:faces[i]);out.set(dot(face,smooth)>0?smooth:face,o+3);o+=6;}
  return out;
 }
 let parity=0;
