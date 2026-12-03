@@ -3,6 +3,7 @@ const fs=require('node:fs'),zlib=require('node:zlib'),assert=require('node:asser
 const {performance}=require('node:perf_hooks');
 globalThis.crypto??=require('node:crypto').webcrypto;
 const S=new Function(fs.readFileSync('skeleton-compare-v18.js','utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')();
+const B=process.env.BODY8_BASELINE?new Function(fs.readFileSync(process.env.BODY8_BASELINE,'utf8')+'\nreturn globalThis.AnatomySkeletonCompareV18;')():null;
 const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\nreturn {bones,raw,ix};')();
 const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRenderer;')();
 (async()=>{
@@ -32,12 +33,15 @@ const R=new Function(fs.readFileSync('renderer.js','utf8')+'\nreturn AnatomyRend
    else {mask=await S.body5ContactMask(e,current,display.entries,bounds,i,S.BODY3_PROFILES[region]);n=await S.body5Normals(e.label,current,e.ix,async()=>{},mask);}
   }
   const normalMs=performance.now()-u;
+  let baselineNormalMs=null;
+  if(B&&mask){const bt=performance.now();const bn=await B.body5Normals(e.label,current,e.ix,async()=>{},mask);baselineNormalMs=performance.now()-bt;assert.deepEqual(n,bn,'Normal edge compaction changed result: '+e.label);}
+
   if(n.packed){const q=await S.body7MeshAudit(current,n.packed,e.ix,async()=>{},mask);assert(q&&q.moved===0&&q.protectedChanges===0);current=n.packed;}
   const audit=await S.body7MeshAudit(baseline,current,e.ix);
   assert(audit&&audit.flipped===0&&audit.degenerateAfter<=audit.degenerateBefore);
   assert.deepEqual(p,baseline);assert.deepEqual(e.ix,idx);
-  rows.push({label:e.label,region,vertices:e.vertices,indices:e.indices,packMs,geometryMs,normalMs,geometry:g.state,normal:n.status,geometryOverBudget:geometryMs>=65,normalOverBudget:normalMs>=250,audit});
+  rows.push({label:e.label,region,vertices:e.vertices,indices:e.indices,packMs,geometryMs,normalMs,baselineNormalMs,geometry:g.state,normal:n.status,geometryOverBudget:geometryMs>=65,normalOverBudget:normalMs>=250,audit});
  }
  assert(rows.length>0,'No regional meshes audited');
- console.log(JSON.stringify({asset:path,sha256:digest,bytes:bytes.length,sourceFingerprint:fingerprint,rawVertices:pack.nv,rawIndices:pack.ni,displayVertices:display.nv,displayIndices:display.ni,protectedCount:display.protectedCount,rows,limitations:['Offline wall-clock measurements, not iPhone FPS','No runtime cancellation or render verification','No AAA acceptance']},null,2));
+ console.log(JSON.stringify({asset:path,sha256:digest,bytes:bytes.length,sourceFingerprint:fingerprint,rawVertices:pack.nv,rawIndices:pack.ni,displayVertices:display.nv,displayIndices:display.ni,protectedCount:display.protectedCount,rows,limitations:['Offline wall-clock measurements, not iPhone FPS; baseline normal timing excludes contact mask and runs second','No runtime cancellation or render verification','No AAA acceptance']},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1;});
