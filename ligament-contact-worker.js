@@ -1,5 +1,5 @@
 // MP52: automatic ligament contact on an immutable pose/SDF snapshot.
-importScripts('./colliders.js','./ligament-engine.js');
+importScripts('./colliders.js','./ligament-engine.js','./ligament-study-v1.js');
 // MP53: retain only the explicitly leased grids; validate total resident bytes.
 function mp53WorkerFields(message,prior,limit=24*1024*1024){
  const active=new Map(),fields=message.fields.map(q=>{
@@ -17,6 +17,11 @@ function mp53WorkerFields(message,prior,limit=24*1024*1024){
 let resident=new Map();
 self.onmessage=({data:m})=>{
  try{
+  if(m.kind==='geometry'){
+   if(!Number.isSafeInteger(m.id)||m.N!==40||m.S!==40||!AnatomyLigamentStudyV1.profiles[m.band?.id])throw Error('Invalid knee geometry request');
+   const mesh=AnatomyLigamentStudyV1.packed(m.band,m.N,m.S),footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
+   self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
+  }
   if(m.kind!=='contact'||!Number.isSafeInteger(m.id)||!(m.mesh instanceof Float32Array||m.mesh instanceof Float64Array)||!Number.isInteger(m.N)||!Number.isInteger(m.S)||!Array.isArray(m.fields))throw Error('Ligament worker request');
   // Preserve the original Array solver arithmetic; quantize only for GPU packing.
   const mesh=m.arrayInput?Array.from(m.mesh):m.mesh;
