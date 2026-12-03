@@ -376,11 +376,13 @@ async function testIK(name,browser){
 }
 
 // Same scene, same pointer sequence, same viewport; fresh page per mode. Diagnostic, not real-device acceptance.
-async function compareRenderModes(name,browser){
+async function compareRenderModes(name,type){
  const results=[];
  for(const [label,query] of [['reference','boneShader=0&gpuBonePalette=0&gpuDental=0'],['compact','boneShader=1&gpuBonePalette=0&gpuDental=0'],['palette','boneShader=1&gpuBonePalette=1&gpuDental=0'],['dental','boneShader=1&gpuBonePalette=0&gpuDental=1'],['mobile-auto','boneShader=1&gpuBonePalette=0'],['direct-bones','boneShader=1&gpuBonePalette=0&boneRigidDirect=1'],['palette-dental','boneShader=1&gpuBonePalette=1&gpuDental=1'],['ik-noop','boneShader=1&gpuBonePalette=0&ikNoop=1'],['ik-initial','boneShader=1&gpuBonePalette=0&ikInitialProjection=1']]){
+  const result=await isolatedBrowser(name,type,label,async browser=>{
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('crash',()=>console.error('MP873_BROWSER_CRASH '+JSON.stringify({name,label})));
   try{
    await inspectOverlay(page);await page.goto(origin+'/index.html?mobilePerf=1&gpuBoneLazyPositions=1&'+query,{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>window.anatomyDental?.().vertices>0&&window.anatomyC20Render?.()?.lodReady);
@@ -391,8 +393,10 @@ async function compareRenderModes(name,browser){
    for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
    await page.mouse.up();
    const result=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),g=window.anatomyGpuBones();return {initial:window.anatomyIKInitialProjection(),noop:window.anatomyIKNoop(),shader:window.anatomyBoneShader(),palette:g.palette,dental:window.anatomyGpuDental().enabled,stages:p.stagesMs,mean:p.meanMs,p95:p.p95Ms,calls:p.render?.boneDrawCalls,triangles:p.render?.submittedBoneTriangles,pixels:p.render?.renderPixels,work:b.workMs,groups:b.groups};});
-   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental','ik-noop','ik-initial'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');assert.equal(result.noop.enabled,label==='ik-noop');assert.equal(result.initial.enabled,label==='ik-initial');results.push({label,...result});
+   assert.deepEqual(errors,[]);assert(result.groups.some(g=>g.interactiveFrames>0));assert.equal(result.shader.enabled,label!=='reference');assert.equal(result.palette.size>0,label==='palette'||label==='palette-dental');assert.equal(result.dental,['dental','mobile-auto','direct-bones','palette-dental','ik-noop','ik-initial'].includes(label));assert.equal(result.shader.directEnabled,label==='direct-bones');assert.equal(result.noop.enabled,label==='ik-noop');assert.equal(result.initial.enabled,label==='ik-initial');return {label,...result};
   }finally{await page.close();}
+  });
+  results.push(result);
  }
  const explicit=results.find(r=>r.label==='dental'),auto=results.find(r=>r.label==='mobile-auto');
  assert.equal(auto.triangles,explicit.triangles,'MP83 preserves submitted bone triangles');
@@ -405,11 +409,27 @@ async function compareRenderModes(name,browser){
  const initial=results.find(r=>r.label==='ik-initial');assert.equal(initial.triangles,auto.triangles,'MP87.2 preserves submitted bone triangles');assert.equal(initial.calls,auto.calls,'MP87.2 preserves draw calls');assert(initial.initial.initialReuses>0,'MP87.2 must exercise actual queued IK');
  console.log('MP83_RENDER_AB '+JSON.stringify({name,results}));
 }
+// Each full scenario gets a clean browser process. Closing a page alone does
+// not guarantee release of WebKit's shared GPU/network process resources.
+// No retries or ignored failures: a crash/disconnect fails the scenario.
+async function isolatedBrowser(name,type,label,run){
+ const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
+ let closing=false,disconnected=false;
+ const start=Date.now();
+ browser.on('disconnected',()=>{if(!closing){disconnected=true;console.error('MP873_BROWSER_DISCONNECTED '+JSON.stringify({name,label}));}});
+ console.log('MP873_BROWSER_START '+JSON.stringify({name,label}));
+ try{
+  const result=await run(browser);
+  assert(!disconnected&&browser.isConnected(),'browser unexpectedly disconnected: '+name+'/'+label);
+  console.log('MP873_BROWSER_PASS '+JSON.stringify({name,label,elapsedMs:Date.now()-start}));
+  return result;
+ }catch(error){console.error('MP873_BROWSER_FAIL '+JSON.stringify({name,label,error:String(error)}));throw error;}
+ finally{closing=true;await browser.close();}
+}
 (async()=>{
   for(const [name,type] of Object.entries({chromium,webkit})){
     if(process.env.ANATOMY_TEST_BROWSER&&process.env.ANATOMY_TEST_BROWSER!==name)continue;
-    const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
-    try{await testIK(name,browser);await compareRenderModes(name,browser);}
-    finally{await browser.close();}
+    await isolatedBrowser(name,type,'joint-controls',browser=>testIK(name,browser));
+    await compareRenderModes(name,type);
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
