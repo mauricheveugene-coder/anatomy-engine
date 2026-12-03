@@ -75,5 +75,21 @@ const {bones,raw,ix}=new Function(fs.readFileSync('skeleton-data.js','utf8')+'\n
  const touch=[[0,0,0],[1,0,0],[0,1,0],[1,0,0],[2,0,0],[1,1,0]];
  assert(!S.body12Separated(d0,d1,touch,touch));
  console.log('BODY12 conservative separation fixtures passed');
+ // Body14: acceptance and rejection fixtures, including invalid normals and masks.
+ const base=new Float32Array([0,0,0,0,0,1,1,0,0,0,0,1,0,1,0,0,0,1]),tri=new Uint32Array([0,1,2]),pause=async()=>{};
+ assert(await S.body14Accept(base,base,tri,pause));
+ const moved14=base.slice();moved14[0]=.005;
+ assert(await S.body14Accept(base,moved14,tri,pause,null,.01));
+ assert(!await S.body14Accept(base,moved14,tri,pause));
+ assert(!await S.body14Accept(base,moved14,tri,pause,new Uint8Array([1,0,0]),.01));
+ const collapsed=base.slice();collapsed[6]=0;
+ assert(!await S.body14Accept(base,collapsed,tri,pause,null,2));
+ const inverted=base.slice();inverted[6]=-1;
+ assert(!await S.body14Accept(base,inverted,tri,pause,null,2));
+ const bad=base.slice();bad[5]=0;assert(!await S.body14Accept(base,bad,tri,pause));
+ bad[5]=NaN;assert(!await S.body14Accept(base,bad,tri,pause));
+ const normal14=base.slice();normal14[3]=Math.sin(.01);normal14[5]=Math.cos(.01);
+ assert(await S.body14Accept(base,normal14,tri,pause));
+ console.log('BODY14 independent quality gates passed');
  console.log('BODY9 '+JSON.stringify({referenceBones:28,unchangedBones:24,report}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
