@@ -1,0 +1,24 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'..','update.js'),'utf8');
+let clock=10000,timerId=0,reloads=0,registers=0,updates=0,busy=false,rejectFirst=true;
+const events={},swEvents={},docEvents={},timers=new Map(),storage=new Map(),status={textContent:''},preference={checked:true},check={};
+const listeners=target=>(event,fn)=>{(target[event]??=[]).push(fn);};
+const emit=(target,event,arg)=>{for(const fn of target[event]||[])fn(arg);};
+const sw={controller:null,addEventListener:listeners(swEvents),register(){registers++;if(rejectFirst){rejectFirst=false;return Promise.reject(Error('injected registration failure'));}return Promise.resolve({update:async()=>{updates++;}});}};
+const navigator={serviceWorker:sw,onLine:true},document={hidden:false,getElementById:id=>({updateStatus:status,autoUpdate:preference,updateCheck:check})[id],addEventListener:listeners(docEvents)},window={addEventListener:listeners(events),anatomyUpdateBusy:()=>busy};
+const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},location={reload:()=>reloads++},Date={now:()=>clock};
+const setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,due:clock+delay});return id;},clearTimeout=id=>timers.delete(id),setInterval=()=>0;
+const advance=ms=>{const target=clock+ms;while(true){const q=[...timers].filter(([,v])=>v.due<=target).sort((a,b)=>a[1].due-b[1].due)[0];if(!q)break;clock=q[1].due;timers.delete(q[0]);q[1].fn();}clock=target;};
+const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+(async()=>{
+ new Function('navigator','document','window','localStorage','location','Date','setTimeout','clearTimeout','setInterval',source)(navigator,document,window,localStorage,location,Date,setTimeout,clearTimeout,setInterval);
+ await flush();assert.equal(registers,1);assert.match(status.textContent,/Не удалось/);
+ await check.onclick();await flush();assert.equal(registers,2);assert.equal(updates,1);
+ const first={},second={};sw.controller=first;emit(swEvents,'controllerchange');advance(3000);assert.equal(reloads,0);
+ sw.controller=second;busy=true;emit(swEvents,'controllerchange');emit(swEvents,'message',{data:{type:'ANATOMY_UPDATED'}});advance(3000);assert.equal(reloads,0);
+ navigator.onLine=false;busy=false;advance(3000);assert.equal(reloads,0);
+ navigator.onLine=true;emit(events,'online');advance(3000);assert.equal(reloads,1);
+ emit(swEvents,'controllerchange');advance(3000);assert.equal(reloads,1);
+ console.log('MP72 updater: rejection retry, first claim, duplicate event, busy and offline deferral passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});
