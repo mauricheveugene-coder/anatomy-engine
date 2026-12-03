@@ -523,8 +523,37 @@
       "id": "T04",
       "area": "Устойчивость",
       "title": "Проверить восстановление WebGL, сети и корректность обновления PWA",
-      "status": "open",
-      "evidence": []
+      "status": "implemented",
+      "evidence": [
+        {
+          "path": "tests/browser-smoke.cjs",
+          "marker": "MP70 real WebGL recovery passed",
+          "reviewedRevision": "dae7aacba48640298bf4d976ddb5afb4f3047e91"
+        },
+        {
+          "path": "tests/mp71-pwa-lifecycle.cjs",
+          "marker": "MP73 actual transport outage cache and reload passed",
+          "reviewedRevision": "dae7aacba48640298bf4d976ddb5afb4f3047e91"
+        },
+        {
+          "path": "tests/mp71-pwa-lifecycle.cjs",
+          "marker": "MP72 first-visit update and offline deferral passed",
+          "reviewedRevision": "dae7aacba48640298bf4d976ddb5afb4f3047e91"
+        }
+      ],
+      "validation": {
+        "commit": "dae7aacba48640298bf4d976ddb5afb4f3047e91",
+        "runId": 47028210917,
+        "jobId": 143986306760,
+        "conclusion": "success",
+        "browsers": [
+          "chromium",
+          "webkit"
+        ],
+        "url": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47028210917",
+        "additionalWebGLRun": "https://github.com/mauricheveugene-coder/anatomy-engine/actions/runs/47024843063",
+        "scope": "WebGL recovery verified MP70; transport outage, cached reload, failed install and deferred/manual PWA update verified in both browsers on MP74a. Real device and full anatomy offline coverage are separate."
+      }
     },
     {
       "id": "Q01",
