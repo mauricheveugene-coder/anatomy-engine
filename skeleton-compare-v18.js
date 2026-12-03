@@ -585,6 +585,9 @@ function face2Normals(packed,ix,contact=null,cosLimit=0.965925826,adaptive=false
   }
   return changed?{packed:out,changed}:null;
 }
+// Body20: keep the current primary geometry for the two largest measured deviations.
+// This is an explicit reference fallback, not a new high-poly reconstruction.
+const BODY20_REFERENCE = new Set(['Coccyx (reconstruction)','Sternum']);
 // The primary packed vertices already contain the renderer's original normals.
 /* Skeleton 38 — display-only comparison, independent of production geometry.
    BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
@@ -674,10 +677,10 @@ async function stored(value){const d=await db();try{return await new Promise((re
 const SKULL_REFERENCE = new Set(["Mandible","Left maxilla","Right maxilla","Left zygomatic bone","Right zygomatic bone","Left nasal bone","Right nasal bone","Left lacrimal bone","Right lacrimal bone","Frontal bone","Sphenoid bone","Ethmoid","Left palatine bone","Right palatine bone","Left inferior nasal concha","Right inferior nasal concha","Vomer","Left parietal bone","Right parietal bone","Left temporal bone","Right temporal bone","Occipital bone","Left malleus (reconstruction)","Left incus (reconstruction)","Left stapes (reconstruction)","Right malleus (reconstruction)","Right incus (reconstruction)","Right stapes (reconstruction)"]);
 // The primary packed vertices already contain the renderer's original normals.
 function displayEntries(pack,rest,bones,referenceIndices){
-  let nv=0,ni=0,protectedCount=0;
+  let nv=0,ni=0,protectedCount=0,body20ReferenceCount=0;
   const entries=pack.entries.map((e,i)=>{
     let entry=e;
-    if(SKULL_REFERENCE.has(e.label)&&referenceIndices){
+    if((SKULL_REFERENCE.has(e.label)||BODY20_REFERENCE.has(e.label))&&referenceIndices){
       const b=bones[i],start=b[6]*6,end=i+1<bones.length?bones[i+1][6]*6:rest.length;
       assert(b[0]===e.label&&end>start&&(end-start)%6===0,'Неверная геометрия эталона: '+e.label);
       const vertices=(end-start)/6,ix=referenceIndices.slice(b[4],b[4]+b[5]);
@@ -685,13 +688,14 @@ function displayEntries(pack,rest,bones,referenceIndices){
       const anchor=[rest[start],rest[start+1],rest[start+2]],packed=rest.slice(start,end);
       for(let j=0;j<packed.length;j+=6){for(let k=0;k<3;k++)packed[j+k]-=anchor[k]}
       entry={...e,anchor,vertices,indices:ix.length,ix,packed};
-      protectedCount++;
+      if(SKULL_REFERENCE.has(e.label))protectedCount++;else body20ReferenceCount++;
     }
     const result={...entry,baseVertex:nv,firstIndex:ni};
     nv+=entry.vertices;ni+=entry.indices;return result;
   });
   assert(!referenceIndices||protectedCount===SKULL_REFERENCE.size,'Неполный набор эталонных костей черепа');
-  return {...pack,entries,nv,ni,protectedCount};
+  assert(!referenceIndices||body20ReferenceCount===BODY20_REFERENCE.size,'Неполный набор эталонных костей Body20');
+  return {...pack,entries,nv,ni,protectedCount,body20ReferenceCount};
 }
 // Compare the final display mesh against the primary rest mesh, once at load.
 // Different index layouts have no proven vertex correspondence: mark the bone,
@@ -737,7 +741,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b,diff);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null,lastLoadReport=null,showDifferences=true;
   const profileEnabled=new URLSearchParams(location.search).get('benchmark')==='1';
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body7: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.body20ReferenceCount?' · Body20: эталон '+ready.body20ReferenceCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body7: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));diff.hidden=!active;diff.setAttribute('aria-pressed',String(showDifferences&&active));b.disabled=loading;importButton.disabled=loading};
@@ -826,9 +830,9 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         if(profile)profile.rows.push({label:e.label,vertices:e.vertices,triangles:e.indices/3,wallMs:performance.now()-boneStart});
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,face2GeometryVertices,face2NormalVertices,bodyBones,bodyNormalVertices,body2Changed,body2Eligible,body2Vertices,body3,differences,entries:differenceEntries};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,body20ReferenceCount:p.body20ReferenceCount,face2Bones,face2GeometryVertices,face2NormalVertices,bodyBones,bodyNormalVertices,body2Changed,body2Eligible,body2Vertices,body3,differences,entries:differenceEntries};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
-      if(profile)Object.assign(profile,{status:'ready',loadMs:performance.now()-loadStart,body3,differences,face2Bones,face2GeometryVertices,face2NormalVertices});
+      if(profile)Object.assign(profile,{status:'ready',loadMs:performance.now()-loadStart,body3,differences,body20ReferenceCount:p.body20ReferenceCount,face2Bones,face2GeometryVertices,face2NormalVertices});
       status.textContent=active?variantLabel()+differenceLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
     }catch(error){if(profile)Object.assign(profile,{status:'failed',loadMs:performance.now()-loadStart,error:String(error.message||error)});if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V38: '+(error.message||error)}
