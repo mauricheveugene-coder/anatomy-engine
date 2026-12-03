@@ -98,3 +98,6 @@ Adapt MP22–MP24: synchronous IK probes bypass global pose invalidation; commit
 
 ## 0.2.15 — Modular V27
 Port MP27 phase-aware frame scheduler and refit preview muscle bounds after partial orbit/breath updates. Deferred tube path not present in Next and not ported. Synthetic checks: MP27_NEXT {"cadence":[{"hz":60,"fps60":300,"fps30":150},{"hz":90,"fps60":300,"fps30":150},{"hz":120,"fps60":300,"fps30":150},{"hz":144,"fps60":300,"fps30":150}],"partialBoundsReentry":true}. V26 independent CI 17/17 passed; Chromium and WebKit Next smoke passed, root browser failed expected 493 vs 494. V27 browser/device unverified, no deployment.
+
+## 0.2.16 — Modular V28
+Remove duplicated organ menu; top Organs button mirrors master visibility, individual selection stays in question/filter panel. Disable breathing in live runtime including muscle UI and M37 callbacks; retain neutral anatomy and standalone research APIs. Syntax and static UI checks passed, browser verification pending.
