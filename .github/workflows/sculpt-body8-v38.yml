@@ -22,7 +22,9 @@ jobs:
           node-version: '22'
       - run: node --check tests/sculpt-body8-v38.cjs
       - run: node tests/sculpt-body7.cjs
-      - run: node tests/sculpt-body9.cjs
+      - run: |
+          git show 236340076baf3e9d6cc4cea44cc7d86168a5fa6a:skeleton-compare-v18.js > "$RUNNER_TEMP/body14.js"
+          BODY15_BASELINE="$RUNNER_TEMP/body14.js" node tests/sculpt-body9.cjs
       - run: |
           git show b75bc82fca279d4295959f9859a6c095a62f1179:skeleton-compare-v18.js > "$RUNNER_TEMP/body7.js"
           BODY8_BASELINE="$RUNNER_TEMP/body7.js" node tests/sculpt-body8-v38.cjs > body8-audit.json
