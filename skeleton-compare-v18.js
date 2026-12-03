@@ -151,15 +151,16 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   keys=await body4SortEdges(keys,n*n-1,pause);
   const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
   function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
-  // Protect boundaries, non-manifold and sharp transitions; then dilate one ring.
-  let visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;i=j;if(++visits%2048===0)await pause();}
-  const ring=locked.slice();visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;i=j;if(++visits%2048===0)await pause();}
-  visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;
-    if(j-i===2&&!ring[a]&&!ring[b]&&a!==b){for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k]/lengths[b];sum[b*3+k]+=packed[a*6+3+k]/lengths[a];}degree[a]++;degree[b]++;}
-    i=j;if(++visits%2048===0)await pause();
+  // Body8: compact sorted edges in place while classifying multiplicity.
+  // Subsequent passes need each distinct edge only. Non-manifold/boundary
+  // endpoints are already locked, so cannot contribute to unlocked averaging.
+  let visits=0,unique=0;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
+  const ring=locked.slice();
+  for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;if((i&2047)===2047)await pause();}
+  for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;
+    if(!ring[a]&&!ring[b]&&a!==b){for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k]/lengths[b];sum[b*3+k]+=packed[a*6+3+k]/lengths[a];}degree[a]++;degree[b]++;}
+    if((i&2047)===2047)await pause();
   }
   const out=packed.slice(),cap=Math.cos(2*Math.PI/180);let changed=0,protectedVertices=0,coherentSkipped=0;
   for(let i=0;i<n;i++){
@@ -180,16 +181,15 @@ async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
   }
   // Reject the candidate unless normalized edge energy decreases, including
   // edges connecting changed vertices to protected neighbors.
-  let beforeEnergy=0,afterEnergy=0;visits=0;
-  if(changed)for(let i=0;i<keys.length;){
-    let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}
+  let beforeEnergy=0,afterEnergy=0;
+  if(changed)for(let i=0;i<unique;i++){
     const a=Math.floor(keys[i]/n),b=keys[i]%n;
     if(a!==b&&(!ring[a]||!ring[b])&&lengths[a]>1e-8&&lengths[b]>1e-8){
       const x=a*6+3,y=b*6+3,la=Math.hypot(out[x],out[x+1],out[x+2]),lb=Math.hypot(out[y],out[y+1],out[y+2]);
       beforeEnergy+=1-Math.max(-1,Math.min(1,cosine(a,b)));
       afterEnergy+=1-Math.max(-1,Math.min(1,(out[x]*out[y]+out[x+1]*out[y+1]+out[x+2]*out[y+2])/(la*lb)));
     }
-    i=j;if(++visits%2048===0)await pause();
+    if((i&2047)===2047)await pause();
   }
   if(changed&&!(afterEnergy+1e-10<beforeEnergy))return {...report,status:'energy-rejected',protectedVertices,coherentSkipped,beforeEnergy,afterEnergy};
   return {...report,status:changed?'changed':'unchanged',changed,protectedVertices,coherentSkipped,beforeEnergy,afterEnergy,packed:changed?out:null};
