@@ -13,12 +13,12 @@ async function trackRings(page){
   p.fill=function(...a){if(this.canvas.id==='r'&&last){window.cartilageTestRings.pop();last=false;}return fill.apply(this,a);};
  });
 }
-async function run(browser,label,fast,cartilage,airway=false){
+async function run(browser,label,fast,cartilage,airway=false,localCache=false){
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
   await trackRings(page);
-  await page.goto(origin+'/index.html?mobilePerf=1&gpuBoneLazyPositions=1&gpuBonePalette=0&cartilageFast='+Number(fast)+'&cartilageAirway='+Number(airway)+'&cartilageAirwayAudit=1',{waitUntil:'load',timeout:120000});
+  await page.goto(origin+'/index.html?mobilePerf=1&gpuBoneLazyPositions=1&gpuBonePalette=0&cartilageFast='+Number(fast)+'&cartilageAirway='+Number(airway)+'&cartilageAirwayAudit=1&cartilageLarynxCache='+Number(localCache),{waitUntil:'load',timeout:120000});
   await page.waitForFunction(()=>window.anatomyDental?.().vertices>0&&window.anatomyC20Render?.()?.lodReady&&typeof window.anatomyCartilageFast==='function');
   assert.equal(await page.evaluate(()=>window.anatomyCartilage().visible),false);
   if(cartilage){
@@ -36,11 +36,12 @@ async function run(browser,label,fast,cartilage,airway=false){
   await page.mouse.move(chest.x,chest.y);await page.mouse.down();
   for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
   await page.mouse.up();
-  const report=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),c=window.anatomyCartilage(),bones=window.anatomyGpuBones();return {policy:window.anatomyCartilageFast(),shader:window.anatomyBoneShader(),bones:bones.normalWork,ik:window.anatomyIKPerformance(),stages:p.stagesMs,workCpu:p.workCpu,groups:b.groups,work:b.workMs,render:p.render,airway:window.anatomyAirwayCartilage(),cartilage:{visible:c.visible,meshes:c.meshes,vertices:c.vertices,contacts:c.contacts.map(q=>({id:q.id,complete:q.complete,residualMm:q.residualMm}))}};});
+  const report=await page.evaluate(()=>{const b=window.anatomyBenchmarkStop(),p=window.anatomyPerformance(),c=window.anatomyCartilage(),bones=window.anatomyGpuBones();return {policy:window.anatomyCartilageFast(),shader:window.anatomyBoneShader(),bones:bones.normalWork,ik:window.anatomyIKPerformance(),stages:p.stagesMs,workCpu:p.workCpu,groups:b.groups,work:b.workMs,render:p.render,airway:window.anatomyAirwayCartilage(),larynx:window.anatomyOrgans().localPoseCache,cartilage:{visible:c.visible,meshes:c.meshes,vertices:c.vertices,contacts:c.contacts.map(q=>({id:q.id,complete:q.complete,residualMm:q.residualMm}))}};});
   assert.equal(report.cartilage.visible,cartilage);assert(report.groups.some(g=>g.interactiveFrames>0),'no interactive samples');assert(report.ik.solves>before.ik.solves,'IK not exercised');assert.deepEqual(errors,[]);
   if(cartilage){assert.equal(report.cartilage.meshes,627);assert.equal(report.cartilage.contacts.length,546);assert(report.cartilage.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm)));assert(report.render.dynamic.cartilage.fullTriangles>0);}
   if(fast&&cartilage){assert(report.shader.frames>before.shader.frames,'compact shader not used in cartilage scene');assert.equal(report.render.boneChunks.culledTriangles,0);assert.equal(report.render.softOcclusion.enabled,false);}
   if(cartilage&&!fast)assert.equal(report.shader.frames,before.shader.frames,'reference unexpectedly used compact shader');
+  assert.equal(report.larynx.enabled,localCache);if(localCache){assert(report.larynx.positionBuilds>0&&report.larynx.normalBuilds>0&&report.larynx.hits>0,'larynx local cache was not exercised');}
   let audit=null,armReuse=null;
   if(cartilage&&airway){
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -69,7 +70,7 @@ async function run(browser,label,fast,cartilage,airway=false){
    assert.deepEqual(errors,[]);
   }
   if(cartilage&&airway){audit=await page.evaluate(()=>window.anatomyAirwayPoseAudit());assert.equal(audit.bones,12);assert(audit.checked>0);assert.equal(audit.different,0);}
-  return {label,motionProfiles,audit,armReuse,airway:report.airway,normalMaterializations:report.bones.normalMaterializations-before.bones.normalMaterializations,policy:report.policy,cartilage:report.cartilage,groups:report.groups,work:report.work,workCpu:report.workCpu,stages:report.stages,render:report.render,positionMaterializations:report.bones.positionMaterializations-before.bones.positionMaterializations,compactFrames:report.shader.frames-before.shader.frames};
+  return {label,motionProfiles,audit,armReuse,airway:report.airway,larynx:report.larynx,normalMaterializations:report.bones.normalMaterializations-before.bones.normalMaterializations,policy:report.policy,cartilage:report.cartilage,groups:report.groups,work:report.work,workCpu:report.workCpu,stages:report.stages,render:report.render,positionMaterializations:report.bones.positionMaterializations-before.bones.positionMaterializations,compactFrames:report.shader.frames-before.shader.frames};
  }finally{await page.close();}
 }
 (async()=>{
@@ -78,11 +79,12 @@ async function run(browser,label,fast,cartilage,airway=false){
   if(process.env.ANATOMY_TEST_BROWSER&&process.env.ANATOMY_TEST_BROWSER!==name)continue;
   const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});
   try{
-   const skeleton=await run(browser,'skeleton',false,false),reference=await run(browser,'cartilage-reference',false,true),candidate=await run(browser,'cartilage-fast',true,true),scoped=await run(browser,'cartilage-airway',true,true,true);
+   const skeleton=await run(browser,'skeleton',false,false),reference=await run(browser,'cartilage-reference',false,true),candidate=await run(browser,'cartilage-fast',true,true),scoped=await run(browser,'cartilage-airway',true,true,true),cached=await run(browser,'cartilage-larynx-cache',true,true,true,true);
    assert.equal(candidate.cartilage.vertices,reference.cartilage.vertices,'cartilage vertex inventory changed');assert.deepEqual(candidate.cartilage.contacts.map(x=>x.id),reference.cartilage.contacts.map(x=>x.id));
    assert.equal(scoped.cartilage.vertices,reference.cartilage.vertices);assert.deepEqual(scoped.cartilage.contacts.map(x=>x.id),reference.cartilage.contacts.map(x=>x.id));
-   results.push({name,results:[skeleton,reference,candidate,scoped]});
-   console.log('MP88_CARTILAGE_AB '+JSON.stringify({name,results:[skeleton,reference,candidate,scoped].map(x=>({label:x.label,audit:x.audit,airwayUploads:x.airway.uploads,airwayDependencies:x.airway.poseDependencies,normalMaterializations:x.normalMaterializations,groups:x.groups,stages:x.stages,work:x.work,workCpu:x.workCpu,positionMaterializations:x.positionMaterializations,compactFrames:x.compactFrames,boneTriangles:x.render.submittedBoneTriangles,cartilage:x.render.dynamic.cartilage}))}));
+   assert.equal(cached.cartilage.vertices,scoped.cartilage.vertices);assert.deepEqual(cached.cartilage.contacts.map(x=>x.id),scoped.cartilage.contacts.map(x=>x.id));
+   results.push({name,results:[skeleton,reference,candidate,scoped,cached]});
+   console.log('MP88_CARTILAGE_AB '+JSON.stringify({name,results:[skeleton,reference,candidate,scoped,cached].map(x=>({label:x.label,larynx:x.larynx,audit:x.audit,airwayUploads:x.airway.uploads,airwayDependencies:x.airway.poseDependencies,normalMaterializations:x.normalMaterializations,groups:x.groups,stages:x.stages,work:x.work,workCpu:x.workCpu,positionMaterializations:x.positionMaterializations,compactFrames:x.compactFrames,boneTriangles:x.render.submittedBoneTriangles,cartilage:x.render.dynamic.cartilage}))}));
   }finally{await browser.close();}
  }
  fs.mkdirSync('mp87-report',{recursive:true});fs.writeFileSync('mp87-report/cartilage.json',JSON.stringify({scope:'Same browser pointer sequence on fresh mobile pages. CPU and rendered-frame intervals, not physical iPhone FPS. Contact residuals remain reported; no anatomical acceptance claim.',results},null,2));
