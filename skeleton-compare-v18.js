@@ -1,4 +1,50 @@
-/* Skeleton 38 — display-only comparison, independent of production geometry.
+// Face2a pilot: only parietal display normals, no geometric smoothing.
+const FACE2_NORMALS = new Set(['Left parietal bone','Right parietal bone']);
+function face2Normals(packed,ix){
+  // Face2a: display normals only; never move reference positions.
+  const n=packed.length/6;
+  if(!Number.isInteger(n)||n<3||n>80000||ix.length>360000||ix.length%3)return null;
+  const edges=new Map(),locked=new Uint8Array(n),sum=new Float64Array(n*3),degree=new Uint32Array(n);
+  const cosLimit=0.965925826; // 15 degrees
+  function edge(a,b){
+    if(a===b){locked[a]=1;return}
+    const lo=Math.min(a,b),hi=Math.max(a,b),key=lo*n+hi;
+    edges.set(key,(edges.get(key)||0)+1);
+  }
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(a>=n||b>=n||c>=n)return null;
+    edge(a,b);edge(b,c);edge(c,a);
+  }
+  function cosine(a,b){
+    const x=a*6+3,y=b*6+3;
+    const an=Math.hypot(packed[x],packed[x+1],packed[x+2]),bn=Math.hypot(packed[y],packed[y+1],packed[y+2]);
+    return an>1e-8&&bn>1e-8?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(an*bn):-1;
+  }
+  for(const [key,count] of edges){
+    const a=Math.floor(key/n),b=key%n;
+    if(count!==2||!(cosine(a,b)>=cosLimit)){locked[a]=1;locked[b]=1}
+  }
+  for(const [key,count] of edges){
+    const a=Math.floor(key/n),b=key%n;
+    if(count!==2||locked[a]||locked[b])continue;
+    for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k];sum[b*3+k]+=packed[a*6+3+k]}
+    degree[a]++;degree[b]++;
+  }
+  const out=packed.slice();let changed=0;
+  for(let i=0;i<n;i++){
+    if(locked[i]||degree[i]<3)continue;
+    const j=i*6+3,k=i*3;
+    const x=0.8*packed[j]+0.2*sum[k]/degree[i],y=0.8*packed[j+1]+0.2*sum[k+1]/degree[i],z=0.8*packed[j+2]+0.2*sum[k+2]/degree[i],len=Math.hypot(x,y,z);
+    if(!(len>1e-8&&Number.isFinite(len)))continue;
+    const oldLen=Math.hypot(packed[j],packed[j+1],packed[j+2]);
+    if(!(oldLen>1e-8&&(x*packed[j]+y*packed[j+1]+z*packed[j+2])/(len*oldLen)>=0.999390827))continue; // max 2 degrees
+    out[j]=x/len;out[j+1]=y/len;out[j+2]=z/len;
+    if(out[j]!==packed[j]||out[j+1]!==packed[j+1]||out[j+2]!==packed[j+2])changed++;
+  }
+  return changed?{packed:out,changed}:null;
+}
+// The primary packed vertices already contain the renderer's original normals./* Skeleton 38 — display-only comparison, independent of production geometry.
    BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
    https://creativecommons.org/licenses/by/4.0/
    V38 derived experimental LOD, not clinical or collision geometry. */
@@ -115,7 +161,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2a: нормали '+ready.face2Bones:'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -138,8 +184,10 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,p.nv*24,gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.ni*4,gl.STATIC_DRAW);
       assert(gl.getError()===gl.NO_ERROR,'WebGL: не удалось выделить память');restore();
+      let face2Bones=0;
       for(let i=0;i<p.entries.length;i++){
-        const e=p.entries[i],verts=e.packed||packVertices(e.v,e.ix),ix=new Uint32Array(e.ix.length);
+        const e=p.entries[i];let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
+        if(e.packed&&FACE2_NORMALS.has(e.label)){const result=face2Normals(verts,e.ix);if(result){verts=result.packed;face2Bones++;}await new Promise(r=>setTimeout(r,0));}
         for(let j=0;j<ix.length;j++)ix[j]=e.baseVertex+e.ix[j];
         assert(!gl.isContextLost(),'Контекст WebGL потерян');
         gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferSubData(gl.ARRAY_BUFFER,e.baseVertex*24,verts);
@@ -147,7 +195,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
       status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
@@ -174,5 +222,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original'};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals};
 })();
