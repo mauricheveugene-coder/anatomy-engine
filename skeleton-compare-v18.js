@@ -616,8 +616,8 @@ function frame(rest,start,end){
   for(let i=start+6;i<end;i+=6){const d=cross(x,sub(point(rest,i),a)),s=dot(d,d);if(s>max){max=s;c=i}}
   return {ids:[start,b,c],origin:a,axes:axes(a,point(rest,b),point(rest,c))};
 }
-function transform(f,pose,anchor,m,t){
-  const [i,j,k]=f.ids,q=point(pose,i),e=axes(q,point(pose,j),point(pose,k)),p=f.axes;
+function transform(f,pose,anchor,m,t,read=offset=>point(pose,offset)){
+  const [i,j,k]=f.ids,q=read(i),e=axes(q,read(j),read(k)),p=f.axes;
   for(let col=0;col<3;col++)for(let row=0;row<3;row++)m[col*3+row]=e[0][row]*p[0][col]+e[1][row]*p[1][col]+e[2][row]*p[2][col];
   const d=sub(anchor,f.origin);
   for(let row=0;row<3;row++)t[row]=q[row]+m[row]*d[0]+m[3+row]*d[1]+m[6+row]*d[2];
@@ -729,7 +729,7 @@ async function bodyDifference(entry,packed,rest,bones,referenceIndices,index,pau
   }
   return {kind:'local',changedTriangles:changed/3,changedVertices,ordered};
 }
-function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,render,fingerprint}){
+function create({gl,original,rest,pose,bones,pointAt,referenceIndices,stage,restore,render,fingerprint}){
   const style=document.createElement('style');style.textContent='#aeSkeletonCompare18{position:absolute;z-index:11;bottom:7px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;max-width:calc(100% - 78px);pointer-events:none}#aeSkeletonCompare18 .ae-skeleton-tabs{display:flex;gap:2px;padding:3px;border:1px solid rgba(220,220,235,.16);border-radius:18px;background:rgba(38,38,44,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 3px 14px #0005;pointer-events:auto}#aeSkeletonCompare18 button{height:30px;min-height:30px;min-width:76px;padding:0 11px;margin:0;border:0;border-radius:14px;background:transparent;color:#e5e3df;font:600 11px system-ui;white-space:nowrap}#aeSkeletonCompare18 button[aria-pressed=true]{background:#d8b779;color:#171719}#aeSkeletonCompare18 button:disabled{opacity:.55}#aeSkeletonCompare18 output{max-width:100%;padding:2px 6px;border-radius:6px;color:#e6d6ae;background:rgba(27,27,30,.85);font:10px system-ui;text-align:center;overflow-wrap:anywhere;line-height:1.2}#aeSkeletonCompare18 output:empty{display:none}';
   document.head.append(style);
   const el=document.createElement('div');el.id='aeSkeletonCompare18';
@@ -851,7 +851,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
       gl.uniform2f(u.rot,Math.cos(view.a),Math.sin(view.a));gl.uniform2f(u.tilt,Math.cos(view.pitch),Math.sin(view.pitch));gl.uniform2f(u.twist,Math.cos(view.roll),Math.sin(view.roll));
       gl.uniform2f(u.scale,2*view.s/view.w,2*view.s/view.h);gl.uniform1f(u.factor,view.f);gl.uniform3f(u.camera,view.mag,2*view.panX/view.w,-2*view.panY/view.h);
       let calls=0;
-      for(let i=0;i<entries.length;i++){const e=entries[i];transform(frames[i],pose,e.anchor,m,t);gl.uniformMatrix3fv(u.basis,false,m);gl.uniform3fv(u.offset,t);
+      for(let i=0;i<entries.length;i++){const e=entries[i];transform(frames[i],pose,e.anchor,m,t,pointAt?offset=>pointAt(i,offset):undefined);gl.uniformMatrix3fv(u.basis,false,m);gl.uniform3fv(u.offset,t);
         const marked=showDifferences?e.changed:0,plain=e.count-marked;
         if(plain){gl.uniform3fv(u.tint,selection.has(i)?highlight:normal);gl.drawElements(gl.TRIANGLES,plain,gl.UNSIGNED_INT,e.first*4);calls++;}
         if(marked){gl.uniform3fv(u.tint,red);gl.drawElements(gl.TRIANGLES,marked,gl.UNSIGNED_INT,(e.first+plain)*4);calls++;}
