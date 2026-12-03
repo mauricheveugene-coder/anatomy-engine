@@ -395,7 +395,7 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
   return {links:g.carinalBindings.reduce((n,b)=>n+b.N,0),beforeMaxMm,afterMaxMm,maxCorrectionMm,maxBoneDemandMm,corrected,reports};
  }
  function airwayLayer(role){if(role==='airway-soft-wall'||role==='bronchial-soft-wall')return 'organs';if(role==='ligament')return 'ligaments';return ['thyroid','cricoid','tracheal-cartilage','bronchial-cartilage','carinal-cartilage'].includes(role)?'cartilage':null;}
- function create({gl,frame,bronchFrame,primaryWalls=false,lowerFit=false,airwayV18=false,clearance=null,larynxDemand=null,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Дыхательные пути'}){
+ function create({breathingEnabled=true,gl,frame,bronchFrame,primaryWalls=false,lowerFit=false,airwayV18=false,clearance=null,larynxDemand=null,swallowState=()=>({lift:0,closure:0}),bindOffset,restore,tint,render,button=null,status,initialVisible=false,useV13=false,label='Дыхательные пути'}){
   let visible=button?button.getAttribute('aria-pressed')==='true':initialVisible,geometry=null,loading=null,error='',dirty=true,vertexBuffer=null,indexBuffer=null,world=null,uploads=0,drawCalls=0,wallDraws=0,fetches=0,contact=null,seamMotion=null,breath=0,layers=null,layerDraws={cartilage:0,organs:0,ligaments:0};
   function ui(){button?.setAttribute('aria-pressed',String(visible));button?.setAttribute('aria-busy',String(!!loading));if(status){status.hidden=!error;status.textContent=error?label+': '+error:'';}}
   function fail(e){error=String(e?.message||e);visible=false;drawCalls=0;ui();console.warn('Anatomy organs:',error);}
@@ -412,7 +412,7 @@ function applyAirwayClearance(g,world,lower,query,extraDemand=0){
   function setVisible(v){layers=null;visible=!!v;drawCalls=0;wallDraws=0;if(visible){if(!geometry)error='';load();}ui();render();}
   if(button)button.onclick=()=>setVisible(!visible);
   function invalidatePose(){dirty=true;}
-  function setBreath(value){if(!Number.isFinite(value))return false;const next=Math.round(Math.max(0,Math.min(1,value))*50)/50;if(next!==breath){breath=next;dirty=true;}return true;}
+  function setBreath(value){if(!breathingEnabled||!Number.isFinite(value))return false;const next=Math.round(Math.max(0,Math.min(1,value))*50)/50;if(next!==breath){breath=next;dirty=true;}return true;}
   function draw(selection=null){
    drawCalls=0;wallDraws=0;layerDraws={cartilage:0,organs:0,ligaments:0};if(selection){const next=!!(selection.cartilage||selection.organs||selection.ligaments);const was=layers?Object.values(layers).some(Boolean):visible;if(next&&!was){error='';load();}visible=next;layers={cartilage:!!selection.cartilage,organs:!!selection.organs,ligaments:!!selection.ligaments};}if(!visible||!geometry)return;
    try{
