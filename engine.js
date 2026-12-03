@@ -1,4 +1,28 @@
-const c=document.getElementById('c'),r=document.getElementById('r'),ctx=r.getContext('2d'),sel=document.getElementById('sel'),height=document.getElementById('height'),gt=document.getElementById('heightTrack');let a=0,pitch=0,roll=0,savedPitch=0,savedRoll=0,selected=-1,selectedBones=new Set(),zoomMode=false,mag=1,panX=0,panY=0,savedAngle=0;const gl=c.getContext('webgl',{antialias:true});function main(){let comparison=null;if(!gl){document.getElementById('info').textContent='WebGL недоступен';return}const {ext,globalIndices,v,indices}=AnatomyRenderer.prepareMesh(gl,raw,ix,bones);const referenceStatureMm=Math.max(...bones.map(b=>b[3][2]))-Math.min(...bones.map(b=>b[2][2]));if(!Number.isFinite(referenceStatureMm)||referenceStatureMm<=0)throw Error('Invalid skeletal stature');const statureFactor=()=>Number(height.value)*10/referenceStatureMm;const rigidParams=new URLSearchParams(location.search),rigidAllowed=rigidParams.get('c20opt')!=='0';
+const c=document.getElementById('c'),r=document.getElementById('r'),ctx=r.getContext('2d'),sel=document.getElementById('sel'),height=document.getElementById('height'),gt=document.getElementById('heightTrack');let a=0,pitch=0,roll=0,savedPitch=0,savedRoll=0,selected=-1,selectedBones=new Set(),zoomMode=false,mag=1,panX=0,panY=0,savedAngle=0;const gl=c.getContext('webgl',{antialias:true});
+// MP70: context loss invalidates all GPU handles; restart the whole runtime once.
+function mp70Recovery({now,visible,online,readRestart,writeRestart,restart,notify}){
+ let state='healthy',lost=0,restored=0,reloads=0;
+ function attempt(manual=false){
+  if(state==='healthy'||state==='reloading'||!visible())return false;
+  if(!manual&&(state!=='restored'||!online()))return false;
+  const time=now();let previous=null;try{previous=readRestart();}catch{}
+  if(!manual&&(!Number.isFinite(time)||Number.isFinite(previous)&&time-previous<60000&&time>=previous)){notify('manual');return false;}
+  // If persistence is unavailable, do not risk automatic restart loops.
+  try{writeRestart(time);}catch{if(!manual){notify('manual');return false;}}
+  state='reloading';reloads++;notify(state);restart();return true;
+ }
+ return {loss(event){event?.preventDefault();if(state==='reloading')return;state='lost';lost++;notify(state);},restore(){if(state!=='lost')return;state='restored';restored++;notify(state);attempt();},resume(){if(state==='restored')attempt();},manual(){return attempt(true);},stats:()=>({state,lost,restored,reloads})};
+}
+function mp70InstallRecovery(canvas){
+ const notice=document.createElement('div');notice.hidden=true;notice.setAttribute('role','alert');notice.style.cssText='position:fixed;z-index:2147483645;left:50%;top:calc(env(safe-area-inset-top,0px) + 60px);transform:translateX(-50%);width:min(85vw,360px);padding:14px;background:#28282d;color:#fff;border:1px solid #e9a43c;border-radius:14px;font:14px system-ui;box-sizing:border-box;';
+ const label=document.createElement('div'),button=document.createElement('button');button.textContent='Перезапустить движок';button.style.cssText='display:block;margin-top:10px;padding:8px 12px;border-radius:8px;background:#e9a43c;color:#181818;border:0;';
+ notice.append(label,button);document.body.append(notice);
+ const key='anatomy-webgl-restart-v1';
+ const recovery=mp70Recovery({now:Date.now,visible:()=>!document.hidden,online:()=>navigator.onLine,readRestart:()=>{const v=sessionStorage.getItem(key);return v===null?null:Number(v);},writeRestart:v=>sessionStorage.setItem(key,String(v)),restart:()=>location.reload(),notify:state=>{notice.hidden=false;label.textContent=state==='lost'?'Графический контекст потерян. Ожидается восстановление.':state==='reloading'?'Восстановление движка…':'Графика восстановлена. Для восстановления ресурсов нужен перезапуск. Текущая поза будет сброшена.';button.disabled=state==='reloading';}});
+ button.onclick=()=>recovery.manual();canvas.addEventListener('webglcontextlost',e=>recovery.loss(e));canvas.addEventListener('webglcontextrestored',()=>recovery.restore());document.addEventListener('visibilitychange',()=>recovery.resume());window.addEventListener('online',()=>recovery.resume());window.anatomyContextRecovery=()=>recovery.stats();
+}
+
+if(gl)mp70InstallRecovery(c);function main(){let comparison=null;if(!gl){document.getElementById('info').textContent='WebGL недоступен';return}const {ext,globalIndices,v,indices}=AnatomyRenderer.prepareMesh(gl,raw,ix,bones);const referenceStatureMm=Math.max(...bones.map(b=>b[3][2]))-Math.min(...bones.map(b=>b[2][2]));if(!Number.isFinite(referenceStatureMm)||referenceStatureMm<=0)throw Error('Invalid skeletal stature');const statureFactor=()=>Number(height.value)*10/referenceStatureMm;const rigidParams=new URLSearchParams(location.search),rigidAllowed=rigidParams.get('c20opt')!=='0';
 // MP55: shared non-preemptive admission control for heavy worker jobs.
 function mp55WorkerBudget(limit=2,onRelease=()=>{},clock=()=>performance.now()){
  if(!(limit===Infinity||Number.isSafeInteger(limit)&&limit>0))throw Error('Invalid worker budget');
