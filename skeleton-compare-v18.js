@@ -1,5 +1,95 @@
 // Face2a pilot: only parietal display normals, no geometric smoothing.
 const FACE2_NORMALS = new Set(['Left parietal bone','Right parietal bone']);
+async function face2Geometry(packed,ix,pause=async()=>{}){
+  // Face2b: conservative single pass on reference parietal mesh, in mm.
+  const n=packed.length/6;
+  if(!Number.isInteger(n)||n<4||n>12000||ix.length>72000||ix.length%3)return null;
+  const pos=(p,i)=>[p[i*6],p[i*6+1],p[i*6+2]];
+  const norm=i=>{const j=i*6+3,l=Math.hypot(packed[j],packed[j+1],packed[j+2]);return l>1e-8?[packed[j]/l,packed[j+1]/l,packed[j+2]/l]:null};
+  const sub=(a,b)=>a.map((v,k)=>v-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  if(!packed.every(Number.isFinite)||!ix.every(i=>Number.isInteger(i)&&i>=0&&i<n))return null;
+  const pts=Array.from({length:n},(_,i)=>pos(packed,i)),norms=Array.from({length:n},(_,i)=>norm(i));
+  const edges=new Map(),adj=Array.from({length:n},()=>[]),locked=new Uint8Array(n),faces=[],grid=new Map();
+  const cell=4,key=(x,y,z)=>x+','+y+','+z;
+  function edge(a,b,f){const lo=Math.min(a,b),hi=Math.max(a,b),k=lo*n+hi;let e=edges.get(k);if(!e){e={a:lo,b:hi,f:[]};edges.set(k,e);adj[lo].push(hi);adj[hi].push(lo)}e.f.push(f)}
+  let references=0;
+  for(let i=0;i<ix.length;i+=3){
+    const ids=[ix[i],ix[i+1],ix[i+2]],p=ids.map(j=>pts[j]),u=sub(p[1],p[0]),v=sub(p[2],p[0]),nn=cross(u,v),area=Math.hypot(...nn);
+    if(!(area>1e-7)){for(const j of ids)locked[j]=1;}
+    const f=faces.length;faces.push({ids,p,u,v,nn,area});
+    edge(ids[0],ids[1],f);edge(ids[1],ids[2],f);edge(ids[2],ids[0],f);
+    const lo=[0,1,2].map(k=>Math.floor((Math.min(...p.map(a=>a[k]))-.04)/cell)),hi=[0,1,2].map(k=>Math.floor((Math.max(...p.map(a=>a[k]))+.04)/cell));
+    if((hi[0]-lo[0]+1)*(hi[1]-lo[1]+1)*(hi[2]-lo[2]+1)>512)return null;
+    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++){if(++references>240000)return null;const k=key(x,y,z);let a=grid.get(k);if(!a){a=[];grid.set(k,a)}a.push(f)}
+    if(i%1536===0)await pause();
+  }
+  for(const e of edges.values()){
+    const {a,b,f}=e;const A=norms[a],B=norms[b];
+    if(f.length!==2||!A||!B||dot(A,B)<.984807753||faces[f[0]].area<1e-7||faces[f[1]].area<1e-7||dot(faces[f[0]].nn,faces[f[1]].nn)<.984807753*faces[f[0]].area*faces[f[1]].area)locked[a]=locked[b]=1;
+  }
+  const mask=locked.slice();for(let i=0;i<n;i++)if(locked[i])for(const j of adj[i])mask[j]=1;
+  // Ray intersection: accept only the first hit and only an oppositely oriented face.
+  function thickness(origin,dir,i,points){
+    const end=origin.map((v,k)=>v+12*dir[k]),lo=origin.map((v,k)=>Math.floor((Math.min(v,end[k])-.04)/cell)),hi=origin.map((v,k)=>Math.floor((Math.max(v,end[k])+.04)/cell)),seen=new Set();
+    let best=12.000001,opposite=false;
+    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(const f of grid.get(key(x,y,z))||[]){
+      if(seen.has(f))continue;seen.add(f);if(seen.size>2000)return null;
+      const F=faces[f];if(F.ids.includes(i))continue;
+      const p=points===pts?F.p:F.ids.map(j=>points[j]),u=points===pts?F.u:sub(p[1],p[0]),v=points===pts?F.v:sub(p[2],p[0]);
+      const h=cross(dir,v),det=dot(u,h);if(Math.abs(det)<1e-9)continue;
+      const s=sub(origin,p[0]),a=dot(s,h)/det;if(a< -1e-7||a>1.0000001)continue;
+      const q=cross(s,u),b=dot(dir,q)/det;if(b< -1e-7||a+b>1.0000001)continue;
+      const t=dot(v,q)/det;if(t<=.001||t>=best)continue;
+      const nn=cross(u,v),l=Math.hypot(...nn);best=t;opposite=l>1e-8&&dot(nn,dir)/l>.65;
+    }
+    return best<=12&&opposite?best:null;
+  }
+  const candidate=pts.map(p=>p.slice()),changed=[],oldThickness=new Map();
+  for(let i=0;i<n;i++){
+    if(i%128===0)await pause();
+    const A=norms[i],neighbors=adj[i];if(mask[i]||!A||neighbors.length<4)continue;
+    let signed=0,minEdge=Infinity,convex=true;
+    for(const j of neighbors){const v=sub(pts[j],pts[i]),l=Math.hypot(...v),d=dot(v,A);minEdge=Math.min(minEdge,l);signed+=d;if(d>Math.max(.005,.015*l))convex=false}
+    signed/=neighbors.length;if(!convex||signed>-.005||minEdge<.05)continue;
+    const dir=A.map(v=>-v),t=thickness(pts[i],dir,i,pts);
+    if(t===null||t<2.5)continue;
+    const step=Math.min(-signed*.18,.035,minEdge*.025,t*.01);
+    if(step<.002)continue;
+    candidate[i]=pts[i].map((v,k)=>Math.fround(v+dir[k]*step));changed.push(i);oldThickness.set(i,t);
+  }
+  if(!changed.length)return null;
+  // Reject the whole bone if any changed triangle distorts or any measured wall loses >1%.
+  const moved=new Set(changed);
+  const deltaNormals=new Map();let maxMove=0,maxLoss=0;
+  for(let i=0;i<faces.length;i++){
+    if(i%512===0)await pause();
+    const F=faces[i];if(!F.ids.some(j=>moved.has(j)))continue;
+    const [a,b,c]=F.ids.map(j=>candidate[j]),nn=cross(sub(b,a),sub(c,a)),area=Math.hypot(...nn);
+    if(!(area>.94*F.area&&area<1.06*F.area&&dot(nn,F.nn)>.999*area*F.area))return null;
+    for(const j of F.ids){if(mask[j])continue;let v=deltaNormals.get(j);if(!v){v=[0,0,0];deltaNormals.set(j,v)}for(let k=0;k<3;k++)v[k]+=nn[k]-F.nn[k]}
+  }
+  for(const e of edges.values())if(moved.has(e.a)||moved.has(e.b)){
+    const before=Math.hypot(...sub(pts[e.a],pts[e.b])),after=Math.hypot(...sub(candidate[e.a],candidate[e.b]));if(!(before>0&&after/before>.97&&after/before<1.03))return null;
+  }
+  for(let j=0;j<changed.length;j++){
+    if(j%64===0)await pause();
+    const i=changed[j],dir=norms[i].map(v=>-v),old=oldThickness.get(i),next=thickness(candidate[i],dir,i,candidate);
+    if(next===null||next<2.45||Math.abs(old-next)>.01*old+.0001)return null;
+    maxLoss=Math.max(maxLoss,old-next);maxMove=Math.max(maxMove,Math.hypot(...sub(candidate[i],pts[i])));
+  }
+  const out=packed.slice();
+  for(const i of changed)for(let k=0;k<3;k++)out[i*6+k]=candidate[i][k];
+  // Rebuild local area-weighted normals only around changed triangles; preserve protected ring.
+  const sums=new Map();for(const i of deltaNormals.keys())sums.set(i,[0,0,0]);
+  for(let i=0;i<faces.length;i++){
+    if(i%512===0)await pause();
+    const F=faces[i];if(!F.ids.some(j=>sums.has(j)))continue;
+    const [a,b,c]=F.ids.map(j=>candidate[j]),nn=cross(sub(b,a),sub(c,a));
+    for(const j of F.ids)if(sums.has(j)){const q=sums.get(j);for(let k=0;k<3;k++)q[k]+=nn[k]}
+  }
+  for(const [i,v] of sums){const l=Math.hypot(...v);if(!(l>1e-8&&dot(v,norms[i])/l>.999390827))return null;for(let k=0;k<3;k++)out[i*6+3+k]=v[k]/l}
+  return {packed:out,changed:changed.length,maxMove,maxLoss};
+}
 function face2Normals(packed,ix){
   // Face2a: display normals only; never move reference positions.
   const n=packed.length/6;
@@ -161,7 +251,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2a: нормали '+ready.face2Bones:'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2GeometryVertices?' · Face2b: '+ready.face2GeometryVertices+' вершин':ready?.face2Bones?' · Face2a: нормали '+ready.face2Bones:'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -184,10 +274,10 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,p.nv*24,gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.ni*4,gl.STATIC_DRAW);
       assert(gl.getError()===gl.NO_ERROR,'WebGL: не удалось выделить память');restore();
-      let face2Bones=0;
+      let face2Bones=0,face2GeometryVertices=0;
       for(let i=0;i<p.entries.length;i++){
         const e=p.entries[i];let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
-        if(e.packed&&FACE2_NORMALS.has(e.label)){const result=face2Normals(verts,e.ix);if(result){verts=result.packed;face2Bones++;}await new Promise(r=>setTimeout(r,0));}
+        if(e.packed&&FACE2_NORMALS.has(e.label)){const pause=()=>new Promise(r=>setTimeout(r,0));const geometry=await face2Geometry(verts,e.ix,pause);if(geometry){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}else{const result=face2Normals(verts,e.ix);if(result){verts=result.packed;face2Bones++;}}await pause();}
         for(let j=0;j<ix.length;j++)ix[j]=e.baseVertex+e.ix[j];
         assert(!gl.isContextLost(),'Контекст WebGL потерян');
         gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferSubData(gl.ARRAY_BUFFER,e.baseVertex*24,verts);
@@ -195,7 +285,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
-      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
+      const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,face2GeometryVertices,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
       status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
@@ -222,5 +312,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original'};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry};
 })();
