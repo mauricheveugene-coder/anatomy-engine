@@ -199,3 +199,5 @@ Skeleton-only automatic graphics policy retains the 60 Hz render target even dur
 ## MP80 — GPU rigid skeleton and sparse comparison frames
 
 Previous 12/12 CI passed but chest mean pose commit was 56.74 ms Chromium / 121.56 ms WebKit. Enable existing rigid GPU skeleton and lazy exact CPU position mirror by default for mobile profile, preserving explicit CPU fallback and shader failure fallback. Original skeleton-only scene uses full visible bone ranges instead of CPU triangle chunk materialization (bone-level culling and LOD retained). Skeleton V38 comparison reads three exact Float32-replayed frame points per bone, rather than materializing all CPU vertices. Main Body18 parallel changes preserved. New CI must verify no CPU mesh materialization during chest drag; physical iPhone acceptance remains pending.
+
+MP80 CI repair: the isolated palette test now ends extraction before the mobile environment policy, avoiding access to browser globals in Node. Added 1,440 exact sparse point comparisons across 40 poses to the existing test (no relaxed assertions). Local execution of the actual regression source passed before pushing. Full CI still required.
