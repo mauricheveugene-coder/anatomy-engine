@@ -11,3 +11,22 @@ const s=createSculptSession(fit,v,f);assert(!s.step().ok);assert.deepEqual(s.ver
 console.log('PASS 7 geometry guard cases');
 
 const {runSculptBatch}=require('../studio/geometry-guard.js');const {createSurfaceFit}=require('../studio/surface-fit.js');const ref=v.map(p=>[p[0]+.1,p[1],p[2]]),realFit=createSurfaceFit(ref,f);const jobs=[{id:'valid',vertices:v,tri:f,fit:realFit,options:{maxVolumeChangeFraction:.25}},{id:'invalid',vertices:v,tri:f.slice(3),fit:realFit}];const reports=runSculptBatch(jobs,{maxSteps:3});assert(reports[0].steps.length>0);assert(reports[0].steps.every(x=>x.fitAfter<x.fitBefore));assert.equal(reports[1].stop,'invalid-job');assert.throws(()=>runSculptBatch([jobs[0],jobs[0]]));assert.throws(()=>runSculptBatch(jobs,{maxSteps:101}));assert.deepEqual(v,[[0,0,0],[1,0,0],[0,1,0],[0,0,1]]);console.log('PASS isolated batch, real fit and immutable input');
+
+// MP29a: immutable baseline normal cache must not drift after repeated checks.
+{
+ const base=clone(v),guard=createGeometryGuard(base,f,{maxVertexMoveMm:4,maxVolumeChangeFraction:2});
+ const expected=guard.check(base);
+ assert.equal(expected.ok,true);
+ const moved=clone(base);moved[3][2]=-1;
+ assert.equal(guard.check(moved).reason,'face-orientation-or-area');
+ const collapsed=clone(base);collapsed[3][2]=.1;
+ assert.equal(guard.check(collapsed).reason,'face-orientation-or-area');
+ for(let i=0;i<100;i++){
+   const shift=base.map(p=>[p[0]+i/1000,p[1],p[2]]);
+   assert.equal(guard.check(shift).ok,true);
+   assert.deepEqual(guard.check(base),expected);
+ }
+ base[3][2]=7;
+ assert.deepEqual(guard.check(v),expected);
+ console.log('PASS MP29a cached baseline orientation, area, repeated checks and snapshot isolation');
+}
