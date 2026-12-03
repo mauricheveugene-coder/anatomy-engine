@@ -279,7 +279,7 @@ async function testIK(name,browser){
   // MP86: a stationary press must update the actual 2D overlay before any IK movement.
   const feedback=()=>page.evaluate(()=>window.anatomyIKFeedback());
   const noFeedback=()=>page.waitForFunction(()=>window.anatomyIKFeedback().mode===null);
-  const assertColor=async(index,rgb)=>page.waitForFunction(({index,rgb})=>window.ikOverlay.rings[index]?.halo?.startsWith('rgba('+rgb+','),{index,rgb});
+  const assertColor=async(index,rgb)=>page.waitForFunction(({index,rgb})=>(()=>{const halo=window.ikOverlay.rings[index]?.halo||'';return halo.startsWith('rgba('+rgb+',')&&Number(halo.slice(halo.lastIndexOf(',')+1,-1))>=.4;})(),{index,rgb});
   const layout=await overlay(),grip=layout.rings[7];
   await page.mouse.move(grip.x,grip.y);await page.mouse.down();
   assert.equal((await feedback()).mode,'move');
@@ -311,6 +311,15 @@ async function testIK(name,browser){
     assert(specs.every(m=>m.value>=m.lo&&m.value<=m.hi),'shoulder constraints retained');
   }
   await resetDistal();
+  if(cdp){
+    const p=(await overlay()).dots[4],old=await page.evaluate(()=>window.anatomyShoulderIK()[0].angles[1]);
+    await touch('touchStart',{x:p.x,y:p.y,id:1});
+    assert.equal((await feedback()).shoulder,0,'touch captures shoulder');
+    await touch('touchMove',{x:p.x,y:p.y-20,id:1});
+    await touch('touchEnd');await settled();await noFeedback();
+    assert(await page.evaluate(v=>window.anatomyShoulderIK()[0].angles[1]>v+5,old),'touch moves shoulder');
+    await resetDistal();
+  }
   console.log('MP86_ACTIVE_IK_PASS '+name);
   const pointerEvents=await page.evaluate(()=>window.ikPointerEvents);
   assert(pointerEvents.some(e=>e.type==='gotpointercapture'&&e.pointerType===(cdp?'touch':'mouse')));
