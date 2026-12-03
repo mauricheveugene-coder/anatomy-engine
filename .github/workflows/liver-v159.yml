@@ -1,4 +1,4 @@
-name: Liver V161.1 material and topology regression
+name: Liver V162 material and topology regression
 on:
   pull_request:
     branches: [main]
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hepatic-v1611-renders
+          name: hepatic-v162-renders
           path: hepatic-renders/
