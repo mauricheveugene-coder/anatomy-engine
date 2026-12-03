@@ -39,7 +39,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     assert(report.start.scene.includes('skeleton:v18'));assert.equal(await diff.getAttribute('aria-pressed'),'true');
     if(enabled){
      const x=report.start.sculpt;
-     assert(x&&x.status==='ready');assert.equal(x.rows.length,206);
+     assert(x&&x.status==='ready');assert.equal(x.rows.length,206);assert.equal(x.body20ReferenceCount,2);
      assert.equal(new Set(x.rows.map(r=>r.label)).size,206);
      assert(x.rows.every(r=>Number.isFinite(r.wallMs)&&r.wallMs>=0&&r.vertices>0&&r.triangles>0));
      assert.equal(x.rows.reduce((a,r)=>a+r.vertices,0),x.vertices);
