@@ -67,6 +67,102 @@ function body2Normals(label,packed,ix){
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)if(out.packed[i*6+k]!==packed[i*6+k])return null;
   return {...out,region};
 }
+// Body5: signed relief guard. Preserve possible depressions rather than
+// attempting to classify anatomy. Tolerate small shading noise below 2°.
+function body5ReliefEdge(p,a,b,la,lb){
+  if(!(la>1e-8&&lb>1e-8))return true;
+  const i=a*6,j=b*6,x=p[j]-p[i],y=p[j+1]-p[i+1],z=p[j+2]-p[i+2];
+  const l=Math.hypot(x,y,z),limit=Math.max(.005,.04*l);
+  return l<.05||(x*p[i+3]+y*p[i+4]+z*p[i+5])/la>limit||
+    -(x*p[j+3]+y*p[j+4]+z*p[j+5])/lb>limit;
+}
+async function body5ContactMask(entry,packed,entries,bounds,index,profile,pause=async()=>{}){
+  const n=packed.length/6,mask=new Uint8Array(n),own=bounds[index],m=profile.margin;
+  if(!own||bounds.length!==entries.length||entries[index]!==entry||bounds.some(b=>!b)){mask.fill(1);return mask}
+  const neighbors=bounds.filter((b,i)=>i!==index&&b&&b.lo.every((v,k)=>v-m<=own.hi[k]&&b.hi[k]+m>=own.lo[k]));
+  const span=own.hi.map((v,k)=>v-own.lo[k]);let axis=0;for(let k=1;k<3;k++)if(span[k]>span[axis])axis=k;
+  const elongated=span[axis]>2.5*Math.max(...span.filter((_,k)=>k!==axis));
+  for(let i=0;i<n;i++){
+    const j=i*6,x=packed[j]+entry.anchor[0],y=packed[j+1]+entry.anchor[1],z=packed[j+2]+entry.anchor[2];
+    const q=axis===0?x:axis===1?y:z;
+    if(elongated&&(q<=own.lo[axis]+.27*span[axis]||q>=own.hi[axis]-.27*span[axis]))mask[i]=1;
+    else for(const b of neighbors)if(x>=b.lo[0]-m&&x<=b.hi[0]+m&&y>=b.lo[1]-m&&y<=b.hi[1]+m&&z>=b.lo[2]-m&&z<=b.hi[2]+m){mask[i]=1;break}
+    if((i&255)===255)await pause();
+  }
+  return mask;
+}
+// Body4: exact integer edge ordering in cooperative radix passes. No native
+// full-array sort on the UI thread; one scratch array, no per-edge objects.
+async function body4SortEdges(keys,maxKey,pause=async()=>{}){
+  if(keys.length<2)return keys;
+  const radix=2048,counts=new Uint32Array(radix);
+  let src=keys,dst=new Float64Array(keys.length);
+  for(let place=1;place<=maxKey;place*=radix){
+    counts.fill(0);
+    for(let i=0;i<src.length;i++){
+      counts[Math.floor(src[i]/place)%radix]++;
+      if((i&2047)===2047)await pause();
+    }
+    let offset=0;
+    for(let d=0;d<radix;d++){const count=counts[d];counts[d]=offset;offset+=count;}
+    await pause();
+    for(let i=0;i<src.length;i++){
+      const v=src[i],d=Math.floor(v/place)%radix;dst[counts[d]++]=v;
+      if((i&2047)===2047)await pause();
+    }
+    const tmp=src;src=dst;dst=tmp;
+    await pause();
+  }
+  return src;
+}
+// Body3/4: cooperative, bounded display-only pass. Sorted numeric edge keys
+// avoid the per-edge Map overhead on the dense V38 comparison mesh.
+async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
+  const region=body2Region(label),n=packed.length/6;
+  const report={region,status:'invalid',changed:0,vertices:n};
+  if(!region||!Number.isInteger(n)||n<4||!ix.length||ix.length%3)return report;
+  if(n>160000||ix.length>960000)return {...report,status:'budget'};
+  for(let i=0;i<packed.length;i++){if(!Number.isFinite(packed[i]))return report;if(i%16384===0)await pause();}
+  let keys=new Float64Array(ix.length);const locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
+  const lengths=new Float64Array(n);
+  if(contact){if(contact.length!==n)return report;locked.set(contact);}
+  for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(lengths[i]<=1e-8)locked[i]=1;if(i%2048===0)await pause();}
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(!Number.isInteger(a)||a<0||a>=n||!Number.isInteger(b)||b<0||b>=n||!Number.isInteger(c)||c<0||c>=n)return report;
+    const A=a*6,B=b*6,C=c*6,ux=packed[B]-packed[A],uy=packed[B+1]-packed[A+1],uz=packed[B+2]-packed[A+2],vx=packed[C]-packed[A],vy=packed[C+1]-packed[A+1],vz=packed[C+2]-packed[A+2];
+    if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)<=1e-10)locked[a]=locked[b]=locked[c]=1;
+    keys[i]=Math.min(a,b)*n+Math.max(a,b);keys[i+1]=Math.min(b,c)*n+Math.max(b,c);keys[i+2]=Math.min(c,a)*n+Math.max(c,a);
+    if(i%6144===0)await pause();
+  }
+  keys=await body4SortEdges(keys,n*n-1,pause);
+  const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
+  function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
+  // Protect boundaries, non-manifold and sharp transitions; then dilate one ring.
+  let visits=0;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;i=j;if(++visits%2048===0)await pause();}
+  const ring=locked.slice();visits=0;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;i=j;if(++visits%2048===0)await pause();}
+  visits=0;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;
+    if(j-i===2&&!ring[a]&&!ring[b]&&a!==b){for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k]/lengths[b];sum[b*3+k]+=packed[a*6+3+k]/lengths[a];}degree[a]++;degree[b]++;}
+    i=j;if(++visits%2048===0)await pause();
+  }
+  const out=packed.slice(),cap=Math.cos(2*Math.PI/180);let changed=0,protectedVertices=0;
+  for(let i=0;i<n;i++){
+    if(i%2048===0)await pause();
+    if(ring[i]){protectedVertices++;continue;}if(degree[i]<3)continue;
+    const j=i*6+3,k=i*3,len=lengths[i],a=packed[j]/len,b=packed[j+1]/len,c=packed[j+2]/len;
+    for(const w of [.4,.2,.1,.05]){
+      const x=(1-w)*a+w*sum[k]/degree[i],y=(1-w)*b+w*sum[k+1]/degree[i],z=(1-w)*c+w*sum[k+2]/degree[i],l=Math.hypot(x,y,z);
+      if(!(l>1e-8&&(x*a+y*b+z*c)/l>=cap+1e-8))continue;
+      out[j]=x/l;out[j+1]=y/l;out[j+2]=z/l;
+      if(out[j]!==packed[j]||out[j+1]!==packed[j+1]||out[j+2]!==packed[j+2])changed++;
+      break;
+    }
+  }
+  return {...report,status:changed?'changed':'unchanged',changed,protectedVertices,packed:changed?out:null};
+}
 async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null,diagnostics=null){
   // Face2c: conservative single pass on original cranial vault meshes, in mm.
   const n=packed.length/6;
@@ -87,13 +183,16 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     edge(ids[0],ids[1],f);edge(ids[1],ids[2],f);edge(ids[2],ids[0],f);
     if(i%1536===0)await pause();
   }
+  let edgeVisits=0;
   for(const e of edges.values()){
+    if((++edgeVisits&1023)===0)await pause();
     const {a,b,f}=e;const A=norms[a],B=norms[b];
     if(f.length!==2||!A||!B||dot(A,B)<.984807753||faces[f[0]].area<1e-7||faces[f[1]].area<1e-7||dot(faces[f[0]].nn,faces[f[1]].nn)<.984807753*faces[f[0]].area*faces[f[1]].area)locked[a]=locked[b]=1;
+    if(profile&&body5ReliefEdge(packed,a,b,A?Math.hypot(packed[a*6+3],packed[a*6+4],packed[a*6+5]):0,B?Math.hypot(packed[b*6+3],packed[b*6+4],packed[b*6+5]):0))locked[a]=locked[b]=1;
   }
   if(contact){if(contact.length!==n)return null;for(let i=0;i<n;i++)if(contact[i])locked[i]=1}
   // Two rings protect sutures, foramina, sharp edges and neighboring-bone contacts.
-  let mask=locked.slice();for(let pass=0;pass<2;pass++){const next=mask.slice();for(let i=0;i<n;i++)if(mask[i])for(const j of adj[i])next[j]=1;mask=next;}
+  let mask=locked.slice();for(let pass=0;pass<2;pass++){const next=mask.slice();let visits=0;for(let i=0;i<n;i++){if(mask[i])for(const j of adj[i]){next[j]=1;if((++visits&2047)===0)await pause();}if((i&1023)===0)await pause();}mask=next;}
   // No spatial index or thickness queries if topology/contact protection
   // has already ruled out every candidate. This is common on coarse bone meshes.
   if(diagnostics){diagnostics.vertices=n;diagnostics.locked=mask.reduce((s,v)=>s+v,0);diagnostics.gridReferences=0;}
@@ -386,7 +485,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body2: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body5: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -438,8 +537,17 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
             if(g.state==='changed'){verts=g.packed;audit.changed++;audit.vertices+=g.changed;audit.maxMove=Math.max(audit.maxMove,g.maxMove);}
             else audit.skipped[g.state]=(audit.skipped[g.state]||0)+1;
             body2Eligible++;
-            const refined=body2Normals(e.label,verts,e.ix);
-            if(refined){verts=refined.packed;body2Changed++;body2Vertices+=refined.changed;}
+            // Body5: preserve Body3 shape and contact locks; dense normals only.
+            let normalSlice=performance.now(),normalSpent=0;const stopNormals={};
+            const normalPause=async()=>{const elapsed=performance.now()-normalSlice;if(normalSpent+elapsed>=250||!wanted)throw stopNormals;if(elapsed>=5){normalSpent+=elapsed;await new Promise(r=>setTimeout(r,0));normalSlice=performance.now();}};
+            let refined;
+            try{
+              if(verts.length/6>160000||e.ix.length>960000)refined={status:'budget'};
+              else if(e.label==='Coccyx (reconstruction)')refined={status:'reference'};
+              else{const contact=await body5ContactMask(e,verts,p.entries,bodyBounds,i,BODY3_PROFILES[region],normalPause);refined=await body5Normals(e.label,verts,e.ix,normalPause,contact);await normalPause();}
+            }catch(error){if(error!==stopNormals)throw error;refined={status:'budget'};}
+            audit.normalStatus??={};audit.normalStatus[refined.status]=(audit.normalStatus[refined.status]||0)+1;
+            if(refined.packed){verts=refined.packed;body2Changed++;body2Vertices+=refined.changed;}
             await new Promise(r=>setTimeout(r,0));
           }
         }
@@ -477,5 +585,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge};
 })();
