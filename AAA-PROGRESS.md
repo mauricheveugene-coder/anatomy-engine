@@ -305,3 +305,12 @@ Earlier MP87 PWA run 47057436492 / job 144084238562: Chromium passed all lifecyc
 MP88.2 synchronization: merged main 0482f654 (MP86.1 active IK and bilateral shoulder points) into PR #145 without dropping either engine changes. All 11 main engine patch hunks applied exactly; preserved main mobile IK test blob and both journal/cache suffixes. JavaScript syntax checked; combined CI required.
 
 MP87.4 / MP88.2 coordinated integration: preserve both parents, all main CI monitor and report files, exact contact and pose policies. Articular world reference normal packing and group profiling coexist with retained local geometry. Separate combined branch, no defaults changed. Original MP87.4 15/15 checks passed; C20 reference/local packing Chromium 3.032/1.020 ms, WebKit 3.875/1.281 ms, 126224 articular triangles and 546 complete contacts; max position difference 0.000246041 mm. Previous evidence applies only to original head. Add sixth matched mobile browser mode enabling all four opt-in switches, requiring actual compact shader and local transport, exact scoped airway audit and unchanged mesh/contact inventory; full fresh CI required. Physical iPhone FPS unverified.
+
+
+
+## Body 8 — normal kernel synchronization with main (03.12.2026)
+- Base 9881a9c72f43520e48d81982fe16e23a72ec7b75; isolated branch sculpt-body8-main-sync; old audit branch preserved. CI 50 and 51 verified success on 200e639106eefee6132dff735f4632a68ec2a763 and 98601a72e97590226bb77c72a2671fbec4f1d99b. Artifacts 15709331462 and 15709190505. Run 51 median legacy sternum normals 45.416 -> 43.834 ms, 159 regional meshes audited, zero flipped/new degenerate/protected changes in that audit. Old audit branch 172 commits behind main.
+- Port only normal kernel and dense endpoint sorter; preserve current Body20 reference sternum/coccyx and other main geometry/render guards. 60/60 synthetic exact full-result comparisons against base passed; new real-mesh paired audit pinned to current main, four eligible production regions plus separate legacy sternum offline; asserts exact preservation of both reference entries. Cache version incremented. New mandatory CI, compatibility and physical iPhone FPS pending. No new AAA milestone credited. Next: verify current PR checks and repeated measurements; do not merge on pending or failed checks.
+
+
+Combined MP87.4/MP88.2 synchronized again with main 50aa93b3 (Body 8 exact normal kernel, reference protections and audit); retain both versions of the journal and cache suffix. Fresh combined CI required.
