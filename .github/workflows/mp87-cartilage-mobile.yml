@@ -1,5 +1,7 @@
 name: MP87 cartilage mobile acceptance
 on:
+  push:
+    branches: [perf/cartilage-mobile-fast-path]
   pull_request:
     branches: [main]
     paths:
