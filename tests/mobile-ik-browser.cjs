@@ -86,8 +86,15 @@ async function check(browser, name) {
     assert.equal(open.jaw.angle, 30);
     assert.deepEqual(open.jaw.command.shift, [0, -11, -5]);
     assert(open.jaw.condyles.every(c => distance(c.delta, open.jaw.command.shift) < 0.02));
-    assert(open.teeth.filter(t => t.parent !== 102).every(t => distance(t.center, rest.teeth.find(p => p.id === t.id).center) < 0.01));
-    assert(open.teeth.filter(t => t.parent === 102).every(t => distance(t.center, rest.teeth.find(p => p.id === t.id).center) > 1));
+    const lower = open.teeth.filter(t => t.parent === 102), upper = open.teeth.filter(t => t.parent !== 102);
+    assert.equal(lower.length, 14);
+    assert.equal(upper.length, 14);
+    assert(upper.every(t => distance(t.center, rest.teeth.find(p => p.id === t.id).center) < 0.01));
+    assert(lower.every(t => distance(t.center, rest.teeth.find(p => p.id === t.id).center) > 1));
+    const beforeIncisor = rest.teeth.filter(t => t.parent === 102).sort((a, b) => a.center[1] - b.center[1])[0];
+    const incisor = lower.find(t => t.id === beforeIncisor.id);
+    const rotationDisplacement = incisor.center.map((v, k) => v - beforeIncisor.center[k] - open.jaw.condyles[0].delta[k]);
+    assert(Math.hypot(...rotationDisplacement) > 10, 'The lower teeth must rotate as well as translate');
     open.marks.filter(mark => mark.style === 'stroke').forEach((mark, i) => assert(distance([mark.x, mark.y], [rings[i].x, rings[i].y]) < 0.01, 'The camera and rings must stay fixed during a jaw drag'));
 
     await drag(openDot.x, openDot.y, -55, () => window.ikDrawnJawAngle === 0);
