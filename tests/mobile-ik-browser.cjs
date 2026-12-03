@@ -50,11 +50,20 @@ async function check(browser, name) {
         jaw: window.anatomyJaw(), teeth: window.anatomyDental().teeth
       };
     });
+    await page.evaluate(() => {
+      const canvas = document.getElementById('c');
+      window.ikCaptureEvents = [];
+      for (const type of ['gotpointercapture', 'lostpointercapture', 'pointercancel']) {
+        canvas.addEventListener(type, event => window.ikCaptureEvents.push(event.type));
+      }
+    });
     const rest = await snapshot();
     const dot = rest.marks.find(mark => mark.style === 'fill');
     const rings = rest.marks.filter(mark => mark.style === 'stroke');
     assert.equal(rings.length, 11);
-    assert(rings.every(mark => mark.radius === 2.2 || mark.radius === 2.5));
+    assert.equal(rings.filter(mark => Math.abs(mark.radius - 26.4) < 1e-8).length, 8);
+    assert.equal(rings.filter(mark => mark.radius === 30).length, 3);
+    assert.equal(await page.locator('#opacityTrack').getAttribute('aria-valuenow'), '6');
     assert.equal(dot.radius, 3);
 
     const cdp = name === 'chromium' ? await page.context().newCDPSession(page) : null;
@@ -80,6 +89,8 @@ async function check(browser, name) {
       () => window.ikDrawnJawAngle === 30, !!cdp);
     await page.waitForFunction(before => window.anatomyDental().teeth.filter(t => t.parent === 102).every(t =>
       Math.hypot(...t.center.map((v, k) => v - before.find(p => p.id === t.id).center[k])) > 1), rest.teeth);
+    await page.waitForFunction(() => window.ikCaptureEvents.includes('lostpointercapture'));
+    assert((await page.evaluate(() => window.ikCaptureEvents)).includes('gotpointercapture'));
     const open = await snapshot();
     const openDot = open.marks.find(mark => mark.style === 'fill');
     assert(openDot.y > dot.y + 3);
@@ -101,6 +112,15 @@ async function check(browser, name) {
     await page.waitForFunction(before => window.anatomyDental().teeth.every(t =>
       Math.hypot(...t.center.map((v, k) => v - before.find(p => p.id === t.id).center[k])) < 0.01), rest.teeth);
     if (cdp) {
+      await touch('touchStart', [point(dot.x, dot.y)]);
+      await touch('touchMove', [point(dot.x, dot.y + 16)]);
+      await page.waitForFunction(() => window.ikDrawnJawAngle > 0);
+      await touch('touchCancel', []);
+      await page.waitForFunction(() => window.ikCaptureEvents.includes('pointercancel') &&
+        window.ikCaptureEvents.at(-1) === 'lostpointercapture');
+      const cancelled = await snapshot();
+      const cancelledDot = cancelled.marks.find(mark => mark.style === 'fill');
+      await drag(cancelledDot.x, cancelledDot.y, -55, () => window.ikDrawnJawAngle === 0);
       const { left, top, width, height } = rest.canvas;
       const centerX = left + width / 2, centerY = top + height * .48;
       const spread = width * .36;
@@ -120,7 +140,7 @@ async function check(browser, name) {
     const zoomed = await snapshot();
     const zoomDot = zoomed.marks.find(mark => mark.style === 'fill'), head = zoomed.marks[8];
     const overlap = { x: zoomDot.x + (head.x - zoomDot.x) * .3, y: zoomDot.y + (head.y - zoomDot.y) * .3 };
-    assert(distance([overlap.x, overlap.y], [head.x, head.y]) < 34, 'Jaw and head targets must overlap in this fixture');
+    assert(distance([overlap.x, overlap.y], [head.x, head.y]) < head.radius + 9, 'Jaw and head targets must overlap in this fixture');
     assert(distance([overlap.x, overlap.y], [zoomDot.x, zoomDot.y]) <= (cdp ? 22 : 12));
     await drag(overlap.x, overlap.y, 20, () => window.anatomyJaw().angle > 5);
     const overlapOpen = await snapshot();
@@ -149,7 +169,7 @@ async function check(browser, name) {
       window.ikMarks.some(mark => mark.style === 'fill' && mark.color !== before), dot.color);
     const beforeTwist = await snapshot();
     const headRing = beforeTwist.marks[8];
-    await drag(headRing.x + 20, headRing.y, 12, () => Math.abs(window.anatomyJointSpec()[12].m[2].value) > 5);
+    await drag(headRing.x + headRing.radius, headRing.y, 12, () => Math.abs(window.anatomyJointSpec()[12].m[2].value) > 5);
     const twisted = await snapshot();
     assert.equal(twisted.jaw.angle, 0);
     assert(distance([twisted.marks[9].x, twisted.marks[9].y], [beforeTwist.marks[9].x, beforeTwist.marks[9].y]) < .01);

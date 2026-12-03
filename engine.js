@@ -1763,7 +1763,8 @@ for(const type of ['pointercancel','lostpointercapture'])bend.addEventListener(t
 for(const el of [js,motion,document.getElementById('resetView'),c])el.addEventListener(el===c?'pointerdown':el===js||el===motion?'change':'click',cancelBend,true);
 function resetTPose(){resetLigamentTemporal();ikTarget=null;ikDrag=null;pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return; joints.forEach((j,i)=>j.m.forEach((m,k)=>m.value=savedPose[i][k]));syncJoint();applyPose()}
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
-function addIK(id,p,m,twist=null,r=22){ikHandles.push({a:anchor(id,p),m,twist,r});}
+// Ring sizes in CSS pixels. Opacity is configured independently.
+function addIK(id,p,m,twist=null,r=22){ikHandles.push({a:anchor(id,p),m,twist,r:r*1.2});}
 for(const k of [0,3,6,9]){const j=joints[k+2],arm=k%6===0,id=j.ids.find(i=>/third metacarpal|second metatarsal/i.test(bones[i][0]))??j.ids[0];addIK(id,j.p,[...joints[k].m,joints[k+1].m[0]],arm?joints[k+1].m[1]:joints[k].m[2]);if(!arm)footLocks.push({h:ikHandles[ikHandles.length-1],m:[...joints[k].m,joints[k+1].m[0]],target:null});addIK(joints[k].ids[0],joints[k+1].p,joints[k].m.slice(0,2),null);}
 addIK(45,center(45),joints[12].m.slice(0,2),joints[12].m[2],25);
 addIK(199,center(199),pelvis.m.slice(0,2),pelvis.m[2],25);
@@ -1772,7 +1773,6 @@ const jawMotion=joints[13].m[0];
 const jawHandle={a:anchor(102,AnatomyJaw.chin),r:3,twist:null};
 ikHandles.push(jawHandle);
 const jawTravelMm=Math.hypot(...sub(AnatomyJaw.chin,AnatomyJaw.data.pivot))*Math.sin((jawMotion.hi-jawMotion.lo)*Math.PI/180);
-const ikRingScale=.10;
 
 let ikDrag=null,ikQueued=false,ikTarget=null;
 const pelvisHandle=ikHandles[9];
@@ -1794,11 +1794,11 @@ function drawIK(){
    ctx.arc(x,y,h.r,0,Math.PI*2);
    ctx.fillStyle=ink;ctx.fill();continue;
   }
-  ctx.arc(x,y,h.r*ikRingScale,0,Math.PI*2);
-  ctx.lineWidth=7*ikRingScale;ctx.strokeStyle=glow;ctx.stroke();
-  ctx.lineWidth=.75;ctx.strokeStyle=ink;ctx.stroke();
-  if(h.twist){ctx.beginPath();ctx.arc(x,y,(h.r+5)*ikRingScale,-1.1,-.3);ctx.stroke();}
-  const mark=3*ikRingScale;
+  ctx.arc(x,y,h.r,0,Math.PI*2);
+  ctx.lineWidth=7;ctx.strokeStyle=glow;ctx.stroke();
+  ctx.lineWidth=1;ctx.strokeStyle=ink;ctx.stroke();
+  if(h.twist){ctx.beginPath();ctx.arc(x,y,h.r+5,-1.1,-.3);ctx.stroke();}
+  const mark=3;
   ctx.beginPath();ctx.moveTo(x-mark,y);ctx.lineTo(x+mark,y);ctx.moveTo(x,y-mark);ctx.lineTo(x,y+mark);ctx.stroke();
  }
 }
