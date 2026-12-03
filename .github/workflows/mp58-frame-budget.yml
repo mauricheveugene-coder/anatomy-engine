@@ -3,11 +3,15 @@ on:
   push:
     paths:
       - 'engine.js'
+      - 'renderer.js'
+      - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp58-frame-budget.test.cjs'
       - '.github/workflows/mp58-frame-budget.yml'
   pull_request:
     paths:
       - 'engine.js'
+      - 'renderer.js'
+      - 'tests/mp61-gpu-palette.test.cjs'
       - 'tests/mp58-frame-budget.test.cjs'
       - '.github/workflows/mp58-frame-budget.yml'
   workflow_dispatch:
@@ -21,3 +25,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: node --version
       - run: node tests/mp58-frame-budget.test.cjs
+      - run: node tests/mp61-gpu-palette.test.cjs
