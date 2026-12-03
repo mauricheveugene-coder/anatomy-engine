@@ -282,7 +282,7 @@ if(organHepatic.x>3.5&&organHepatic.x<7.5){
 }
 
 if(organHepatic.x>0.5){
- // V162: stable liver capsule reflectance across detail LOD; +8 selects the V161.1 reference.
+ // V162.1: energy-aware capsule shading and smooth tissue normals; +8 pins V161.1.
  float family=organHepatic.x>7.5?organHepatic.x-8.:organHepatic.x;
  bool liverV162=organHepatic.x<1.5;
  vec3 p=organPoint.xyz;
@@ -296,7 +296,9 @@ if(organHepatic.x>0.5){
  if(closeFade>.01)tiny=hepaticNoise(p*24.0+vec3(8.7,4.2,16.9));
  float wet=organHepatic.y;
  float pigment=(low.x-.5)*.47+(mid.x-.5)*.17+(fine.x-.5)*.035*fade;
- vec3 gradient=hepaticViewGrad(mid.yzw*.012+fine.yzw*.031*fade+tiny.yzw*.018*closeFade);
+ // The liver capsule must not inherit generic organ striping or coarse microfolds.
+ if(liverV162)n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));
+ vec3 gradient=hepaticViewGrad(liverV162?(mid.yzw*.009+fine.yzw*.012*fade+tiny.yzw*.005*closeFade):(mid.yzw*.012+fine.yzw*.031*fade+tiny.yzw*.018*closeFade));
  n=normalize(n-(gradient-n*dot(n,gradient)));
  vec3 base=tint;
  if(family<1.5){
@@ -304,7 +306,8 @@ if(organHepatic.x>0.5){
   base=mix(base,vec3(.36,.075,.065),clamp((.26-mid.x)*.46,0.,.11));
  }else if(family<2.5)base=mix(vec3(.25,.29,.075),vec3(.47,.49,.21),clamp(.5+pigment*.7,0.,1.));
  else base=mix(vec3(.59,.40,.32),vec3(.82,.66,.55),clamp(.5+pigment*.65,0.,1.));
- base*=1.+organHepatic.z*(fine.x-.5)*fade;
+ // Keep broad tissue colour; reduce artificial fine pigment on the smooth liver capsule.
+ base*=1.+organHepatic.z*(fine.x-.5)*fade*(liverV162?.25:1.);
  vec3 view=vec3(0.,0.,-1.),keyH=normalize(vec3(-.50,.65,-.88)),fillH=normalize(vec3(.76,.15,-.66)),rimH=normalize(vec3(.15,.80,.52));
  float ndv=max(dot(n,view),0.),ndl=max(dot(n,keyH),0.),ndf=max(dot(n,fillH),0.);
  float nh=max(dot(n,normalize(keyH+view)),0.),nf=max(dot(n,normalize(fillH+view)),0.);
@@ -323,7 +326,11 @@ if(organHepatic.x>0.5){
  float diffuseH=.39+.56*ndl+.16*ndf;
  vec3 rim=base*(.10*max(dot(n,rimH),0.)+.055*fres);
  vec3 lightTint=vec3(1.,.94,.88);
- gl_FragColor=vec4(clamp(base*diffuseH+rim+(broadSpec+coat+wet*fres*.035)*lightTint,0.,1.),1.);
+ // The wet interface reflects part of incident light instead of adding white sheen
+ // on top of an unchanged diffuse layer. Apply to the liver only, at every view angle.
+ float transmitted=liverV162?1.-wet*(.04+.28*pow(1.-ndv,5.)):1.;
+ float edgeCoat=liverV162?wet*fres*.035*max(ndl,ndf):wet*fres*.035;
+ gl_FragColor=vec4(clamp(base*diffuseH*transmitted+rim+(broadSpec+coat+edgeCoat)*lightTint,0.,1.),1.);
  return;
 }
 
