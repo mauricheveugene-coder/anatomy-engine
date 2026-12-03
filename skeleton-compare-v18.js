@@ -223,7 +223,7 @@ async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
   const n=before.length/6;
   if(!Number.isInteger(n)||n<1||before.length!==after.length||ix.length%3||mask&&mask.length!==n)return null;
   let moved=0,normalChanged=0,maxMove=0,sumMove2=0,maxNormalAngle=0,normalSamples=0,protectedChanges=0;
-  let maxAreaChange=0,areaSamples=0,flipped=0,degenerateBefore=0,degenerateAfter=0;
+  let maxAreaChange=0,areaSamples=0,flipped=0,degenerateBefore=0,degenerateAfter=0,newDegenerate=0;
   for(let i=0;i<n;i++){
     const j=i*6;
     for(let k=0;k<6;k++)if(!Number.isFinite(before[j+k])||!Number.isFinite(after[j+k]))return null;
@@ -244,11 +244,30 @@ async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
     if(!Number.isInteger(a)||!Number.isInteger(b)||!Number.isInteger(c)||a<0||b<0||c<0||a>=n||b>=n||c>=n)return null;
     const A=crossAt(before,a*6,b*6,c*6),B=crossAt(after,a*6,b*6,c*6);
     const x=Math.hypot(...A),y=Math.hypot(...B);
-    if(x<=1e-10)degenerateBefore++;if(y<=1e-10)degenerateAfter++;
+    if(x<=1e-10)degenerateBefore++;if(y<=1e-10){degenerateAfter++;if(x>1e-10)newDegenerate++;}
     if(x>1e-10){areaSamples++;maxAreaChange=Math.max(maxAreaChange,Math.abs(y/x-1));if(y>1e-10&&A[0]*B[0]+A[1]*B[1]+A[2]*B[2]<=0)flipped++;}
     if(i%3072===0)await pause();
   }
-  return {vertices:n,triangles:ix.length/3,moved,normalChanged,maxMove,rmsMove:Math.sqrt(sumMove2/n),maxNormalAngle,normalSamples,protectedChanges,maxAreaChange,areaSamples,flipped,degenerateBefore,degenerateAfter};
+  return {vertices:n,triangles:ix.length/3,moved,normalChanged,maxMove,rmsMove:Math.sqrt(sumMove2/n),maxNormalAngle,normalSamples,protectedChanges,maxAreaChange,areaSamples,flipped,degenerateBefore,degenerateAfter,newDegenerate};
+}
+// Body14: independent fail-closed acceptance gate for staged mesh edits.
+// Normal-only candidates need no triangle scan if all positions match exactly.
+async function body14Accept(before,after,ix,pause=async()=>{},mask=null,maxMove=0){
+  if(before.length!==after.length||before.length%6||mask&&mask.length!==before.length/6)return false;
+  for(let i=0;i<before.length;i+=6){
+    if((i%12288)===0)await pause();
+    for(let k=0;k<6;k++)if(!Number.isFinite(before[i+k])||!Number.isFinite(after[i+k])||mask?.[i/6]&&before[i+k]!==after[i+k])return false;
+    if(maxMove===0&&(before[i]!==after[i]||before[i+1]!==after[i+1]||before[i+2]!==after[i+2]))return false;
+    const a=Math.hypot(before[i+3],before[i+4],before[i+5]),b=Math.hypot(after[i+3],after[i+4],after[i+5]);
+    if(before[i+3]!==after[i+3]||before[i+4]!==after[i+4]||before[i+5]!==after[i+5]){
+      if(!(a>1e-8&&Math.abs(b-1)<1e-5))return false;
+      const cos=(before[i+3]*after[i+3]+before[i+4]*after[i+4]+before[i+5]*after[i+5])/(a*b);
+      if(cos<Math.cos(2.001*Math.PI/180))return false;
+    }
+  }
+  if(maxMove===0)return true;
+  const q=await body7MeshAudit(before,after,ix,pause,mask);
+  return !!q&&q.maxMove<=maxMove+.0001&&q.protectedChanges===0&&q.flipped===0&&q.newDegenerate===0&&q.maxAreaChange<=.060001;
 }
 // Body10: scale skull corrections by isolated curvature excess, not global smoothing.
 const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true,selfContact:true});
@@ -696,10 +715,12 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
           let slice=performance.now();const pause=async()=>{if(performance.now()-slice>=7){await new Promise(r=>setTimeout(r,0));slice=performance.now()}};
           const contact=await body9ReliefMask(verts,e.ix,await face2ContactMask(e,p.entries,pause),pause);
           const geometry=await face2Geometry(verts,e.ix,pause,contact,BODY10_SKULL_PROFILE);
-          if(geometry){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
+          const geometryOK=geometry&&await body14Accept(verts,geometry.packed,e.ix,pause,contact,.035);
+          if(geometryOK){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
           const result=face2Normals(verts,e.ix,contact,0.965925826,e.label==='Occipital bone');
-          if(result){verts=result.packed;face2NormalVertices+=result.changed;}
-          if(geometry||result)face2Bones++;
+          const normalOK=result&&await body14Accept(verts,result.packed,e.ix,pause,contact);
+          if(normalOK){verts=result.packed;face2NormalVertices+=result.changed;}
+          if(geometryOK||normalOK)face2Bones++;
           await pause();
         }else if(!e.packed){
           const body=bodyShaftNormals(e.label,verts,e.ix);
@@ -711,7 +732,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
             let slice=performance.now(),spent=0;const budgetStop={};
             const pause=async()=>{const elapsed=performance.now()-slice;if(spent+elapsed>=65||!wanted)throw budgetStop;if(elapsed>=6){spent+=elapsed;await new Promise(r=>setTimeout(r,0));slice=performance.now();}};
             let g;
-            try{g=await body3Geometry(e,verts,p.entries,bodyBounds,i,pause);await pause();}
+            try{g=await body3Geometry(e,verts,p.entries,bodyBounds,i,pause);if(g.packed&&!await body14Accept(verts,g.packed,e.ix,pause,null,BODY3_PROFILES[region].maxMove))g={state:'quality-rejected'};await pause();}
             catch(error){if(error!==budgetStop)throw error;g={state:'budget'};}
             if(g.state==='changed'){verts=g.packed;audit.changed++;audit.vertices+=g.changed;audit.maxMove=Math.max(audit.maxMove,g.maxMove);}
             else audit.skipped[g.state]=(audit.skipped[g.state]||0)+1;
@@ -723,7 +744,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
             try{
               if(verts.length/6>160000||e.ix.length>960000)refined={status:'budget'};
               else if(e.label==='Coccyx (reconstruction)')refined={status:'reference'};
-              else{const contact=await body5ContactMask(e,verts,p.entries,bodyBounds,i,BODY3_PROFILES[region],normalPause);refined=await body5Normals(e.label,verts,e.ix,normalPause,contact);await normalPause();}
+              else{const contact=await body5ContactMask(e,verts,p.entries,bodyBounds,i,BODY3_PROFILES[region],normalPause);refined=await body5Normals(e.label,verts,e.ix,normalPause,contact);if(refined.packed&&!await body14Accept(verts,refined.packed,e.ix,normalPause,contact))refined={status:'quality-rejected'};await normalPause();}
             }catch(error){if(error!==stopNormals)throw error;refined={status:'budget'};}
             audit.normalStatus??={};audit.normalStatus[refined.status]=(audit.normalStatus[refined.status]||0)+1;
             if(refined.status==='changed'){audit.normalEnergy??={before:0,after:0,bones:0};audit.normalEnergy.before+=refined.beforeEnergy;audit.normalEnergy.after+=refined.afterEnergy;audit.normalEnergy.bones++;}
@@ -766,5 +787,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys,body14Accept};
 })();
