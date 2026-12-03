@@ -43,4 +43,21 @@ for(const size of [0,8,24]){
  ck(src.includes('gl_Position=')&&src.includes('light=0.55+0.45*abs(dot(n,'),'MP84 retains projection and light');
  ck(size?src.includes('bonePalette['+size+']'):src.includes('uniform mat4 rigidMatrix;'),'MP84 matrix selection');
 }
+// MP85: compare precomposed Float32 clip/light uniforms against original staged equations.
+let maxClipError=0,maxLightError=0;
+for(let i=0;i<240;i++){
+ const a=i*.147,t=Math.sin(i*.27)*1.2,c=Math.cos(t),s=Math.sin(t),view={a,pitch:Math.sin(i*.31),roll:Math.cos(i*.19),f:.8+(i%13)*.04,s:1+(i%7)*.4,w:390,h:844,mag:1+(i%5)*.6,panX:Math.sin(i)*75,panY:Math.cos(i)*100};
+ const matrix=Float32Array.from([c,s,0,0,-s,c,0,0,0,0,1,0,Math.sin(i)*100,Math.cos(i)*100,40,1]);
+ const pos=[Math.sin(i*.31)*350,Math.cos(i*.13)*220,100+(i%37)*45],norm=[Math.sin(i),Math.cos(i),.3];
+ const transform=(p,w)=>[0,1,2].map(j=>matrix[j]*p[0]+matrix[4+j]*p[1]+matrix[8+j]*p[2]+matrix[12+j]*w);
+ const rotate=p=>{const x=p[0]*Math.cos(view.a)+p[1]*Math.sin(view.a),z=-p[0]*Math.sin(view.a)+p[1]*Math.cos(view.a),y=p[2],qy=y*Math.cos(view.pitch)-z*Math.sin(view.pitch);return [x*Math.cos(view.roll)-qy*Math.sin(view.roll),x*Math.sin(view.roll)+qy*Math.cos(view.roll),y*Math.sin(view.pitch)+z*Math.cos(view.pitch)];};
+ const P=transform(pos,1);P[1]+=100;P[2]-=782.895;const q=rotate(P),n=rotate(transform(norm,0)),reference=[q[0]*view.f*2*view.s/view.w*view.mag+2*view.panX/view.w,(-.88+(q[1]+853.375)*view.f*2*view.s/view.h)*view.mag-2*view.panY/view.h,q[2]*view.f/2200],expectedLight=.55+.45*Math.abs((-.3*n[0]+.5*n[1]-n[2])/Math.hypot(-.3,.5,-1));
+ const {clip,light}=renderer.boneAffineUniforms(renderer.boneAffineCamera(view),matrix);
+ const actual=[0,1,2].map(j=>clip[j]*pos[0]+clip[4+j]*pos[1]+clip[8+j]*pos[2]+clip[12+j]);
+ const actualLight=.55+.45*Math.abs(norm.reduce((v,p,j)=>v+p*light[j],0));
+ const err=Math.max(...actual.map((v,j)=>Math.abs(v-reference[j]))),le=Math.abs(actualLight-expectedLight);
+ maxClipError=Math.max(maxClipError,err);maxLightError=Math.max(maxLightError,le);
+ ck(err<1e-5,'MP85 clip tolerance');ck(le<1e-6,'MP85 light tolerance');ck(clip[3]===0&&clip[7]===0&&clip[11]===0&&clip[15]===1,'MP85 orthographic w');
+}
+console.log('MP85 affine reference errors:',maxClipError,maxLightError);
 console.log('MP61 GPU palette/CPU cache:',checks,'assertions passed');
