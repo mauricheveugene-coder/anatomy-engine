@@ -56,6 +56,27 @@ function mp66SurfaceStore(maxEntries=32){
 }
 let resident=new Map(),retainedGeometry=null;const mp63Seeds=mp63SeedStore(),mp66Surfaces=mp66SurfaceStore();
 function mp60Bounds(mesh){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<mesh.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],mesh[i+k]);max[k]=Math.max(max[k],mesh[i+k]);}return {min,max,size:mesh.length};}
+function mp60Region(b,bounds){
+ const a=(b.A||b.path?.[0]).now,z=(b.B||b.path?.at(-1)).now,pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL','PCL-AL','PCL-PM'].includes(b.id)?14:8);
+ return {min:a.map((x,k)=>Math.min(x,z[k],bounds.min[k])),max:a.map((x,k)=>Math.max(x,z[k],bounds.max[k])),pad};
+}
+// MP71: speculative envelope must contain the entire exact expanded mesh region.
+function mp71Envelope(b){
+ const anchors=[b.A,b.B,b.origin,...(b.path||[]),...(b.nuchalNodes||[])].filter(Boolean).map(a=>a.now);
+ if(!anchors.length||anchors.some(p=>p.length!==3||!p.every(Number.isFinite)))return null;
+ const min=[0,1,2].map(k=>Math.min(...anchors.map(p=>p[k]))),max=[0,1,2].map(k=>Math.max(...anchors.map(p=>p[k])));
+ const pad=Math.max(b.width,b.depth)+Math.abs(b.bow||0)+(['ACL','PCL','PCL-AL','PCL-PM'].includes(b.id)?14:8)+8;
+ return Number.isFinite(pad)?{min,max,pad}:null;
+}
+function mp71Contains(outer,inner){return !!outer&&!!inner&&[0,1,2].every(k=>Number.isFinite(outer.min[k]-outer.pad)&&Number.isFinite(outer.max[k]+outer.pad)&&Number.isFinite(inner.min[k]-inner.pad)&&Number.isFinite(inner.max[k]+inner.pad)&&inner.min[k]-inner.pad>=outer.min[k]-outer.pad&&inner.max[k]+inner.pad<=outer.max[k]+outer.pad);}
+function mp71ExactFields(fields,region){return fields.filter(f=>f.worldBounds&&f.worldBounds.every(([lo,hi],k)=>hi>=region.min[k]-region.pad&&lo<=region.max[k]+region.pad));}
+function mp71Solve(mesh,N,S,fields,report,h){
+ const raw=createLigamentContactPush(fields),push=AnatomyLigaments.contactQueryScope(raw);
+ let out=mesh;
+ if(fields.length){out=AnatomyLigaments.autoContactPacked(mesh,N,S,push,report);if(!report.after?.unknownSamples&&(out!==mesh||h.previous))out=AnatomyLigaments.stabilizeContactPacked(mesh,out,N,S,push,h,report);}else{report.status='no-local-fields';h.previous=null;}
+ report.sharedQueryCache=push.contactScopeStats();
+ return {mesh:out instanceof Float32Array?out:new Float32Array(out),report,history:h.previous&&!report.after?.unknownSamples?h:null};
+}
 self.onmessage=({data:m})=>{
  try{
   if(m.kind==='discardGeometry'){if(retainedGeometry?.id===m.geometryId)retainedGeometry=null;return;}
@@ -73,7 +94,20 @@ self.onmessage=({data:m})=>{
    if(mesh.length!==2*(N+1)*S*18||!mesh.every(Number.isFinite))throw Error('Invalid generated ligament mesh');
    const surfaceIds=surfacePlan?.commit();
    const footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
-   if(m.retainMesh){const cached=m.seedLimit>0&&mp63Seeds.put(m.id,mesh,N,S,m.seedLimit);retainedGeometry={id:m.id,mesh,N,S,cached};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints,seedId:cached?m.id:null,seedIds:mp63Seeds.ids(),surfaceIds});}else self.postMessage({id:m.id,mesh,footprints,surfaceIds},[mesh.buffer]);return;
+   if(m.retainMesh){
+    const cached=m.seedLimit>0&&mp63Seeds.put(m.id,mesh,N,S,m.seedLimit),bounds=mp60Bounds(mesh),metadata={id:m.id,bounds,footprints,seedId:cached?m.id:null,seedIds:mp63Seeds.ids(),surfaceIds};
+    retainedGeometry={id:m.id,mesh,N,S,cached};
+    if(m.fusion){
+     const {fields,next}=mp53WorkerFields(m.fusion,resident);resident=next;
+     const region=mp60Region(b,bounds);
+     if(mp71Contains(m.fusion.envelope,region)){
+      const exact=mp71ExactFields(fields,region),report={...m.fusion.report,nearFields:exact.length};
+      const result=mp71Solve(mode==='study'?mesh.slice():Array.from(mesh),N,S,exact,report,m.fusion.history||{});
+      retainedGeometry=null;self.postMessage({...metadata,...result,fused:true},[result.mesh.buffer]);return;
+     }
+    }
+    self.postMessage(metadata);
+   }else self.postMessage({id:m.id,mesh,footprints,surfaceIds},[mesh.buffer]);return;
   }
   const lease=retainedGeometry;retainedGeometry=null;
   const seed=m.seedId!==undefined?mp63Seeds.get(m.seedId,m.N,m.S):null;
@@ -82,11 +116,7 @@ self.onmessage=({data:m})=>{
   // Preserve the original Array solver arithmetic; quantize only for GPU packing.
   const mesh=m.arrayInput?Array.from(input):(seed||lease?.cached&&input===lease.mesh)?input.slice():input;
   const {fields,next}=mp53WorkerFields(m,resident);resident=next;
-  const raw=createLigamentContactPush(fields),push=AnatomyLigaments.contactQueryScope(raw),report=m.report,h=m.history||{};
-  let out=mesh;
-  if(fields.length){out=AnatomyLigaments.autoContactPacked(mesh,m.N,m.S,push,report);if(!report.after?.unknownSamples&&(out!==mesh||h.previous))out=AnatomyLigaments.stabilizeContactPacked(mesh,out,m.N,m.S,push,h,report);}else{report.status='no-local-fields';h.previous=null;}
-  report.sharedQueryCache=push.contactScopeStats();
-  const packed=out instanceof Float32Array?out:new Float32Array(out);
-  self.postMessage({id:m.id,mesh:packed,report,history:h.previous&&!report.after?.unknownSamples?h:null},[packed.buffer]);
+  const result=mp71Solve(mesh,m.N,m.S,fields,m.report,m.history||{});
+  self.postMessage({id:m.id,...result},[result.mesh.buffer]);
  }catch(error){self.postMessage({id:m?.id,error:String(error.message||error)});}
 };
