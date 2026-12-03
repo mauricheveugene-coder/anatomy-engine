@@ -1079,7 +1079,7 @@ const mp27Kinds=['costal','disc','nasal','labrum','meniscus','c16','pubic','arti
 function mp27RegionBuffer(kind){switch(kind){case 'costal':return cartilageBuffer;case 'disc':return discBuffer;case 'nasal':return nasalBuffer;case 'labrum':return labrumBuffer;case 'meniscus':return meniscusBuffer;case 'c16':return c16Buffer;case 'pubic':return pubicBuffer;case 'articular':return articularBuffer;default:throw Error('Unknown cartilage buffer');}}
 function mp27RegionVisible(kind){return showCartilage&&(kind==='c16'?(cartilageHas('temporomandibular')||cartilageHas('sternoclavicular')):kind==='pubic'?cartilageHas('pubic-symphysis'):kind==='articular'?cartilageArticular():cartilageHas(kind));}
 function mp27RegionBytes(kind){const cache=mp24bCaches[kind];return {cpu:kind==='articular'?(articularPacked?.byteLength||0):(cache?.data?.byteLength||0),gpu:(c20BufferLengths.get(mp27RegionBuffer(kind))||0)*4};}
-function mp27ReleaseRegion(kind){if(mp27RegionVisible(kind)||gl.isContextLost())return 0;const b=mp27RegionBytes(kind);if(!b.cpu&&!b.gpu)return 0;mp11EmptyBuffer(mp27RegionBuffer(kind));switch(kind){case 'costal':mp24bCaches.costal={};cartilageCount=0;cartilageDirty=true;break;case 'disc':mp24bCaches.disc={};discCount=0;discDirty=true;break;case 'nasal':nasalCount=0;nasalDirty=true;break;case 'labrum':labrumCount=0;labrumDirty=true;break;case 'meniscus':meniscusCount=0;meniscusDirty=true;break;case 'c16':c16Count=0;c16Dirty=true;break;case 'pubic':pubicCount=0;pubicDirty=true;break;case 'articular':articularPacked=null;articularPackedFilter=null;articularCount=0;articularFilterDirty=true;break;}gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);mp27ReleaseStats[kind]++;return b.cpu+b.gpu;}
+function mp27ReleaseRegion(kind){if(mp27RegionVisible(kind)||gl.isContextLost())return 0;const b=mp27RegionBytes(kind);if(!b.cpu&&!b.gpu)return 0;mp11EmptyBuffer(mp27RegionBuffer(kind));switch(kind){case 'costal':mp24bCaches.costal={};cartilageCount=0;cartilageDirty=true;break;case 'disc':mp50Disc.discard();mp24bCaches.disc={};discCount=0;discDirty=true;break;case 'nasal':nasalCount=0;nasalDirty=true;break;case 'labrum':labrumCount=0;labrumDirty=true;break;case 'meniscus':meniscusCount=0;meniscusDirty=true;break;case 'c16':c16Count=0;c16Dirty=true;break;case 'pubic':pubicCount=0;pubicDirty=true;break;case 'articular':articularPacked=null;articularPackedFilter=null;articularCount=0;articularFilterDirty=true;break;}gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);mp27ReleaseStats[kind]++;return b.cpu+b.gpu;}
 function mp27ObserveRegions(){for(const kind of mp27Kinds)mp11.observe('cartilage:'+kind,()=>mp27RegionVisible(kind),()=>{const b=mp27RegionBytes(kind);return b.cpu+b.gpu>0;},()=>mp27ReleaseRegion(kind));}
 function mp11Observe(){if(!mp11)return;mp27ObserveRegions();mp11.observe('muscles',()=>showMuscles,()=>{const b=mp11MuscleBytes();return b.cpu+b.gpu>0;},mp11ReleaseMuscles);mp11.observe('ligaments',()=>showJoints,()=>{const b=mp11LigamentBytes();return b.cpu+b.gpu>0;},mp11ReleaseLigaments);}
 // MP45a: shared soft budget; existing idle timers remain a fallback.
@@ -1231,6 +1231,49 @@ function mp48CheckContacts(){
 window.anatomyLocalContacts=()=>({enabled:mp48Enabled,...mp48Contacts.stats(),scope:'four deterministic cartilage contact layers; field residency and explicit filter invalidations retained'});
 const mp24bCaches={costal:{},disc:{}};const mp44Enabled=c20Enabled&&!c20TestMode&&typeof AnatomyRenderer.packedFrameDependenciesMatch==='function'&&new URLSearchParams(location.search).get('frameDependencies')!=='0';const mp44Stats={costal:{reused:0,invalidated:0},disc:{reused:0,invalidated:0}};function mp44CheckDependencies(){if(!cartilageDirty){const same=AnatomyRenderer.packedFrameDependenciesMatch(cartilageMeshes,mp24bCaches.costal);cartilageDirty=!same;mp44Stats.costal[same?'reused':'invalidated']++;}if(!discDirty){const same=AnatomyRenderer.packedFrameDependenciesMatch(discs,mp24bCaches.disc);discDirty=!same;mp44Stats.disc[same?'reused':'invalidated']++;}}window.anatomyFrameDependencies=()=>({enabled:mp44Enabled,costal:{...mp44Stats.costal},disc:{...mp44Stats.disc},scope:'exact two-frame elastic cartilage dependencies; contact systems unchanged'});const mp24bStats={costal:{updated:0,reused:0,skippedUploads:0},disc:{updated:0,reused:0,skippedUploads:0}};
 function mp24bPack(meshes,cache,build,stats){const reset=!cache.meshes||cache.meshes.length!==meshes.length||meshes.some((m,i)=>m!==cache.meshes[i]||m.tri.length*6!==cache.lengths[i]);if(reset){cache.meshes=meshes.slice();cache.lengths=meshes.map(m=>m.tri.length*6);cache.data=new Float32Array(cache.lengths.reduce((a,b)=>a+b,0));cache.keys=new Array(meshes.length);}const ranges=[];let offset=0;for(let i=0;i<meshes.length;i++){const m=meshes[i],length=cache.lengths[i],key=m.frames.flatMap(frame=>frame.flatMap(a=>a.now));const prior=cache.keys[i];if(!prior||prior.length!==key.length||key.some((v,j)=>!Object.is(v,prior[j]))){const data=build([m]);if(data.length!==length)throw Error('MP24b packed mesh size mismatch');cache.data.set(data,offset);cache.keys[i]=key;if(length)ranges.push({start:offset,end:offset+length});stats.updated++;}else stats.reused++;offset+=length;}if(!reset&&!ranges.length)stats.skippedUploads++;return {data:cache.data,ranges:reset?null:ranges,changed:reset||ranges.length>0};}
+// MP50c: one in-flight disc job, latest exact pose wins, no stale GPU upload.
+function mp50DiscJobs({factory,notify,schedule,cancel,timeout=5000}){
+ let worker=null,active=null,ready=null,serial=0,disabled=false,registered=null;
+ const stats={submitted:0,completed:0,accepted:0,discarded:0,failures:0,transferredBytes:0};
+ const keys=meshes=>meshes.map(m=>m.frames.flatMap(frame=>frame.flatMap(a=>a.now)));
+ const equal=(a,b)=>a.length===b.length&&a.every((q,i)=>q.length===b[i].length&&q.every((x,j)=>Object.is(x,b[i][j])));
+ const sameModels=(a,b)=>!!a&&a.length===b.length&&a.every((m,i)=>m===b[i]);
+ function fail(){disabled=true;stats.failures++;if(active)cancel(active.timer);active=null;ready=null;if(worker){worker.terminate();worker=null;}notify();}
+ function request(meshes){
+  if(disabled||active||!meshes.length)return;
+  try{
+   if(!worker){worker=factory();const instance=worker;worker.onerror=worker.onmessageerror=()=>{if(worker===instance)fail();};worker.onmessage=({data:m})=>{
+    if(worker!==instance||!active||m.id!==active.id)return;
+    const job=active;cancel(job.timer);active=null;
+    if(m.error||!Array.isArray(m.results)||m.results.length!==job.meshes.length||m.results.some((q,i)=>!(q.data instanceof Float32Array)||q.data.length!==job.meshes[i].tri.length*6||!(q.pos instanceof Float32Array)||q.pos.length!==job.meshes[i].pos.length||!Number.isFinite(q.ratio)||!Number.isFinite(q.restVolume))){fail();return;}
+    stats.completed++;stats.transferredBytes+=m.results.reduce((n,q)=>n+q.data.byteLength+q.pos.byteLength,0);ready={...job,results:m.results};notify();
+   };}
+   const id=++serial,meshList=meshes.slice(),snapshot=keys(meshes),models=sameModels(registered,meshes)?undefined:meshes.map(m=>({v:m.v,tri:m.tri}));
+   active={id,meshes:meshList,keys:snapshot,timer:schedule(()=>{if(active?.id===id)fail();},timeout)};
+   worker.postMessage({kind:'solve',id,keys:snapshot,models});registered=meshList;stats.submitted++;
+  }catch{fail();}
+ }
+ function take(meshes){
+  if(!ready)return null;const q=ready;ready=null;
+  if(!sameModels(q.meshes,meshes)||!equal(q.keys,keys(meshes))){stats.discarded++;return null;}
+  stats.accepted++;return q;
+ }
+ function discard(){if(ready){ready=null;stats.discarded++;}}
+ return {request,take,discard,disabled:()=>disabled,stats:()=>({...stats,disabled,active:!!active,ready:!!ready})};
+}
+
+const mp50DiscEnabled=mp44Enabled&&typeof Worker==='function'&&rigidParams.get('discWorker')==='1';
+const mp50Disc=mp50DiscJobs({factory:()=>new Worker('./disc-physics-worker.js'),notify:render,schedule:setTimeout,cancel:clearTimeout});
+window.anatomyDiscWorker=()=>({enabled:mp50DiscEnabled,...mp50Disc.stats(),policy:'exact pose only; pending discs not drawn'});
+function mp50DrawDiscs(){
+ if(!mp50DiscEnabled||mp50Disc.disabled())return false;
+ if(!discDirty)return true;
+ const q=mp50Disc.take(discs);
+ if(!q){mp50Disc.request(discs);return true;}
+ const lengths=discs.map(m=>m.tri.length*6),data=new Float32Array(lengths.reduce((n,k)=>n+k,0));let offset=0;
+ for(let i=0;i<discs.length;i++){const m=discs[i],r=q.results[i];data.set(r.data,offset);offset+=r.data.length;m.pos.set(r.pos);m.ratio=r.ratio;m.restVolume=r.restVolume;}
+ mp24bCaches.disc={meshes:discs.slice(),lengths,data,keys:q.keys};c20Upload(discBuffer,data);discCount=data.length/6;discDirty=false;mp24bStats.disc.updated+=discs.length;return true;
+}
 function mp24bUpload(buffer,meshes,kind,build){const q=mp24bPack(meshes,mp24bCaches[kind],build,mp24bStats[kind]);if(q.changed)c20Upload(buffer,q.data,q.ranges);return q.data.length/6;}
 function frameNow(f){return [f[0].now,...f.slice(1).map(a=>a.now.map((v,k)=>v-f[0].now[k]))];}
 let articularPacked=null,articularPackedFilter=null,c20ArticularPose=-1,c20ArticularFields=-1,c20ArticularActive=true,c20ArticularIdleHits=0;
@@ -1263,7 +1306,7 @@ function drawCartilage(){drawEars();if(nasalMeshes.length&&(cartilageHas('nasal'
  if(articularMeshes.length&&cartilageArticular()){const {data,active,ranges}=articularVertices();gl.bindBuffer(gl.ARRAY_BUFFER,articularBuffer);if(data){c20Upload(articularBuffer,data,ranges);articularCount=data.length/6;}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(articularBuffer,articularCount,'cartilage');if(active)render();}
  if(c16Discs.length&&(cartilageHas('temporomandibular')||cartilageHas('sternoclavicular'))){gl.bindBuffer(gl.ARRAY_BUFFER,c16Buffer);if(c16Dirty){prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));const sample=(id,p)=>{const f=fields.get(id);if(!f)return null;if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));};const parts=c16Discs.filter(s=>cartilageHas(s.mesh.joint)).map(s=>AnatomyC16Discs.vertices(s,joints[13].m[0].value,sample)),data=new Float32Array(parts.reduce((n,a)=>n+a.length,0));let offset=0;for(const a of parts){data.set(a,offset);offset+=a.length;}c20Upload(c16Buffer,data);c16Count=data.length/6;c16Dirty=false;mp48Record('c16');c16Revision++;c16RenderedPose=joints.map(j=>j.m.map(m=>m.value));}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(c16Buffer,c16Count,'cartilage');}
  if(pubic&&(cartilageHas('pubic-symphysis'))){gl.bindBuffer(gl.ARRAY_BUFFER,pubicBuffer);if(pubicDirty){prepareSdfContact();const fields=new Map(shoulderFields.filter(f=>f.id===0||f.id===101).map(f=>[f.id,f]));const v=AnatomyPubicDisc.vertices(pubic,(id,p)=>{const f=fields.get(id);if(!f)return null;if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));});c20Upload(pubicBuffer,v);pubicCount=v.length/6;pubicDirty=false;mp48Record('pubic');}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(pubicBuffer,pubicCount,'cartilage');}
- if(discs.length&&(cartilageHas('disc'))){gl.bindBuffer(gl.ARRAY_BUFFER,discBuffer);if(discDirty){discCount=c20Enabled?mp24bUpload(discBuffer,discs,'disc',m=>AnatomyDiscs.vertices(m)):(()=>{const data=AnatomyDiscs.vertices(discs);c20Upload(discBuffer,data);return data.length/6;})();discDirty=false;}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(discBuffer,discCount,'cartilage');}
+ if(discs.length&&(cartilageHas('disc'))){gl.bindBuffer(gl.ARRAY_BUFFER,discBuffer);if(discDirty&&!mp50DrawDiscs()){discCount=c20Enabled?mp24bUpload(discBuffer,discs,'disc',m=>AnatomyDiscs.vertices(m)):(()=>{const data=AnatomyDiscs.vertices(discs);c20Upload(discBuffer,data);return data.length/6;})();discDirty=false;}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);if(!discDirty)c20DrawDynamic(discBuffer,discCount,'cartilage');}
  if(labra.length&&(cartilageHas('labrum'))){gl.bindBuffer(gl.ARRAY_BUFFER,labrumBuffer);if(labrumDirty){prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));const data=AnatomyLabrum.vertices(labra,{frame:id=>frameNow(articularFrames.get(id)),field:id=>fields.get(id),push:sdfPush,sample:(f,p)=>{if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));}});c20Upload(labrumBuffer,data);labrumCount=data.length/6;labrumDirty=false;mp48Record('labrum');}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(labrumBuffer,labrumCount,'cartilage');}
  if(menisci.length&&(cartilageHas('meniscus'))){gl.bindBuffer(gl.ARRAY_BUFFER,meniscusBuffer);if(meniscusDirty){prepareSdfContact();const fields=new Map(shoulderFields.map(f=>[f.id,f]));const data=AnatomyMeniscus.vertices(menisci,{frame:id=>frameNow(articularFrames.get(id)),field:id=>fields.get(id),push:sdfPush,sample:(f,p)=>{if(!sdfContainsWorld(f,...p))return 100;const q=p.map((x,k)=>x-f.contactOrigin[k]);return sdfSample(f,...f.contactAxes.map(a=>a.reduce((v,x,k)=>v+x*q[k],0)));},flexion:id=>joints[id===95?4:10].m[0].value});c20Upload(meniscusBuffer,data);meniscusCount=data.length/6;meniscusDirty=false;mp48Record('meniscus');}bindOffset(0);gl.uniform3f(tint,.25,.68,.82);c20DrawDynamic(meniscusBuffer,meniscusCount,'cartilage');}
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);}
