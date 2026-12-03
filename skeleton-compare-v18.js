@@ -67,7 +67,31 @@ function body2Normals(label,packed,ix){
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)if(out.packed[i*6+k]!==packed[i*6+k])return null;
   return {...out,region};
 }
-// Body3: cooperative, bounded display-only pass. Sorted numeric edge keys
+// Body4: exact integer edge ordering in cooperative radix passes. No native
+// full-array sort on the UI thread; one scratch array, no per-edge objects.
+async function body4SortEdges(keys,maxKey,pause=async()=>{}){
+  if(keys.length<2)return keys;
+  const radix=2048,counts=new Uint32Array(radix);
+  let src=keys,dst=new Float64Array(keys.length);
+  for(let place=1;place<=maxKey;place*=radix){
+    counts.fill(0);
+    for(let i=0;i<src.length;i++){
+      counts[Math.floor(src[i]/place)%radix]++;
+      if((i&2047)===2047)await pause();
+    }
+    let offset=0;
+    for(let d=0;d<radix;d++){const count=counts[d];counts[d]=offset;offset+=count;}
+    await pause();
+    for(let i=0;i<src.length;i++){
+      const v=src[i],d=Math.floor(v/place)%radix;dst[counts[d]++]=v;
+      if((i&2047)===2047)await pause();
+    }
+    const tmp=src;src=dst;dst=tmp;
+    await pause();
+  }
+  return src;
+}
+// Body3/4: cooperative, bounded display-only pass. Sorted numeric edge keys
 // avoid the per-edge Map overhead on the dense V38 comparison mesh.
 async function body3Normals(label,packed,ix,pause=async()=>{}){
   const region=body2Region(label),n=packed.length/6;
@@ -75,27 +99,27 @@ async function body3Normals(label,packed,ix,pause=async()=>{}){
   if(!region||!Number.isInteger(n)||n<4||!ix.length||ix.length%3)return report;
   if(n>160000||ix.length>960000)return {...report,status:'budget'};
   for(let i=0;i<packed.length;i++){if(!Number.isFinite(packed[i]))return report;if(i%16384===0)await pause();}
-  const keys=new Float64Array(ix.length),locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
+  let keys=new Float64Array(ix.length);const locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
   const lengths=new Float64Array(n);
   for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(lengths[i]<=1e-8)locked[i]=1;if(i%2048===0)await pause();}
   for(let i=0;i<ix.length;i+=3){
     const a=ix[i],b=ix[i+1],c=ix[i+2];
-    if(![a,b,c].every(j=>Number.isInteger(j)&&j>=0&&j<n))return report;
+    if(!Number.isInteger(a)||a<0||a>=n||!Number.isInteger(b)||b<0||b>=n||!Number.isInteger(c)||c<0||c>=n)return report;
     const A=a*6,B=b*6,C=c*6,ux=packed[B]-packed[A],uy=packed[B+1]-packed[A+1],uz=packed[B+2]-packed[A+2],vx=packed[C]-packed[A],vy=packed[C+1]-packed[A+1],vz=packed[C+2]-packed[A+2];
     if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)<=1e-10)locked[a]=locked[b]=locked[c]=1;
     keys[i]=Math.min(a,b)*n+Math.max(a,b);keys[i+1]=Math.min(b,c)*n+Math.max(b,c);keys[i+2]=Math.min(c,a)*n+Math.max(c,a);
     if(i%6144===0)await pause();
   }
-  await pause();keys.sort();await pause();
+  keys=await body4SortEdges(keys,n*n-1,pause);
   const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
   function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
   // Protect boundaries, non-manifold and sharp transitions; then dilate one ring.
   let visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i])j++;const a=Math.floor(keys[i]/n),b=keys[i]%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit))locked[a]=locked[b]=1;i=j;if(++visits%2048===0)await pause();}
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit))locked[a]=locked[b]=1;i=j;if(++visits%2048===0)await pause();}
   const ring=locked.slice();visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i])j++;const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;i=j;if(++visits%2048===0)await pause();}
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;i=j;if(++visits%2048===0)await pause();}
   visits=0;
-  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i])j++;const a=Math.floor(keys[i]/n),b=keys[i]%n;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const a=Math.floor(keys[i]/n),b=keys[i]%n;
     if(j-i===2&&!ring[a]&&!ring[b]&&a!==b){for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k]/lengths[b];sum[b*3+k]+=packed[a*6+3+k]/lengths[a];}degree[a]++;degree[b]++;}
     i=j;if(++visits%2048===0)await pause();
   }
@@ -377,7 +401,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Eligible?' · Body3: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали · пропуск '+(ready.body3Audit.budget+ready.body3Audit.invalid):'');
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Eligible?' · Body4: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали · пропуск '+(ready.body3Audit.budget+ready.body3Audit.invalid):'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -460,5 +484,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original'};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Normals};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Normals,body4SortEdges};
 })();
