@@ -1,11 +1,11 @@
-/* Skeleton 18 — display-only comparison, independent of production geometry.
+/* Skeleton 38 — display-only comparison, independent of production geometry.
    BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
    https://creativecommons.org/licenses/by/4.0/
-   V18 derived experimental LOD, not clinical or collision geometry. */
+   V38 derived experimental LOD, not clinical or collision geometry. */
 globalThis.AnatomySkeletonCompareV18=(()=>{
 'use strict';
-const PACK_SHAS=new Set(['b4cbb52b644d9f1e0fe1cb5194318e2441855e91dd697a06ae951894b8e4dd88','8912407beaa921cc16ac93f465413b2be2af0a9e39299342985110fd18eaf538']);
-const PACK_BYTES=31051540, TRIANGLES=2056378;
+const PACK_SHAS=new Set(['737e4d5ca415e20ae3edd69e828af38922f62594f6b03c5d7164812978c49c4d']);
+const PACK_BYTES=31052449, TRIANGLES=2056486;
 const SOURCE_IDS=new Set(['55a8d22','c586f87d']);
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join('');
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -29,24 +29,26 @@ function transform(f,pose,anchor,m,t){
   for(let row=0;row<3;row++)t[row]=q[row]+m[row]*d[0]+m[3+row]*d[1]+m[6+row]*d[2];
 }
 async function parsePack(blob,bones,fingerprint){
-  assert(SOURCE_IDS.has(fingerprint),'Скелет приложения изменился: нужна повторная регистрация V18');
-  assert(blob.size===PACK_BYTES,'Выбери файл Skeleton-18-Comparison.aev18');
+  assert(SOURCE_IDS.has(fingerprint),'Скелет приложения изменился: нужна повторная регистрация V38');
+  assert(blob.size===PACK_BYTES,'Выбери файл Skeleton-38-Locked-Candidate.aev38');
   const buffer=await blob.arrayBuffer(),bytes=new Uint8Array(buffer);
-  assert(PACK_SHAS.has(hex(await crypto.subtle.digest('SHA-256',buffer))),'Контрольная сумма V18 не совпадает');
-  assert(new TextDecoder().decode(bytes.subarray(0,8))==='AEV18LOD','Неверный формат');
+  assert(PACK_SHAS.has(hex(await crypto.subtle.digest('SHA-256',buffer))),'Контрольная сумма V38 не совпадает');
+  assert(new TextDecoder().decode(bytes.subarray(0,8))==='AEV38LOD','Неверный формат');
   const len=new DataView(buffer).getUint32(8,true),base=12+len;
-  assert(len>0&&len<200000&&base%4===0&&base<buffer.byteLength,'Неверный заголовок');
+  assert(len>0&&len<200000&&base<buffer.byteLength,'Неверный заголовок');
   const meta=JSON.parse(new TextDecoder().decode(bytes.subarray(12,base)));
-  assert(meta.format==='anatomy-compare-v18'&&meta.revision===18&&meta.units==='mm'&&meta.entries.length===206&&bones.length===206,'Несовместимый скелет');
+  assert(meta.format==='anatomy-compare-v38'&&meta.revision===38&&meta.units==='mm'&&meta.entries.length===206&&bones.length===206,'Несовместимый скелет');
+  // V38 metadata is not 4-byte aligned; copy only its mesh payload into an aligned buffer.
+  const meshBuffer=base%4===0?buffer:buffer.slice(base), meshBase=base%4===0?base:0;
   let nv=0,ni=0;
   const entries=meta.entries.map((e,i)=>{
     assert(e.label===bones[i][0]&&e.id==='bone-'+String(i+1).padStart(3,'0'),'Не совпадает идентификатор кости '+i);
     assert(Array.isArray(e.anchor)&&e.anchor.length===3&&e.anchor.every(Number.isFinite),'Неверная привязка');
     assert(Number.isInteger(e.vertices)&&e.vertices>=3&&e.vertices<500000&&Number.isInteger(e.indices)&&e.indices>=3&&e.indices%3===0,'Размер сетки');
     assert(e.indexType==='uint16'||e.indexType==='uint32','Тип индексов');
-    const off=base+e.vertexOffset,io=base+e.indexOffset,sz=e.indexType==='uint16'?2:4;
-    assert(off>=base&&io>=base&&off%4===0&&io%sz===0&&off+e.vertices*12<=buffer.byteLength&&io+e.indices*sz<=buffer.byteLength,'Границы сетки');
-    const v=new Float32Array(buffer,off,e.vertices*3),ix=sz===2?new Uint16Array(buffer,io,e.indices):new Uint32Array(buffer,io,e.indices);
+    const off=meshBase+e.vertexOffset,io=meshBase+e.indexOffset,sz=e.indexType==='uint16'?2:4;
+    assert(off>=meshBase&&io>=meshBase&&off%4===0&&io%sz===0&&off+e.vertices*12<=meshBuffer.byteLength&&io+e.indices*sz<=meshBuffer.byteLength,'Границы сетки');
+    const v=new Float32Array(meshBuffer,off,e.vertices*3),ix=sz===2?new Uint16Array(meshBuffer,io,e.indices):new Uint32Array(meshBuffer,io,e.indices);
     assert(v.every(n=>Number.isFinite(n)&&Math.abs(n)<3000)&&ix.every(n=>n<e.vertices),'Повреждённая сетка');
     const out={...e,v,ix,baseVertex:nv,firstIndex:ni};nv+=e.vertices;ni+=e.indices;return out;
   });
@@ -74,31 +76,31 @@ function program(gl,original){
     return {p,pos,norm,u:Object.fromEntries(['basis','offset','rot','scale','tilt','twist','factor','camera','tint'].map(k=>[k,gl.getUniformLocation(p,k)]))};
   }catch(e){gl.deleteProgram(p);throw e}finally{for(const s of shaders)gl.deleteShader(s)}
 }
-const db=()=>new Promise((resolve,reject)=>{const r=indexedDB.open('anatomy-skeleton-compare-v18',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Хранилище занято'))});
-async function stored(value){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction('models',value?'readwrite':'readonly'),store=tx.objectStore('models'),r=value?store.put(value,'v18'):store.get('v18');let result;r.onsuccess=()=>{result=r.result};tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Хранилище недоступно'))})}finally{d.close()}}
+const db=()=>new Promise((resolve,reject)=>{const r=indexedDB.open('anatomy-skeleton-compare-v38',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Хранилище занято'))});
+async function stored(value){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction('models',value?'readwrite':'readonly'),store=tx.objectStore('models'),r=value?store.put(value,'v38'):store.get('v38');let result;r.onsuccess=()=>{result=r.result};tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Хранилище недоступно'))})}finally{d.close()}}
 function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
   const style=document.createElement('style');style.textContent='#aeSkeletonCompare18{position:absolute;z-index:11;bottom:7px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;max-width:calc(100% - 78px);pointer-events:none}#aeSkeletonCompare18 .ae-skeleton-tabs{display:flex;gap:2px;padding:3px;border:1px solid rgba(220,220,235,.16);border-radius:18px;background:rgba(38,38,44,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 3px 14px #0005;pointer-events:auto}#aeSkeletonCompare18 button{height:30px;min-height:30px;min-width:76px;padding:0 11px;margin:0;border:0;border-radius:14px;background:transparent;color:#e5e3df;font:600 11px system-ui;white-space:nowrap}#aeSkeletonCompare18 button[aria-pressed=true]{background:#d8b779;color:#171719}#aeSkeletonCompare18 button:disabled{opacity:.55}#aeSkeletonCompare18 output{max-width:100%;padding:2px 6px;border-radius:6px;color:#e6d6ae;background:rgba(27,27,30,.85);font:10px system-ui;text-align:center;overflow-wrap:anywhere;line-height:1.2}#aeSkeletonCompare18 output:empty{display:none}';
   document.head.append(style);
   const el=document.createElement('div');el.id='aeSkeletonCompare18';
   const tabs=document.createElement('div');tabs.className='ae-skeleton-tabs';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Сравнение скелетов');
   const a=document.createElement('button'),b=document.createElement('button'),status=document.createElement('output'),input=document.createElement('input');
-  a.type=b.type='button';a.textContent='Исходный';b.textContent='Skeleton 18';a.title='Исходная модель приложения';b.title='Экспериментальная геометрия V18 — только отображение';
+  a.type=b.type='button';a.textContent='Исходный';b.textContent='Skeleton 38';a.title='Исходная модель приложения';b.title='Экспериментальная геометрия V38 — только отображение';
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
-  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V18';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev18,application/octet-stream';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
+  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,application/octet-stream';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
   let ready=null,active=false,wanted=false,loading=false,cached=null;
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
   const dispose=m=>{if(!m)return;gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo);gl.deleteProgram(m.shader.p)};
   const originalMode=(msg='')=>{wanted=false;active=false;importButton.hidden=true;status.textContent=msg;sync();render()};
   a.onclick=()=>originalMode();
   importButton.onclick=()=>{wanted=true;input.click()};
-  b.onclick=async()=>{if(loading)return;wanted=true;importButton.hidden=true;if(ready){active=true;status.textContent='V18 · только внешний вид';sync();render();return;}loading=true;sync();status.textContent='Загрузка Skeleton 18…';let blob=null;try{await cacheRead;blob=cached;if(!blob){const response=await fetch('./Skeleton-18-Comparison.aev18',{cache:'no-store'});assert(response.ok,'Файл V18 ещё не опубликован');blob=await response.blob();}}catch(error){if(wanted){status.textContent='V18 недоступен на сервере · импортируй файл один раз';importButton.hidden=false;}wanted=false;}finally{loading=false;sync();}if(blob&&wanted)await load(blob,true);};
+  b.onclick=async()=>{if(loading)return;wanted=true;importButton.hidden=true;if(ready){active=true;status.textContent='V38 · только внешний вид';sync();render();return;}loading=true;sync();status.textContent='Загрузка Skeleton 38…';let blob=null;try{await cacheRead;blob=cached;if(!blob){const response=await fetch('./Skeleton-38-Locked-Candidate.aev38',{cache:'no-store'});assert(response.ok,'Файл V38 ещё не опубликован');blob=await response.blob();}}catch(error){if(wanted){status.textContent='V38 недоступен на сервере · импортируй файл один раз';importButton.hidden=false;}wanted=false;}finally{loading=false;sync();}if(blob&&wanted)await load(blob,true);};
   input.onchange=()=>{const file=input.files&&input.files[0];input.value='';if(file)load(file,true);else originalMode()};
   input.addEventListener('cancel',()=>originalMode());
   async function load(blob,persist){
-    if(loading)return;loading=true;sync();status.textContent='Проверка V18…';
+    if(loading)return;loading=true;sync();status.textContent='Проверка V38…';
     let shader=null,vbo=null,ibo=null;
     try{
-      assert(gl.getExtension('OES_element_index_uint'),'Устройство не поддерживает индексные буферы V18');
+      assert(gl.getExtension('OES_element_index_uint'),'Устройство не поддерживает индексные буферы V38');
       const p=await parsePack(blob,bones,fingerprint());assert(!gl.isContextLost(),'WebGL недоступен');
       const frames=bones.map((_,i)=>frame(rest,bones[i][6]*6,i+1<bones.length?bones[i+1][6]*6:rest.length));
       shader=program(gl,original);vbo=gl.createBuffer();ibo=gl.createBuffer();assert(vbo&&ibo,'Недостаточно памяти');
@@ -112,13 +114,13 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
         gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferSubData(gl.ARRAY_BUFFER,e.baseVertex*24,verts);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,e.firstIndex*4,ix);
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
-        if(i%8===7){status.textContent='V18 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
+        if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
       const model={shader,vbo,ibo,frames,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
-      status.textContent=active?'V18 · только внешний вид':'';
-      if(persist)stored(blob).catch(()=>{if(active)status.textContent='V18 · сохранение только в этой сессии'});
-    }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V18: '+(error.message||error)}
+      status.textContent=active?'V38 · только внешний вид':'';
+      if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
+    }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V38: '+(error.message||error)}
     finally{restore();loading=false;sync();render()}
   }
   const cacheRead=stored().then(blob=>{if(blob instanceof Blob&&!cached)cached=blob}).catch(()=>{});
@@ -135,7 +137,7 @@ function create({gl,original,rest,pose,bones,stage,restore,render,fingerprint}){
       gl.uniform2f(u.scale,2*view.s/view.w,2*view.s/view.h);gl.uniform1f(u.factor,view.f);gl.uniform3f(u.camera,view.mag,2*view.panX/view.w,-2*view.panY/view.h);
       for(let i=0;i<entries.length;i++){const e=entries[i];transform(frames[i],pose,e.anchor,m,t);gl.uniformMatrix3fv(u.basis,false,m);gl.uniform3fv(u.offset,t);gl.uniform3fv(u.tint,selection.has(i)?highlight:normal);gl.drawElements(gl.TRIANGLES,e.count,gl.UNSIGNED_INT,e.first*4)}
       return {triangles:TRIANGLES,calls:entries.length};
-    }catch(error){active=false;wanted=false;status.textContent='V18 отключён: '+(error.message||error);sync();gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);return null}
+    }catch(error){active=false;wanted=false;status.textContent='V38 отключён: '+(error.message||error);sync();gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);return null}
     finally{restore()}
   }
   sync();
