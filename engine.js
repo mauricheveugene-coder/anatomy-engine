@@ -782,10 +782,34 @@ window.anatomyLigamentMotionDelta=(a,b)=>{
  }),clinicalValidated:false};
 };
 const ligamentPackedCache=AnatomyLigaments.createPackedCache(),mp9FibreCache=c20Enabled&&typeof AnatomyLigaments.createFibreLevelCache==='function'?AnatomyLigaments.createFibreLevelCache():null;const mp9FibreLevel=b=>mp9FibreCache?mp9FibreCache.get(b):AnatomyLigaments.fibreMaterialLevel(b);
-const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0};
+// MP56: reuse immutable fibre-coordinate templates; bound CPU residency.
+function mp56FibreTemplates(make,limit=4*1024*1024){
+ const cache=new Map();let bytes=0,hits=0,misses=0,evictions=0;
+ function get(spec){const key=JSON.stringify(spec);if(cache.has(key)){const q=cache.get(key);cache.delete(key);cache.set(key,q);hits++;return q;}
+  misses++;const q=make(...spec);if(q.byteLength>limit)return q;
+  while(bytes+q.byteLength>limit&&cache.size){const k=cache.keys().next().value;bytes-=cache.get(k).byteLength;cache.delete(k);evictions++;}
+  cache.set(key,q);bytes+=q.byteLength;return q;
+ }
+ return {get,clear(){cache.clear();bytes=0;},stats:()=>({bytes,hits,misses,evictions,entries:cache.size,limit})};
+}
+// A newly allocated GPU buffer only needs data for ready meshes.
+function mp56UploadLigaments(gl,data,ranges,readyRanges,allocate,pending){
+ let bytes=0,calls=0,fullUploads=0,partialUploads=0,allocations=0;
+ if(allocate&&pending){
+  gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);calls++;allocations++;
+  for(const r of readyRanges){const start=r.first*6,end=start+r.count*6;gl.bufferSubData(gl.ARRAY_BUFFER,start*4,data.subarray(start,end));bytes+=(end-start)*4;calls++;}
+  if(readyRanges.length)partialUploads++;
+ }else if(allocate||ranges.length>32||ranges.reduce((n,r)=>n+r.count*4,0)>data.byteLength*.6){
+  gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);bytes=data.byteLength;calls++;fullUploads++;
+ }else if(ranges.length){
+  for(const r of ranges){gl.bufferSubData(gl.ARRAY_BUFFER,r.start*4,data.subarray(r.start,r.start+r.count));bytes+=r.count*4;calls++;}partialUploads++;
+ }
+ return {bytes,calls,fullUploads,partialUploads,allocations};
+}
+const mp56Fibres=mp56FibreTemplates(AnatomyLigaments.fibreCoordinates);const ligamentTransfer={fullUploads:0,partialUploads:0,uploadCalls:0,uploadedBytes:0,avoidedBytes:0,idleDraws:0,lastRebuilt:0,lastReused:0,allocations:0};
 let ligamentGpuReady=false,mp14LigamentClusters=null;
 const ligamentFibreBuf=gl.createBuffer(),ligamentFibreLoc=gl.getAttribLocation(p,'fibreCoord'),ligamentFibreStrength=u('fibreStrength'),ligamentMaterial=u('ligamentMaterial'),ligamentStrain=u('ligamentStrain');let ligamentFibreKey='',ligamentFibreCount=0,ligamentDrawRuns=[],ligamentStrainRuns=[],ligamentStudyCount=0;
-window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),fibreCache:mp9FibreCache?.stats()||null,sharedContactQueries:{...mp22ContactStats},clearContactCache:mp36ClearContact?.stats()||null,triangles:jointCount/3,fibreVertices:ligamentFibreCount,material:'collagen-v6',overviewDrawRuns:ligamentDrawRuns.length,detailDrawRuns:ligamentStrainRuns.length,studyModels:ligamentStudyCount});
+window.anatomyLigamentPerformance=()=>({...ligamentTransfer,...ligamentPackedCache.stats(),fibreTemplates:mp56Fibres.stats(),fibreCache:mp9FibreCache?.stats()||null,sharedContactQueries:{...mp22ContactStats},clearContactCache:mp36ClearContact?.stats()||null,triangles:jointCount/3,fibreVertices:ligamentFibreCount,material:'collagen-v6',overviewDrawRuns:ligamentDrawRuns.length,detailDrawRuns:ligamentStrainRuns.length,studyModels:ligamentStudyCount});
 const mp28fUniformStats={skeletonWrites:0,skeletonSkipped:0,ligamentWrites:0,ligamentSkipped:0};
 function mp28fDrawLigamentRuns(gl,runs,tint,strain,strength,fibres,detail,stats){let color=null,level=undefined,previousStrength=undefined,levelSet=false,strengthSet=false;for(const r of runs){if(strain!==null){const value=r.level/4;if(!levelSet||!Object.is(level,value)){gl.uniform1f(strain,value);level=value;levelSet=true;stats.ligamentWrites++;}else stats.ligamentSkipped++;}if(color!==r.color){const n=parseInt(r.color.slice(1),16);gl.uniform3f(tint,(n>>16)/255,((n>>8)&255)/255,(n&255)/255);color=r.color;stats.ligamentWrites++;}else stats.ligamentSkipped++;if(fibres){const value=(r.color==='#dfd2bd'?.055:.23)*detail;if(!strengthSet||!Object.is(previousStrength,value)){gl.uniform1f(strength,value);previousStrength=value;strengthSet=true;stats.ligamentWrites++;}else stats.ligamentSkipped++;}gl.drawArrays(gl.TRIANGLES,r.first,r.count);}}
 // MP51: cooperative ligament construction; preserve exact meshes and SDF corrections.
@@ -915,22 +939,16 @@ function drawJoints(){
   const fibreKey=JSON.stringify(entries.map((x,i)=>[x.key,x.size,fibreSpecs[i]]));
   if(fibreKey!==ligamentFibreKey){
    const coords=new Float32Array(data.length/2);let offset=0;
-   for(const spec of fibreSpecs){const part=AnatomyLigaments.fibreCoordinates(...spec);coords.set(part,offset);offset+=part.length;}
+   for(const spec of fibreSpecs){const part=mp56Fibres.get(spec);coords.set(part,offset);offset+=part.length;}
    if(offset!==coords.length)throw Error('Ligament fibre layout mismatch');
    gl.bindBuffer(gl.ARRAY_BUFFER,ligamentFibreBuf);gl.bufferData(gl.ARRAY_BUFFER,coords,gl.STATIC_DRAW);
    ligamentFibreKey=fibreKey;ligamentFibreCount=offset/3;
   }
   ligamentDrawRuns=AnatomyLigaments.fibreDrawRuns(entries,colors);ligamentStrainRuns=AnatomyLigaments.fibreDrawRuns(entries,colors,levels);if(pending){ligamentDrawRuns=mp51ClipRuns(ligamentDrawRuns,readyRanges);ligamentStrainRuns=mp51ClipRuns(ligamentStrainRuns,readyRanges);}
-  const bytes=ranges.reduce((n,r)=>n+r.count*4,0);
   gl.bindBuffer(gl.ARRAY_BUFFER,jointBuf);
-  let uploaded=0;
-  if(!ligamentGpuReady||full||ranges.length>32||bytes>data.byteLength*.6){
-   gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);ligamentGpuReady=true;uploaded=data.byteLength;ligamentTransfer.fullUploads++;ligamentTransfer.uploadCalls++;
-  }else if(ranges.length){
-   for(const r of ranges){gl.bufferSubData(gl.ARRAY_BUFFER,r.start*4,data.subarray(r.start,r.start+r.count));ligamentTransfer.uploadCalls++;}
-   ligamentTransfer.partialUploads++;uploaded=bytes;
-  }
-  ligamentTransfer.uploadedBytes+=uploaded;ligamentTransfer.avoidedBytes+=data.byteLength-uploaded;
+  const transfer=mp56UploadLigaments(gl,data,ranges,readyRanges,!ligamentGpuReady||full,pending);
+  ligamentGpuReady=true;ligamentTransfer.fullUploads+=transfer.fullUploads;ligamentTransfer.partialUploads+=transfer.partialUploads;ligamentTransfer.allocations+=transfer.allocations;ligamentTransfer.uploadCalls+=transfer.calls;
+  ligamentTransfer.uploadedBytes+=transfer.bytes;ligamentTransfer.avoidedBytes+=data.byteLength-transfer.bytes;
   ligamentTransfer.lastRebuilt=rebuilt;ligamentTransfer.lastReused=reused;
   jointCount=data.length/6;jointDirty=pending>0;if(jointDirty&&(!mp54Pool.active()||mp54Pool.ready().length||mp54Pool.free()))mp51Continue();
  }else ligamentTransfer.idleDraws++;
@@ -1177,10 +1195,10 @@ function independentTendon(m,A,B,H,map,phys){return (p,u)=>{const a=phys.proxima
 // MP11: retain source meshes, collision fields and posed tissue, evict only derived render storage.
 const mp11Enabled=c20Enabled&&typeof AnatomyRenderer.layerMemoryManager==='function'&&(!c20TestMode||new URLSearchParams(location.search).get('memoryTrim')==='1'),mp11=mp11Enabled?AnatomyRenderer.layerMemoryManager(setTimeout,clearTimeout,8000):null;
 function mp11MuscleBytes(){return {cpu:(muscleData?.byteLength||0)+(tendonMaskData?.byteLength||0)+mp9TendonBytes,gpu:(c20BufferLengths.get(mbuf)||0)*4+mp11TendonGpuBytes};}
-function mp11LigamentBytes(){return {cpu:ligamentPackedCache.stats().bytes,gpu:(ligamentGpuReady?jointCount*24:0)+ligamentFibreCount*12};}
+function mp11LigamentBytes(){return {cpu:ligamentPackedCache.stats().bytes+mp56Fibres.stats().bytes,gpu:(ligamentGpuReady?jointCount*24:0)+ligamentFibreCount*12};}
 function mp11EmptyBuffer(buffer){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,0,gl.DYNAMIC_DRAW);c20BufferLengths.delete(buffer);c20DynamicClusters.delete(buffer);}
 function mp11ReleaseMuscles(){if(showMuscles||gl.isContextLost())return 0;const b=mp11MuscleBytes();mp11EmptyBuffer(mbuf);mp11EmptyBuffer(tendonMaskBuffer);muscleData=null;tendonMaskData=null;mp9TendonCache=new WeakMap();mp9TendonBytes=0;mp11TendonGpuBytes=0;mp10Layout=null;tendonMaskFilter=null;muscleCount=0;muscleDirty=true;gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);return b.cpu+b.gpu;}
-function mp11ReleaseLigaments(){if(showJoints||gl.isContextLost()||typeof ligamentPackedCache.clear!=='function')return 0;const b=mp11LigamentBytes();mp52Stop();mp11EmptyBuffer(jointBuf);mp11EmptyBuffer(ligamentFibreBuf);ligamentPackedCache.clear();mp48bCache.clear();mp14LigamentClusters=null;ligamentGpuReady=false;ligamentFibreKey='';ligamentFibreCount=0;ligamentDrawRuns=[];ligamentStrainRuns=[];jointCount=0;jointDirty=true;gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);return b.cpu+b.gpu;}
+function mp11ReleaseLigaments(){if(showJoints||gl.isContextLost()||typeof ligamentPackedCache.clear!=='function')return 0;const b=mp11LigamentBytes();mp52Stop();mp11EmptyBuffer(jointBuf);mp11EmptyBuffer(ligamentFibreBuf);ligamentPackedCache.clear();mp56Fibres.clear();mp48bCache.clear();mp14LigamentClusters=null;ligamentGpuReady=false;ligamentFibreKey='';ligamentFibreCount=0;ligamentDrawRuns=[];ligamentStrainRuns=[];jointCount=0;jointDirty=true;gl.bindBuffer(gl.ARRAY_BUFFER,buf);bindOffset(0);return b.cpu+b.gpu;}
 // MP27a: evict only derived render storage, never source meshes or contact state.
 const mp27Kinds=['costal','disc','nasal','labrum','meniscus','c16','pubic','articular'];const mp27ReleaseStats=Object.fromEntries(mp27Kinds.map(k=>[k,0]));
 function mp27RegionBuffer(kind){switch(kind){case 'costal':return cartilageBuffer;case 'disc':return discBuffer;case 'nasal':return nasalBuffer;case 'labrum':return labrumBuffer;case 'meniscus':return meniscusBuffer;case 'c16':return c16Buffer;case 'pubic':return pubicBuffer;case 'articular':return articularBuffer;default:throw Error('Unknown cartilage buffer');}}

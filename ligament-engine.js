@@ -2417,12 +2417,19 @@ function createClearContactCache(limit=8*1024*1024){
 
 function createPackedCache(){
  let data=new Float32Array(0),layout=[],signatures=[],cursor=0,pending=0,readyTriangles=0;
- let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0;
+ let builds=0,hits=0,fullBuilds=0,slices=0,maxSliceMs=0,maxBuildMs=0,layoutReused=0,layoutReusedBytes=0;
  function update(entries,{budgetMs=Infinity,maxBuilds=Infinity,clock=()=>performance.now(),priorityKey=null,skipWaiting=false,maxAttempts=Infinity}={}){
   const seen=new Set(),offsets=[];let total=0;
   for(const e of entries){if(typeof e.key!=='string'||seen.has(e.key)||!Number.isSafeInteger(e.size)||e.size<0||typeof e.signature!=='string'||typeof e.build!=='function')throw Error('Invalid packed ligament entry');seen.add(e.key);offsets.push(total);total+=e.size;}
   const full=entries.length!==layout.length||entries.some((e,i)=>e.key!==layout[i]?.key||e.size!==layout[i]?.size);
-  if(full){data=new Float32Array(total);layout=entries.map(e=>({key:e.key,size:e.size}));signatures=[];cursor=0;fullBuilds++;}
+  if(full){
+   // Relayout is not a pose invalidation. Retain only exact key/size/signature matches.
+   const old=new Map();let at=0;
+   for(let i=0;i<layout.length;i++){old.set(layout[i].key,{offset:at,size:layout[i].size,signature:signatures[i]});at+=layout[i].size;}
+   const next=new Float32Array(total),nextSignatures=[];
+   for(let i=0;i<entries.length;i++){const e=entries[i],q=old.get(e.key);if(!q||q.size!==e.size||q.signature!==e.signature)continue;next.set(data.subarray(q.offset,q.offset+q.size),offsets[i]);nextSignatures[i]=e.signature;layoutReused++;layoutReusedBytes+=e.size*4;}
+   data=next;layout=entries.map(e=>({key:e.key,size:e.size}));signatures=nextSignatures;cursor=0;fullBuilds++;
+  }
   const changed=[];let rebuilt=0,reused=0,visited=0,attempts=0;
   const start=clock(),n=entries.length,priority=priorityKey===null?-1:entries.findIndex(e=>e.key===priorityKey),begin=priority>=0?priority:n?cursor%n:0;
   while(visited<n){
@@ -2444,7 +2451,7 @@ function createPackedCache(){
   builds+=rebuilt;hits+=reused;slices++;maxSliceMs=Math.max(maxSliceMs,clock()-start);
   return {data,full,ranges,rebuilt,reused,pending,readyRanges,readyTriangles};
  }
- return {update,clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs})};
+ return {update,clear(){const bytes=data.byteLength;data=new Float32Array(0);layout=[];signatures=[];cursor=0;pending=0;readyTriangles=0;return bytes;},stats:()=>({builds,hits,fullBuilds,bytes:data.byteLength,entries:layout.length,pending,readyTriangles,slices,maxSliceMs,maxBuildMs,layoutReused,layoutReusedBytes})};
 }
 
 // Geometry-only audit: weld coincident positions for edge checks, without changing the mesh.
