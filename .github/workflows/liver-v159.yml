@@ -1,11 +1,11 @@
-name: Liver V159 material regression
+name: Liver V160 material regression
 on:
   pull_request:
     branches: [main]
     paths:
       - renderer.js
       - abdominal-v50.js
-      - studio/liver-v159.html
+      - studio/liver-v16*.html
       - tests/liver-v159.test.cjs
       - tests/liver-v159-browser.cjs
       - .github/workflows/liver-v159.yml
@@ -14,7 +14,7 @@ on:
     paths:
       - renderer.js
       - abdominal-v50.js
-      - studio/liver-v159.html
+      - studio/liver-v16*.html
       - tests/liver-v159.test.cjs
       - tests/liver-v159-browser.cjs
       - .github/workflows/liver-v159.yml
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hepatic-v159-renders
+          name: hepatic-v160-renders
           path: hepatic-renders/

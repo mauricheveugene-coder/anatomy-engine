@@ -1,0 +1,3 @@
+# Liver V160 — optical surface candidate
+
+Same V152 production liver and V58 accessories, no topology or placement changes. V159 showed visibly periodic bands; V160 replaces these with local-space value noise, zoom-gated capsule detail and varied specular response. All patterns are synthetic material detail, not verified anatomical vessels or histology. Existing BodyParts3D attribution remains intact. No external textures. Material coordinates use inverse posed frame; uniform state reset after draw. Preview uses the actual production shader and meshes, with V159 reference branch for comparison. Main progress unchanged; no real iPhone FPS, self-intersection, clinical validation, or photorealistic equality claimed. CI must verify both browsers and main compatibility.
