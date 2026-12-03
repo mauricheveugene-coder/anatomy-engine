@@ -123,14 +123,15 @@ async function body4SortEdges(keys,maxKey,pause=async()=>{}){
   for(let place=1;place<=maxKey;place*=radix){
     counts.fill(0);
     for(let i=0;i<src.length;i++){
-      counts[Math.floor(src[i]/place)%radix]++;
+      // Power-of-two radix: ToUint32 retains the low 11 bits even for wide safe-integer keys.
+      counts[((src[i]/place)>>>0)&(radix-1)]++;
       if((i&2047)===2047)await pause();
     }
     let offset=0;
     for(let d=0;d<radix;d++){const count=counts[d];counts[d]=offset;offset+=count;}
     await pause();
     for(let i=0;i<src.length;i++){
-      const v=src[i],d=Math.floor(v/place)%radix;dst[counts[d]++]=v;
+      const v=src[i],d=((v/place)>>>0)&(radix-1);dst[counts[d]++]=v;
       if((i&2047)===2047)await pause();
     }
     const tmp=src;src=dst;dst=tmp;
@@ -364,7 +365,8 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   const n=packed.length/6;
   if(!Number.isInteger(n)||n<4||n>12000||ix.length>72000||ix.length%3)return null;
   const pos=(p,i)=>[p[i*6],p[i*6+1],p[i*6+2]];
-  const norm=i=>{const j=i*6+3,l=Math.hypot(packed[j],packed[j+1],packed[j+2]);return l>1e-8?[packed[j]/l,packed[j+1]/l,packed[j+2]/l]:null};
+  const normalLengths=new Float64Array(n);
+  const norm=i=>{const j=i*6+3,l=Math.hypot(packed[j],packed[j+1],packed[j+2]);normalLengths[i]=l;return l>1e-8?[packed[j]/l,packed[j+1]/l,packed[j+2]/l]:null};
   const sub=(a,b)=>a.map((v,k)=>v-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   if(!packed.every(Number.isFinite)||!ix.every(i=>Number.isInteger(i)&&i>=0&&i<n))return null;
   const pts=Array.from({length:n},(_,i)=>pos(packed,i)),norms=Array.from({length:n},(_,i)=>norm(i));
@@ -384,7 +386,8 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     if((++edgeVisits&1023)===0)await pause();
     const {a,b,f}=e;const A=norms[a],B=norms[b];
     if(f.length!==2||!A||!B||dot(A,B)<.984807753||faces[f[0]].area<1e-7||faces[f[1]].area<1e-7||dot(faces[f[0]].nn,faces[f[1]].nn)<.984807753*faces[f[0]].area*faces[f[1]].area)locked[a]=locked[b]=1;
-    if(profile&&body5ReliefEdge(packed,a,b,A?Math.hypot(packed[a*6+3],packed[a*6+4],packed[a*6+5]):0,B?Math.hypot(packed[b*6+3],packed[b*6+4],packed[b*6+5]):0))locked[a]=locked[b]=1;
+    // Relief only adds locks; already locked endpoints cannot change the result.
+    if(profile&&!(locked[a]&&locked[b])&&body5ReliefEdge(packed,a,b,A?normalLengths[a]:0,B?normalLengths[b]:0))locked[a]=locked[b]=1;
   }
   if(contact){if(contact.length!==n)return null;for(let i=0;i<n;i++)if(contact[i])locked[i]=1}
   // Two rings protect sutures, foramina, sharp edges and neighboring-bone contacts.
@@ -396,7 +399,7 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   for(let f=0;f<faces.length;f++){
     if(f%512===0)await pause();
     const p=faces[f].p;
-    const lo=[0,1,2].map(k=>Math.floor((Math.min(...p.map(a=>a[k]))-.04)/cell)),hi=[0,1,2].map(k=>Math.floor((Math.max(...p.map(a=>a[k]))+.04)/cell));
+    const lo=[0,1,2].map(k=>Math.floor((Math.min(p[0][k],p[1][k],p[2][k])-.04)/cell)),hi=[0,1,2].map(k=>Math.floor((Math.max(p[0][k],p[1][k],p[2][k])+.04)/cell));
     if((hi[0]-lo[0]+1)*(hi[1]-lo[1]+1)*(hi[2]-lo[2]+1)>512)return null;
     for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++){if(++references>240000)return null;const k=key(x,y,z);let a=grid.get(k);if(!a){a=[];grid.set(k,a)}a.push(f)}
   }
