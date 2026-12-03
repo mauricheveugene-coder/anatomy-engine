@@ -950,14 +950,30 @@ function mp63SeedDirectory(){
  function find(b,geometryKey){for(const q of entries.values())if(q.b===b&&q.geometryKey===geometryKey){hits++;return q;}misses++;return null;}
  return {sync,find,clear(){entries.clear();},stats:()=>({entries:entries.size,bytes:[...entries.values()].reduce((n,q)=>n+q.size*(q.geometryMode==='study'?4:8),0),hits,misses})};
 }
+// MP66: mirror worker attachment surface residency with weak object identities.
+function mp66SurfaceDirectory(){
+ let ids=new WeakMap(),serial=0,resident=new Set(),sent=0,reused=0;
+ function prepare(snapshot){
+  let transferred=0,avoided=0;
+  const frames=snapshot.attachmentFrames?.map(f=>{
+   if(!f?.surfaceTriangles?.length)return f;
+   const triangles=f.surfaceTriangles;let token=ids.get(triangles);
+   if(token===undefined){token=++serial;ids.set(triangles,token);}
+   if(resident.has(token)){avoided+=triangles.length;return {...f,surfaceToken:token,surfaceTriangles:undefined};}
+   transferred+=triangles.length;return {...f,surfaceToken:token};
+  });
+  return {band:{...snapshot,attachmentFrames:frames},commit(){sent+=transferred;reused+=avoided;}};
+ }
+ return {prepare,sync(tokens){if(Array.isArray(tokens))resident=new Set(tokens);},clear(){ids=new WeakMap();resident.clear();},stats:()=>({resident:resident.size,trianglesSent:sent,trianglesReused:reused,coordinateBytesAvoided:reused*9*8})};
+}
 function mp54ContactSlots(count,makeResident){
  const slots=Array.from({length:count},()=>({worker:null,active:null,ready:null,resident:makeResident()}));
  return {slots,find(b){return slots.find(s=>s.active?.b===b||s.ready?.b===b);},free(){return slots.find(s=>!s.active&&!s.ready);},ready(){return slots.filter(s=>s.ready);},active(){return slots.filter(s=>s.active).length;},bytes(){return slots.reduce((n,s)=>n+s.resident.bytes(),0);}};
 }
 
-const mp54Count=mp52Enabled&&new URLSearchParams(location.search).get('ligamentPool')==='2'?2:1,mp54Limit=24*1024*1024/mp54Count,mp54Pool=mp54ContactSlots(mp54Count,()=>mp53GridResidency(mp54Limit));let mp52Failed=false,mp52Serial=0;for(const slot of mp54Pool.slots)slot.seeds=mp63SeedDirectory();
+const mp54Count=mp52Enabled&&new URLSearchParams(location.search).get('ligamentPool')==='2'?2:1,mp54Limit=24*1024*1024/mp54Count,mp54Pool=mp54ContactSlots(mp54Count,()=>mp53GridResidency(mp54Limit));let mp52Failed=false,mp52Serial=0;for(const slot of mp54Pool.slots){slot.seeds=mp63SeedDirectory();slot.surfaces=mp66SurfaceDirectory();}
 const mp52Stats={submitted:0,accepted:0,discarded:0,errors:0,gridBytes:0,meshBytes:0,residentBytes:0,gridReusedBytes:0,gridEvictions:0,localRevisionAccepted:0};
-function mp52Stop(){mp48bCache.finish();for(const slot of mp54Pool.slots){if(slot.active){clearTimeout(slot.active.timer);slot.active.release();mp52Stats.discarded++;}if(slot.ready)mp52Stats.discarded++;slot.active=slot.ready=null;slot.worker?.terminate();slot.worker=null;slot.resident.clear();slot.seeds.clear();}mp52Stats.residentBytes=0;}
+function mp52Stop(){mp48bCache.finish();for(const slot of mp54Pool.slots){if(slot.active){clearTimeout(slot.active.timer);slot.active.release();mp52Stats.discarded++;}if(slot.ready)mp52Stats.discarded++;slot.active=slot.ready=null;slot.worker?.terminate();slot.worker=null;slot.resident.clear();slot.seeds.clear();slot.surfaces.clear();}mp52Stats.residentBytes=0;}
 function mp52Fail(error){mp52Stats.errors++;mp52Failed=true;mp52Stop();console.warn('Ligament worker fallback',error);if(showJoints){jointDirty=true;mp51Continue();}}
 function mp52GetWorker(slot){
  if(slot.worker)return slot.worker;
@@ -967,6 +983,7 @@ function mp52GetWorker(slot){
   const job=slot.active;clearTimeout(job.timer);slot.active=null;job.release();
   if(job.stage==='geometry'){
    if(q.error||(job.retainMesh?!mp60ValidBounds(q.bounds,job.size):!(job.geometryMode==='study'?q.mesh instanceof Float32Array:q.mesh instanceof Float64Array)||q.mesh.length!==job.size||!q.mesh.every(Number.isFinite))){mp52Fail(q.error||'Invalid ligament geometry result');return;}
+   if(job.surfaceCache)slot.surfaces.sync(q.surfaceIds);
    if(job.seedCache)slot.seeds.sync(q.seedIds,q.seedId===job.id?{id:job.id,b:job.b,geometryKey:job.geometryKey,geometryMode:job.geometryMode,size:job.size,bounds:q.bounds,footprints:q.footprints}:null);
    if(showJoints){
     const ready={...job,...q};mp58Stats.meshBytes+=q.mesh?.byteLength||0;
@@ -1030,9 +1047,10 @@ function mp64CanContinue(job,pose,fields,sdfPose,sdfFields,allowed,identity){
  return !!(allowed&&job.retainMesh&&job.pose===pose&&job.fields===fields&&sdfPose===pose&&sdfFields===fields&&identity(job.b,job.geometryMode,job.N,job.S)===job.geometryKey);
 }
 const mp64Plan=mp64PlanMemo(),mp64Enabled=mp52Enabled&&new URLSearchParams(location.search).get('ligamentPlanCache')!=='0',mp64Fast=mp60Enabled&&new URLSearchParams(location.search).get('ligamentFastContinue')!=='0';let mp64Epoch=0;
+const mp66Enabled=mp60Enabled&&new URLSearchParams(location.search).get('ligamentSurfaceCache')!=='0',mp66Limit=Math.floor(4096/mp54Count);
 const mp64Stats={fastContinued:0,fastDeferred:0};
 function mp65CurrentGeometryJob(job){const entry=mp64Plan.peek()?.entryMap.get(job.key);return !!(entry&&entry.geometryBand===job.b&&entry.geometryMode===job.geometryMode&&entry.signature===job.signature&&job.controlEpoch===mp64Epoch);}
-window.anatomyLigamentPipeline=()=>({plan:mp64Plan.stats(),fast:mp64Fast,...mp64Stats});
+window.anatomyLigamentPipeline=()=>({plan:mp64Plan.stats(),fast:mp64Fast,surfaceCache:mp66Enabled,surfaceSlots:mp54Pool.slots.map(s=>s.surfaces.stats()),surfaceTriangleLimit:mp66Limit*mp54Count,...mp64Stats});
 function mp61DiscardGeometry(slot,q){if(q?.stage==='geometry'&&q.retainMesh&&slot?.worker)try{slot.worker.postMessage({kind:'discardGeometry',geometryId:q.id});}catch{}}
 function mp64SendContact(slot,b,N,S,signature,key,data,retained,region,near){
  const release=mp55Budget.tryAcquire('ligament');if(!release)return false;
@@ -1080,9 +1098,10 @@ function mp52Mesh(b,N,S,signature,make,eligible=true,key=null,geometryMode='band
   if(snapshot){
    const release=mp55Budget.tryAcquire('ligamentGeometry');if(!release)return null;
    try{
-    const w=mp52GetWorker(slot),id=++mp52Serial,job={id,b,key,signature,pose:c20PoseRevision,fields:c20FieldRevision,release,size:2*(N+1)*S*18,stage:'geometry',geometryMode,N,S,controlEpoch:mp64Epoch,geometryKey:mp61GeometryKey(b,geometryMode,N,S),retainMesh:mp60Enabled,seedCache:mp63Enabled};
+    const w=mp52GetWorker(slot),id=++mp52Serial,job={id,b,key,signature,pose:c20PoseRevision,fields:c20FieldRevision,release,size:2*(N+1)*S*18,stage:'geometry',geometryMode,N,S,controlEpoch:mp64Epoch,geometryKey:mp61GeometryKey(b,geometryMode,N,S),retainMesh:mp60Enabled,seedCache:mp63Enabled,surfaceCache:mp66Enabled};
     job.timer=setTimeout(()=>{if(slot.active===job)mp52Fail('geometry timeout');},15000);slot.active=job;
-    w.postMessage({kind:'geometry',id,band:snapshot,N,S,mode:geometryMode,retainMesh:mp60Enabled,seedLimit:mp63Enabled?mp63Limit:0});mp58Stats.submitted++;mp58Stats.byMode[geometryMode]++;return null;
+    const surfacePlan=mp66Enabled?slot.surfaces.prepare(snapshot):null;
+    w.postMessage({kind:'geometry',id,band:surfacePlan?.band||snapshot,N,S,mode:geometryMode,retainMesh:mp60Enabled,seedLimit:mp63Enabled?mp63Limit:0,surfaceLimit:mp66Enabled?mp66Limit:0});surfacePlan?.commit();mp58Stats.submitted++;mp58Stats.byMode[geometryMode]++;return null;
    }catch(error){release();mp52Fail(error);return automaticLigamentMesh(b,make(),N,S);}
   }
  }

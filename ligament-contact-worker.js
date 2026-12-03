@@ -27,7 +27,34 @@ function mp63SeedStore(maxEntries=64){
  function get(id,N,S){const q=entries.get(id);return q&&q.N===N&&q.S===S?q:null;}
  return {put,get,ids:()=>[...entries.keys()],stats:()=>({entries:entries.size,bytes})};
 }
-let resident=new Map(),retainedGeometry=null;const mp63Seeds=mp63SeedStore();
+// MP66: bounded rest-surface and derived triangle/BVH cache, isolated from per-pose footprints.
+function mp66SurfaceStore(maxEntries=32){
+ const entries=new Map();let total=0;
+ function bind(b,limit){
+  if(!Number.isSafeInteger(limit)||limit<0||limit>4096)throw Error('Invalid attachment surface budget');
+  const used=new Map();
+  for(const f of b.attachmentFrames||[]){
+   if(!f||f.surfaceToken===undefined)continue;
+   const id=f.surfaceToken;if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid attachment surface token');
+   let q=used.get(id)||entries.get(id);
+   if(!q){
+    if(!Array.isArray(f.surfaceTriangles)||!f.surfaceTriangles.length||f.surfaceTriangles.length>12000)throw Error('Missing attachment surface');
+    q={surfaceTriangles:f.surfaceTriangles};
+   }
+   f.surfaceTriangles=q.surfaceTriangles;f.triangleData=q.triangleData;f.spatialIndex=q.spatialIndex;used.set(id,q);
+  }
+  return {commit(){
+   for(const f of b.attachmentFrames||[]){const id=f?.surfaceToken,q=used.get(id);if(!q)continue;if(f.triangleData)q.triangleData=f.triangleData;if(f.spatialIndex)q.spatialIndex=f.spatialIndex;}
+   for(const [id,q] of used){const old=entries.get(id);if(old){total-=old.surfaceTriangles.length;entries.delete(id);}if(q.surfaceTriangles.length>limit||!limit)continue;
+    while(entries.size&&(total+q.surfaceTriangles.length>limit||entries.size>=maxEntries)){const k=entries.keys().next().value;total-=entries.get(k).surfaceTriangles.length;entries.delete(k);}
+    entries.set(id,q);total+=q.surfaceTriangles.length;
+   }
+   return [...entries.keys()];
+  }};
+ }
+ return {bind,stats:()=>({entries:entries.size,triangles:total})};
+}
+let resident=new Map(),retainedGeometry=null;const mp63Seeds=mp63SeedStore(),mp66Surfaces=mp66SurfaceStore();
 function mp60Bounds(mesh){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<mesh.length;i+=6)for(let k=0;k<3;k++){min[k]=Math.min(min[k],mesh[i+k]);max[k]=Math.max(max[k],mesh[i+k]);}return {min,max,size:mesh.length};}
 self.onmessage=({data:m})=>{
  try{
@@ -36,6 +63,7 @@ self.onmessage=({data:m})=>{
    retainedGeometry=null;
    const mode=m.mode||'study',b=m.band,N=m.N,S=m.S;
    if(!Number.isSafeInteger(m.id)||!b||!Number.isInteger(N)||!Number.isInteger(S)||N<1||N>128||S<3||S>40)throw Error('Invalid ligament geometry request');
+   const surfacePlan=m.surfaceLimit>0?mp66Surfaces.bind(b,m.surfaceLimit):null;
    let mesh;
    if(mode==='study'){if(N!==40||S!==40||!AnatomyLigamentStudyV1.profiles[b.id])throw Error('Invalid knee geometry request');mesh=AnatomyLigamentStudyV1.packed(b,N,S);}
    else if(mode==='band'){if(!((N===12&&S===10&&!b.nuchalNodes)||(N===28&&S===20&&b.nuchalNodes)))throw Error('Invalid band layout');mesh=new Float64Array(AnatomyLigaments.mesh(b,N,S));}
@@ -43,8 +71,9 @@ self.onmessage=({data:m})=>{
    else if(mode==='legacy'){if(N!==12||S!==8)throw Error('Invalid legacy layout');mesh=new Float64Array(AnatomyLigaments.legacyVisualMesh(b));}
    else throw Error('Unknown geometry mode');
    if(mesh.length!==2*(N+1)*S*18||!mesh.every(Number.isFinite))throw Error('Invalid generated ligament mesh');
+   const surfaceIds=surfacePlan?.commit();
    const footprints=m.band.attachmentFrames?.map(f=>f?{footprintCache:f.footprintCache,footprintStats:f.footprintStats,lastFootprint:f.lastFootprint,lastFootprintVertices:f.lastFootprintVertices,lastTransitionRings:f.lastTransitionRings,lastDisplacementMm:f.lastDisplacementMm}:null);
-   if(m.retainMesh){const cached=m.seedLimit>0&&mp63Seeds.put(m.id,mesh,N,S,m.seedLimit);retainedGeometry={id:m.id,mesh,N,S,cached};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints,seedId:cached?m.id:null,seedIds:mp63Seeds.ids()});}else self.postMessage({id:m.id,mesh,footprints},[mesh.buffer]);return;
+   if(m.retainMesh){const cached=m.seedLimit>0&&mp63Seeds.put(m.id,mesh,N,S,m.seedLimit);retainedGeometry={id:m.id,mesh,N,S,cached};self.postMessage({id:m.id,bounds:mp60Bounds(mesh),footprints,seedId:cached?m.id:null,seedIds:mp63Seeds.ids(),surfaceIds});}else self.postMessage({id:m.id,mesh,footprints,surfaceIds},[mesh.buffer]);return;
   }
   const lease=retainedGeometry;retainedGeometry=null;
   const seed=m.seedId!==undefined?mp63Seeds.get(m.seedId,m.N,m.S):null;
