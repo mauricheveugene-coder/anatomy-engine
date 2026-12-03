@@ -52,7 +52,22 @@ async function run(browser,label,fast,cartilage,airway=false){
    assert.equal(armReuse.uploads,previous.uploads,'unrelated arm motion rebuilt airway');
    audit=await page.evaluate(()=>window.anatomyAirwayPoseAudit());assert.equal(audit.bones,12);assert(audit.checked>0);assert.equal(audit.different,0);
   }
-  return {label,audit,armReuse,airway:report.airway,normalMaterializations:report.bones.normalMaterializations-before.bones.normalMaterializations,policy:report.policy,cartilage:report.cartilage,groups:report.groups,work:report.work,workCpu:report.workCpu,stages:report.stages,render:report.render,positionMaterializations:report.bones.positionMaterializations-before.bones.positionMaterializations,compactFrames:report.shader.frames-before.shader.frames};
+  const motionProfiles=[];
+  if(cartilage&&fast){
+   for(const [joint,label] of [[0,'shoulder'],[1,'elbow'],[3,'hip'],[4,'knee'],[12,'neck'],[13,'jaw'],[14,'lumbar']]){
+    await page.locator('#joint').selectOption(String(joint));await page.locator('#motion').selectOption('0');
+    const profile=await page.evaluate(async()=>{
+     const el=document.getElementById('bend'),old=Number(el.value),lo=Number(el.min),hi=Number(el.max),target=old+10<=hi?old+10:Math.max(lo,old-10),wait=()=>new Promise(r=>requestAnimationFrame(r)),samples=[];
+     const start=window.anatomyAirwayCartilage();window.anatomyPerformance(true);
+     for(const a of [target,old]){const t=performance.now();el.value=String(a);el.dispatchEvent(new Event('input',{bubbles:true}));await wait();await wait();samples.push(performance.now()-t);}
+     const end=window.anatomyAirwayCartilage(),p=window.anatomyPerformance();
+     return {samples,workCpu:p.workCpu,stages:p.stagesMs,airwayUploads:end.uploads-start.uploads,airwayReuses:end.poseDependencies.reuses-start.poseDependencies.reuses,contacts:end.contact};
+    });
+    motionProfiles.push({joint,label,...profile});
+   }
+   assert.deepEqual(errors,[]);
+  }
+  return {label,motionProfiles,audit,armReuse,airway:report.airway,normalMaterializations:report.bones.normalMaterializations-before.bones.normalMaterializations,policy:report.policy,cartilage:report.cartilage,groups:report.groups,work:report.work,workCpu:report.workCpu,stages:report.stages,render:report.render,positionMaterializations:report.bones.positionMaterializations-before.bones.positionMaterializations,compactFrames:report.shader.frames-before.shader.frames};
  }finally{await page.close();}
 }
 (async()=>{
