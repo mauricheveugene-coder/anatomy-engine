@@ -1234,7 +1234,7 @@ const AnatomyLigaments=Object.freeze((()=>{
   for(let i=0;i<=N;i++)for(let j=0;j<S;j++){
    const ix=(i*S+j)*3,p=Array.from(prior.pos.subarray(ix,ix+3)),d=Array.from(prior.delta.subarray(ix,ix+3));
    poseDrift=Math.max(poseDrift,length(sub(original[i][j],p)));
-   jump+=dot(sub(sub(fresh[i][j],original[i][j]),d),sub(sub(fresh[i][j],original[i][j]),d));
+   const residual=sub(sub(fresh[i][j],original[i][j]),d);jump+=dot(residual,residual);
   }
   if(poseDrift>2||jump<1e-8)return remember(base);
   let queries=0;const sample=p=>{queries++;return push.penetration(p);};
@@ -1255,7 +1255,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1345,7 +1345,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1429,7 +1429,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    for(let t=0;t<6;t+=3){
     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
-    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
    }
   }
   if(!quality(auditTopology(out)).every((v,i)=>v<=q0[i]))return base;
@@ -1478,7 +1478,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1569,7 +1569,7 @@ const AnatomyLigaments=Object.freeze((()=>{
    for(let t=0;t<6;t+=3){
     const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(base.slice(start+t*6,start+t*6+3)),b=Array.from(base.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(base.slice(start+(t+2)*6,start+(t+2)*6+3));
     if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15)return base;
-    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+    const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(base.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
    }
   }
   if(!quality(auditTopology(out)).every((v,i)=>v<=baseQuality[i]))return base;
@@ -1607,7 +1607,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),a=Array.from(out.slice(start+t*6,start+t*6+3)),b=Array.from(out.slice(start+(t+1)*6,start+(t+1)*6+3)),c=Array.from(out.slice(start+(t+2)*6,start+(t+2)*6+3));
      if(length(n)<1e-7||dot(unit(n),unit(cross(sub(b,a),sub(c,a))))<.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(out.slice(off+3,off+6));for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(out.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){packed[off+axis]=pts[t+v][axis];packed[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(!ok)continue;
@@ -1707,7 +1707,7 @@ const AnatomyLigaments=Object.freeze((()=>{
     for(let t=0;t<6;t+=3){
      const n=cross(sub(pts[t+1],pts[t]),sub(pts[t+2],pts[t])),p0=Array.from(data.slice(start+t*6,start+t*6+3)),p1=Array.from(data.slice(start+(t+1)*6,start+(t+1)*6+3)),p2=Array.from(data.slice(start+(t+2)*6,start+(t+2)*6+3)),old=cross(sub(p1,p0),sub(p2,p0));
      if(length(n)<1e-7||dot(unit(n),unit(old))<-.15){ok=false;break;}
-     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6));for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=dot(nn,ref)>=.15?ref[axis]:nn[axis];}}
+     const nn=unit(n);for(let v=0;v<3;v++){const off=start+(t+v)*6,ref=Array.from(data.slice(off+3,off+6)),chosenNormal=dot(nn,ref)>=.15?ref:nn;for(let axis=0;axis<3;axis++){out[off+axis]=pts[t+v][axis];out[off+3+axis]=chosenNormal[axis];}}
     }
    }
    if(ok&&quality(auditTopology(out)).every((v,i)=>v<=baseline[i]))return finish(out,scaled,'corrected');
