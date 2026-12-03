@@ -245,7 +245,39 @@ async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
   return {vertices:n,triangles:ix.length/3,moved,normalChanged,maxMove,rmsMove:Math.sqrt(sumMove2/n),maxNormalAngle,normalSamples,protectedChanges,maxAreaChange,areaSamples,flipped,degenerateBefore,degenerateAfter};
 }
 // Body10: scale skull corrections by isolated curvature excess, not global smoothing.
-const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true});
+const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true,selfContact:true});
+// Body11: conservative broad phase for new self-contact during a micro-sculpt.
+// Test swept AABBs of nonincident faces; overlapping boxes are a risk, not proof.
+function body11SweptBounds(ids,pts,candidate){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const i of ids)for(let k=0;k<3;k++){
+    lo[k]=Math.min(lo[k],pts[i][k],candidate[i][k]);
+    hi[k]=Math.max(hi[k],pts[i][k],candidate[i][k]);
+  }
+  return {lo,hi};
+}
+function body11ContactRisk(ids,other,a,b){
+  if(ids.some(i=>other.includes(i)))return false;
+  return a.lo.every((v,k)=>v<=b.hi[k]&&a.hi[k]>=b.lo[k]);
+}
+async function body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause){
+  const key=(x,y,z)=>x+','+y+','+z;
+  let visits=0;
+  for(let f=0;f<faces.length;f++){
+    if((f&511)===0)await pause();
+    const ids=faces[f].ids;if(!ids.some(i=>moved.has(i)))continue;
+    const a=body11SweptBounds(ids,pts,candidate);
+    const lo=a.lo.map(v=>Math.floor(v/cell)),hi=a.hi.map(v=>Math.floor(v/cell)),seen=new Set();
+    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(const g of grid.get(key(x,y,z))||[]){
+      if(++visits>240000)return 'contact-budget';
+      if((visits&1023)===0)await pause();
+      if(g===f||seen.has(g))continue;seen.add(g);
+      const other=faces[g].ids;
+      if(body11ContactRisk(ids,other,a,body11SweptBounds(other,pts,candidate)))return 'self-contact-risk';
+    }
+  }
+  return null;
+}
 function body10Strength(i,curvature,adj,profile){
   if(!profile.adaptive)return profile.strength;
   const c=curvature[i];let sum=0,count=0;
@@ -342,6 +374,12 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
   if(!changed.length){if(diagnostics)diagnostics.reason='no-candidate';return null;}
   // Reject the whole bone if any changed triangle distorts or any measured wall loses >1%.
   const moved=new Set(changed);
+  if(profile?.selfContact){
+    // Existing grid covers original faces with 0.04 mm padding. The maximum
+    // skull displacement is 0.035 mm, so moved neighbors remain covered.
+    const risk=await body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause);
+    if(risk){if(diagnostics)diagnostics.reason=risk;return null;}
+  }
   const deltaNormals=new Map();let maxMove=0,maxLoss=0;
   for(let i=0;i<faces.length;i++){
     if(i%512===0)await pause();
@@ -694,5 +732,5 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   sync();
   return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact};
 })();
