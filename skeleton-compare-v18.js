@@ -67,6 +67,298 @@ function body2Normals(label,packed,ix){
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)if(out.packed[i*6+k]!==packed[i*6+k])return null;
   return {...out,region};
 }
+// Body5: signed relief guard. Preserve possible depressions rather than
+// attempting to classify anatomy. Tolerate small shading noise below 2°.
+function body5ReliefEdge(p,a,b,la,lb){
+  if(!(la>1e-8&&lb>1e-8))return true;
+  const i=a*6,j=b*6,x=p[j]-p[i],y=p[j+1]-p[i+1],z=p[j+2]-p[i+2];
+  const l=Math.hypot(x,y,z),limit=Math.max(.005,.04*l);
+  return l<.05||(x*p[i+3]+y*p[i+4]+z*p[i+5])/la>limit||
+    -(x*p[j+3]+y*p[j+4]+z*p[j+5])/lb>limit;
+}
+// Body9: protect possible concave relief in the four eligible skull bones.
+ // The existing geometry and normal solvers expand this mask independently.
+async function body9ReliefMask(packed,ix,contact,pause=async()=>{}){
+  const n=packed.length/6;
+  if(!Number.isInteger(n)||contact.length!==n||ix.length%3)throw Error('Invalid relief input');
+  const mask=contact.slice(),lengths=new Float64Array(n);
+  for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(!(lengths[i]>1e-8))mask[i]=1;if((i&2047)===2047)await pause();}
+  for(let i=0;i<ix.length;i+=3){
+    for(let k=0;k<3;k++){
+      const a=ix[i+k],b=ix[i+(k+1)%3];
+      if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>=n||b>=n)throw Error('Invalid relief index');
+      if(body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))mask[a]=mask[b]=1;
+    }
+    if(i%3072===0)await pause();
+  }
+  return mask;
+}
+async function body5ContactMask(entry,packed,entries,bounds,index,profile,pause=async()=>{}){
+  const n=packed.length/6,mask=new Uint8Array(n),own=bounds[index],m=profile.margin;
+  if(!own||bounds.length!==entries.length||entries[index]!==entry||bounds.some(b=>!b)){mask.fill(1);return mask}
+  const neighbors=bounds.filter((b,i)=>i!==index&&b&&b.lo.every((v,k)=>v-m<=own.hi[k]&&b.hi[k]+m>=own.lo[k]));
+  const span=own.hi.map((v,k)=>v-own.lo[k]);let axis=0;for(let k=1;k<3;k++)if(span[k]>span[axis])axis=k;
+  const elongated=span[axis]>2.5*Math.max(...span.filter((_,k)=>k!==axis));
+  for(let i=0;i<n;i++){
+    const j=i*6,x=packed[j]+entry.anchor[0],y=packed[j+1]+entry.anchor[1],z=packed[j+2]+entry.anchor[2];
+    const q=axis===0?x:axis===1?y:z;
+    if(elongated&&(q<=own.lo[axis]+.27*span[axis]||q>=own.hi[axis]-.27*span[axis]))mask[i]=1;
+    else for(const b of neighbors)if(x>=b.lo[0]-m&&x<=b.hi[0]+m&&y>=b.lo[1]-m&&y<=b.hi[1]+m&&z>=b.lo[2]-m&&z<=b.hi[2]+m){mask[i]=1;break}
+    if((i&255)===255)await pause();
+  }
+  return mask;
+}
+// Body4: exact integer edge ordering in cooperative radix passes. No native
+// full-array sort on the UI thread; one scratch array, no per-edge objects.
+// Body13: exact edge keys fit in uint32 up to 65536 vertices.
+// Larger meshes retain Float64 keys; no truncation or topology changes.
+function body13EdgeKeys(n,count){
+  if(!Number.isSafeInteger(n)||n<1||n>160000||!Number.isSafeInteger(count)||count<0||count>960000)throw Error('Edge storage budget');
+  return n<=65536?new Uint32Array(count):new Float64Array(count);
+}
+async function body4SortEdges(keys,maxKey,pause=async()=>{}){
+  if(keys.length<2)return keys;
+  const radix=2048,counts=new Uint32Array(radix);
+  let src=keys,dst=keys instanceof Uint32Array?new Uint32Array(keys.length):new Float64Array(keys.length);
+  for(let place=1;place<=maxKey;place*=radix){
+    counts.fill(0);
+    for(let i=0;i<src.length;i++){
+      counts[Math.floor(src[i]/place)%radix]++;
+      if((i&2047)===2047)await pause();
+    }
+    let offset=0;
+    for(let d=0;d<radix;d++){const count=counts[d];counts[d]=offset;offset+=count;}
+    await pause();
+    for(let i=0;i<src.length;i++){
+      const v=src[i],d=Math.floor(v/place)%radix;dst[counts[d]++]=v;
+      if((i&2047)===2047)await pause();
+    }
+    const tmp=src;src=dst;dst=tmp;
+    await pause();
+  }
+  return src;
+}
+// Body3/4: cooperative, bounded display-only pass. Sorted numeric edge keys
+// avoid the per-edge Map overhead on the dense V38 comparison mesh.
+// Body6: locally oscillating shading versus coherent curvature (heuristic).
+function body6NormalScore(x,y,z,mx,my,mz){
+  const coherence=Math.min(1,Math.hypot(mx,my,mz));
+  const residual=Math.hypot(x-mx,y-my,z-mz);
+  const rms=Math.sqrt(Math.max(0,2*(1-x*mx-y*my-z*mz)));
+  return {residual,rms,coherence,ratio:rms>1e-8?residual/rms:0};
+}
+function body6PeakCandidate(i,curvature,adj){
+  const c=curvature[i];if(!(c>0))return false;
+  let count=0,total=0;
+  for(const j of adj[i]){const v=curvature[j];if(Number.isFinite(v)){count++;total+=Math.abs(v);}}
+  return count>=4&&count>=adj[i].length*.75&&c>=1.8*(total/count)+.002;
+}
+async function body5Normals(label,packed,ix,pause=async()=>{},contact=null){
+  const region=body2Region(label),n=packed.length/6;
+  const report={region,status:'invalid',changed:0,vertices:n};
+  if(!region||!Number.isInteger(n)||n<4||!ix.length||ix.length%3)return report;
+  if(n>160000||ix.length>960000)return {...report,status:'budget'};
+  for(let i=0;i<packed.length;i++){if(!Number.isFinite(packed[i]))return report;if(i%16384===0)await pause();}
+  let keys=body13EdgeKeys(n,ix.length);const locked=new Uint8Array(n),degree=new Uint32Array(n),sum=new Float64Array(n*3);
+  const lengths=new Float64Array(n);
+  if(contact){if(contact.length!==n)return report;locked.set(contact);}
+  for(let i=0;i<n;i++){const j=i*6+3;lengths[i]=Math.hypot(packed[j],packed[j+1],packed[j+2]);if(lengths[i]<=1e-8)locked[i]=1;if(i%2048===0)await pause();}
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(!Number.isInteger(a)||a<0||a>=n||!Number.isInteger(b)||b<0||b>=n||!Number.isInteger(c)||c<0||c>=n)return report;
+    const A=a*6,B=b*6,C=c*6,ux=packed[B]-packed[A],uy=packed[B+1]-packed[A+1],uz=packed[B+2]-packed[A+2],vx=packed[C]-packed[A],vy=packed[C+1]-packed[A+1],vz=packed[C+2]-packed[A+2];
+    if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)<=1e-10)locked[a]=locked[b]=locked[c]=1;
+    keys[i]=Math.min(a,b)*n+Math.max(a,b);keys[i+1]=Math.min(b,c)*n+Math.max(b,c);keys[i+2]=Math.min(c,a)*n+Math.max(c,a);
+    if(i%6144===0)await pause();
+  }
+  keys=await body4SortEdges(keys,n*n-1,pause);
+  const limit=region==='hands'||region==='feet'?Math.cos(12*Math.PI/180):Math.cos(15*Math.PI/180);
+  function cosine(a,b){const x=a*6+3,y=b*6+3;return lengths[a]*lengths[b]>1e-16?(packed[x]*packed[y]+packed[x+1]*packed[y+1]+packed[x+2]*packed[y+2])/(lengths[a]*lengths[b]):-1;}
+  // Body8: compact sorted edges in place while classifying multiplicity.
+  // Subsequent passes need each distinct edge only. Non-manifold/boundary
+  // endpoints are already locked, so cannot contribute to unlocked averaging.
+  let visits=0,unique=0;
+  for(let i=0;i<keys.length;){let j=i+1;while(j<keys.length&&keys[j]===keys[i]){j++;if((j&2047)===0)await pause();}const key=keys[i],a=Math.floor(key/n),b=key%n;if(j-i!==2||a===b||!(cosine(a,b)>=limit)||body5ReliefEdge(packed,a,b,lengths[a],lengths[b]))locked[a]=locked[b]=1;keys[unique++]=key;i=j;if(++visits%2048===0)await pause();}
+  const ring=locked.slice();
+  for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;if(locked[a]||locked[b])ring[a]=ring[b]=1;if((i&2047)===2047)await pause();}
+  for(let i=0;i<unique;i++){const a=Math.floor(keys[i]/n),b=keys[i]%n;
+    if(!ring[a]&&!ring[b]&&a!==b){for(let k=0;k<3;k++){sum[a*3+k]+=packed[b*6+3+k]/lengths[b];sum[b*3+k]+=packed[a*6+3+k]/lengths[a];}degree[a]++;degree[b]++;}
+    if((i&2047)===2047)await pause();
+  }
+  const out=packed.slice(),cap=Math.cos(2*Math.PI/180);let changed=0,protectedVertices=0,coherentSkipped=0;
+  for(let i=0;i<n;i++){
+    if(i%2048===0)await pause();
+    if(ring[i]){protectedVertices++;continue;}if(degree[i]<3)continue;
+    const j=i*6+3,k=i*3,len=lengths[i],a=packed[j]/len,b=packed[j+1]/len,c=packed[j+2]/len;
+    const mx=sum[k]/degree[i],my=sum[k+1]/degree[i],mz=sum[k+2]/degree[i];
+    const score=body6NormalScore(a,b,c,mx,my,mz);
+    if(score.residual<.0015||score.ratio<.30||score.coherence<.98){coherentSkipped++;continue;}
+    const strength=score.ratio>=.65?.4:.2;
+    for(const w of [strength,strength*.5,strength*.25,strength*.125]){
+      const x=(1-w)*a+w*mx,y=(1-w)*b+w*my,z=(1-w)*c+w*mz,l=Math.hypot(x,y,z);
+      if(!(l>1e-8&&(x*a+y*b+z*c)/l>=cap+1e-8))continue;
+      out[j]=x/l;out[j+1]=y/l;out[j+2]=z/l;
+      if(out[j]!==packed[j]||out[j+1]!==packed[j+1]||out[j+2]!==packed[j+2])changed++;
+      break;
+    }
+  }
+  // Reject the candidate unless normalized edge energy decreases, including
+  // edges connecting changed vertices to protected neighbors.
+  let beforeEnergy=0,afterEnergy=0;
+  if(changed)for(let i=0;i<unique;i++){
+    const a=Math.floor(keys[i]/n),b=keys[i]%n;
+    if(a!==b&&(!ring[a]||!ring[b])&&lengths[a]>1e-8&&lengths[b]>1e-8){
+      const x=a*6+3,y=b*6+3,la=Math.hypot(out[x],out[x+1],out[x+2]),lb=Math.hypot(out[y],out[y+1],out[y+2]);
+      beforeEnergy+=1-Math.max(-1,Math.min(1,cosine(a,b)));
+      afterEnergy+=1-Math.max(-1,Math.min(1,(out[x]*out[y]+out[x+1]*out[y+1]+out[x+2]*out[y+2])/(la*lb)));
+    }
+    if((i&2047)===2047)await pause();
+  }
+  if(changed&&!(afterEnergy+1e-10<beforeEnergy))return {...report,status:'energy-rejected',protectedVertices,coherentSkipped,beforeEnergy,afterEnergy};
+  return {...report,status:changed?'changed':'unchanged',changed,protectedVertices,coherentSkipped,beforeEnergy,afterEnergy,packed:changed?out:null};
+}
+// Body7: same-topology before/after metrics; no geometry writes.
+// All positions in mm, normal angles in degrees. Does not certify contacts or anatomy.
+async function body7MeshAudit(before,after,ix,pause=async()=>{},mask=null){
+  const n=before.length/6;
+  if(!Number.isInteger(n)||n<1||before.length!==after.length||ix.length%3||mask&&mask.length!==n)return null;
+  let moved=0,normalChanged=0,maxMove=0,sumMove2=0,maxNormalAngle=0,normalSamples=0,protectedChanges=0;
+  let maxAreaChange=0,areaSamples=0,flipped=0,degenerateBefore=0,degenerateAfter=0,newDegenerate=0;
+  for(let i=0;i<n;i++){
+    const j=i*6;
+    for(let k=0;k<6;k++)if(!Number.isFinite(before[j+k])||!Number.isFinite(after[j+k]))return null;
+    const d=Math.hypot(after[j]-before[j],after[j+1]-before[j+1],after[j+2]-before[j+2]);
+    const changed=before[j+3]!==after[j+3]||before[j+4]!==after[j+4]||before[j+5]!==after[j+5];
+    if(d>0)moved++;if(changed)normalChanged++;if(mask&&mask[i]&&(d>0||changed))protectedChanges++;
+    maxMove=Math.max(maxMove,d);sumMove2+=d*d;
+    const a=Math.hypot(before[j+3],before[j+4],before[j+5]),b=Math.hypot(after[j+3],after[j+4],after[j+5]);
+    if(a>1e-8&&b>1e-8){normalSamples++;if(changed){const dot=(before[j+3]*after[j+3]+before[j+4]*after[j+4]+before[j+5]*after[j+5])/(a*b);maxNormalAngle=Math.max(maxNormalAngle,Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI);}}
+    if((i&2047)===2047)await pause();
+  }
+  function crossAt(p,a,b,c){
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];
+    return [y*w-z*v,z*u-x*w,x*v-y*u];
+  }
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(!Number.isInteger(a)||!Number.isInteger(b)||!Number.isInteger(c)||a<0||b<0||c<0||a>=n||b>=n||c>=n)return null;
+    const A=crossAt(before,a*6,b*6,c*6),B=crossAt(after,a*6,b*6,c*6);
+    const x=Math.hypot(...A),y=Math.hypot(...B);
+    if(x<=1e-10)degenerateBefore++;if(y<=1e-10){degenerateAfter++;if(x>1e-10)newDegenerate++;}
+    if(x>1e-10){areaSamples++;maxAreaChange=Math.max(maxAreaChange,Math.abs(y/x-1));if(y>1e-10&&A[0]*B[0]+A[1]*B[1]+A[2]*B[2]<=0)flipped++;}
+    if(i%3072===0)await pause();
+  }
+  return {vertices:n,triangles:ix.length/3,moved,normalChanged,maxMove,rmsMove:Math.sqrt(sumMove2/n),maxNormalAngle,normalSamples,protectedChanges,maxAreaChange,areaSamples,flipped,degenerateBefore,degenerateAfter,newDegenerate};
+}
+// Body14: independent fail-closed acceptance gate for staged mesh edits.
+// Normal-only candidates need no triangle scan if all positions match exactly.
+// Body15: combine vertex checks in one pass; evaluate only faces with a
+// changed position. Preserve the Body14 rejection thresholds.
+async function body14Accept(before,after,ix,pause=async()=>{},mask=null,maxMove=0){
+  if(before.length!==after.length||before.length%6||mask&&mask.length!==before.length/6)return false;
+  const n=before.length/6;
+  if(maxMove!==0&&(n<1||ix.length%3))return false;
+  const moved=maxMove===0?null:new Uint8Array(n),cap=Math.cos(2.001*Math.PI/180);
+  for(let i=0;i<before.length;i+=6){
+    if((i%12288)===0)await pause();
+    const vertex=i/6,locked=mask?.[vertex];
+    for(let k=0;k<6;k++)if(!Number.isFinite(before[i+k])||!Number.isFinite(after[i+k])||locked&&before[i+k]!==after[i+k])return false;
+    if(before[i]!==after[i]||before[i+1]!==after[i+1]||before[i+2]!==after[i+2]){
+      if(!moved||Math.hypot(after[i]-before[i],after[i+1]-before[i+1],after[i+2]-before[i+2])>maxMove+.0001)return false;
+      moved[vertex]=1;
+    }
+    if(before[i+3]!==after[i+3]||before[i+4]!==after[i+4]||before[i+5]!==after[i+5]){
+      const a=Math.hypot(before[i+3],before[i+4],before[i+5]),b=Math.hypot(after[i+3],after[i+4],after[i+5]);
+      if(!(a>1e-8&&Math.abs(b-1)<1e-5))return false;
+      const cos=(before[i+3]*after[i+3]+before[i+4]*after[i+4]+before[i+5]*after[i+5])/(a*b);
+      if(cos<cap)return false;
+    }
+  }
+  if(!moved)return true;
+  function crossAt(p,a,b,c){
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];
+    return [y*w-z*v,z*u-x*w,x*v-y*u];
+  }
+  for(let i=0;i<ix.length;i+=3){
+    if(i%3072===0)await pause();
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(!Number.isInteger(a)||!Number.isInteger(b)||!Number.isInteger(c)||a<0||b<0||c<0||a>=n||b>=n||c>=n)return false;
+    if(!moved[a]&&!moved[b]&&!moved[c])continue;
+    const A=crossAt(before,a*6,b*6,c*6),B=crossAt(after,a*6,b*6,c*6),x=Math.hypot(...A),y=Math.hypot(...B);
+    if(x>1e-10&&(y<=1e-10||Math.abs(y/x-1)>.060001||A[0]*B[0]+A[1]*B[1]+A[2]*B[2]<=0))return false;
+  }
+  return true;
+}
+// Body10: scale skull corrections by isolated curvature excess, not global smoothing.
+const BODY10_SKULL_PROFILE=Object.freeze({strength:.18,maxMove:.035,adaptive:true,selfContact:true});
+// Body11: conservative broad phase for new self-contact during a micro-sculpt.
+// Test swept AABBs of nonincident faces; overlapping boxes are a risk, not proof.
+function body11SweptBounds(ids,pts,candidate){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const i of ids)for(let k=0;k<3;k++){
+    lo[k]=Math.min(lo[k],pts[i][k],candidate[i][k]);
+    hi[k]=Math.max(hi[k],pts[i][k],candidate[i][k]);
+  }
+  return {lo,hi};
+}
+function body11ContactRisk(ids,other,a,b){
+  if(ids.some(i=>other.includes(i)))return false;
+  return a.lo.every((v,k)=>v<=b.hi[k]&&a.hi[k]>=b.lo[k]);
+}
+// Body12: accept a swept pair only when a fixed separating plane proves
+// their entire convex swept envelopes disjoint. Ambiguous pairs remain locked.
+function body12Separated(ids,other,pts,candidate){
+  const A=ids.flatMap(i=>[pts[i],candidate[i]]),B=other.flatMap(i=>[pts[i],candidate[i]]);
+  const sub=(a,b)=>a.map((v,k)=>v-b[k]);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const origin=A[0],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  function separates(axis){
+    const l=Math.hypot(...axis);if(!(l>1e-10&&Number.isFinite(l)))return false;
+    const u=axis.map(v=>v/l);let al=Infinity,ah=-Infinity,bl=Infinity,bh=-Infinity;
+    for(const p of A){const q=dot(sub(p,origin),u);al=Math.min(al,q);ah=Math.max(ah,q);}
+    for(const p of B){const q=dot(sub(p,origin),u);bl=Math.min(bl,q);bh=Math.max(bh,q);}
+    return ah+1e-6<bl||bh+1e-6<al;
+  }
+  const ae=[],be=[],normals=[];
+  for(const [P,E] of [[A,ae],[B,be]]){
+    for(const j of [0,1]){
+      const x=sub(P[j+2],P[j]),y=sub(P[j+4],P[j]);
+      normals.push(cross(x,y));
+      E.push(x,y,sub(P[j+4],P[j+2]));
+    }
+    for(let i=0;i<6;i+=2)E.push(sub(P[i+1],P[i]));
+  }
+  for(const n of normals){if(separates(n))return true;
+    for(const e of [...ae,...be])if(separates(cross(n,e)))return true;}
+  for(const x of ae)for(const y of be)if(separates(cross(x,y)))return true;
+  return false;
+}
+async function body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause){
+  const key=(x,y,z)=>x+','+y+','+z;
+  let visits=0;
+  for(let f=0;f<faces.length;f++){
+    if((f&511)===0)await pause();
+    const ids=faces[f].ids;if(!ids.some(i=>moved.has(i)))continue;
+    const a=body11SweptBounds(ids,pts,candidate);
+    const lo=a.lo.map(v=>Math.floor(v/cell)),hi=a.hi.map(v=>Math.floor(v/cell)),seen=new Set();
+    for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(const g of grid.get(key(x,y,z))||[]){
+      if(++visits>240000)return 'contact-budget';
+      if((visits&1023)===0)await pause();
+      if(g===f||seen.has(g))continue;seen.add(g);
+      const other=faces[g].ids;
+      if(body11ContactRisk(ids,other,a,body11SweptBounds(other,pts,candidate))&&!body12Separated(ids,other,pts,candidate))return 'self-contact-risk';
+    }
+  }
+  return null;
+}
+function body10Strength(i,curvature,adj,profile){
+  if(!profile.adaptive)return profile.strength;
+  const c=curvature[i];let sum=0,count=0;
+  for(const j of adj[i])if(Number.isFinite(curvature[j])){sum+=Math.abs(curvature[j]);count++;}
+  if(!(c>0&&count>=4&&count>=adj[i].length*.75))return 0;
+  const excess=Math.max(0,Math.min(1,1-(sum/count)/c));
+  return profile.strength*excess;
+}
 async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=null,diagnostics=null){
   // Face2c: conservative single pass on original cranial vault meshes, in mm.
   const n=packed.length/6;
@@ -87,13 +379,16 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     edge(ids[0],ids[1],f);edge(ids[1],ids[2],f);edge(ids[2],ids[0],f);
     if(i%1536===0)await pause();
   }
+  let edgeVisits=0;
   for(const e of edges.values()){
+    if((++edgeVisits&1023)===0)await pause();
     const {a,b,f}=e;const A=norms[a],B=norms[b];
     if(f.length!==2||!A||!B||dot(A,B)<.984807753||faces[f[0]].area<1e-7||faces[f[1]].area<1e-7||dot(faces[f[0]].nn,faces[f[1]].nn)<.984807753*faces[f[0]].area*faces[f[1]].area)locked[a]=locked[b]=1;
+    if(profile&&body5ReliefEdge(packed,a,b,A?Math.hypot(packed[a*6+3],packed[a*6+4],packed[a*6+5]):0,B?Math.hypot(packed[b*6+3],packed[b*6+4],packed[b*6+5]):0))locked[a]=locked[b]=1;
   }
   if(contact){if(contact.length!==n)return null;for(let i=0;i<n;i++)if(contact[i])locked[i]=1}
   // Two rings protect sutures, foramina, sharp edges and neighboring-bone contacts.
-  let mask=locked.slice();for(let pass=0;pass<2;pass++){const next=mask.slice();for(let i=0;i<n;i++)if(mask[i])for(const j of adj[i])next[j]=1;mask=next;}
+  let mask=locked.slice();for(let pass=0;pass<2;pass++){const next=mask.slice();let visits=0;for(let i=0;i<n;i++){if(mask[i])for(const j of adj[i]){next[j]=1;if((++visits&2047)===0)await pause();}if((i&1023)===0)await pause();}mask=next;}
   // No spatial index or thickness queries if topology/contact protection
   // has already ruled out every candidate. This is common on coarse bone meshes.
   if(diagnostics){diagnostics.vertices=n;diagnostics.locked=mask.reduce((s,v)=>s+v,0);diagnostics.gridReferences=0;}
@@ -122,22 +417,42 @@ async function face2Geometry(packed,ix,pause=async()=>{},contact=null,profile=nu
     }
     return best<=12&&opposite?best:null;
   }
+  // Signed local curvature estimate, only for regional profile.
+  let curvature=null;
+  if(profile){
+    curvature=new Float64Array(n);curvature.fill(NaN);
+    for(let i=0;i<n;i++){
+      if((i&127)===0)await pause();
+      const A=norms[i],neighbors=adj[i];if(!A||neighbors.length<4)continue;
+      let signed=0,scale=0;
+      for(const j of neighbors){const v=sub(pts[j],pts[i]);signed-=dot(v,A);scale+=dot(v,v);}
+      if(scale>1e-8)curvature[i]=signed/scale;
+    }
+  }
   const candidate=pts.map(p=>p.slice()),changed=[],oldThickness=new Map();
   for(let i=0;i<n;i++){
     if(i%128===0)await pause();
     const A=norms[i],neighbors=adj[i];if(mask[i]||!A||neighbors.length<4)continue;
+    if(curvature&&!body6PeakCandidate(i,curvature,adj))continue;
     let signed=0,minEdge=Infinity,convex=true;
     for(const j of neighbors){const v=sub(pts[j],pts[i]),l=Math.hypot(...v),d=dot(v,A);minEdge=Math.min(minEdge,l);signed+=d;if(d>Math.max(.005,.015*l))convex=false}
     signed/=neighbors.length;if(!convex||signed>-.005||minEdge<.05)continue;
     const dir=A.map(v=>-v),t=thickness(pts[i],dir,i,pts);
     if(t===null||t<2.5)continue;
-    const step=Math.min(-signed*(profile?.strength??.18),profile?.maxMove??.035,minEdge*.025,t*.01);
+    const strength=profile?body10Strength(i,curvature,adj,profile):.18;
+    const step=Math.min(-signed*strength,profile?.maxMove??.035,minEdge*.025,t*.01);
     if(step<.002)continue;
     candidate[i]=pts[i].map((v,k)=>Math.fround(v+dir[k]*step));changed.push(i);oldThickness.set(i,t);
   }
   if(!changed.length){if(diagnostics)diagnostics.reason='no-candidate';return null;}
   // Reject the whole bone if any changed triangle distorts or any measured wall loses >1%.
   const moved=new Set(changed);
+  if(profile?.selfContact){
+    // Existing grid covers original faces with 0.04 mm padding. The maximum
+    // skull displacement is 0.035 mm, so moved neighbors remain covered.
+    const risk=await body11CheckSelfContact(faces,pts,candidate,moved,grid,cell,pause);
+    if(risk){if(diagnostics)diagnostics.reason=risk;return null;}
+  }
   const deltaNormals=new Map();let maxMove=0,maxLoss=0;
   for(let i=0;i<faces.length;i++){
     if(i%512===0)await pause();
@@ -206,7 +521,9 @@ async function body3Geometry(entry,packed,entries,bounds,index,pause=async()=>{}
  const n=packed.length/6;
  if(!Number.isInteger(n)||n<4||n>12000||entry.ix.length>72000||entry.ix.length%3)return {state:'size',region};
  if(entry.label==='Coccyx (reconstruction)')return {state:'reference',region};
- const mask=body3ContactMask(entry,packed,entries,bounds,index,profile);
+ // Body8: same contact predicate, scalar loop with cooperative cancellation.
+ const mask=await body5ContactMask(entry,packed,entries,bounds,index,profile,pause);
+ await pause();
  if(!mask.includes(0))return {state:'contact',region};
  const diagnostics={};
  const result=await face2Geometry(packed,entry.ix,pause,mask,profile,diagnostics);
@@ -385,8 +702,9 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   a.type=b.type='button';a.textContent='Исходный';b.textContent='Skeleton 38';a.title='Исходная модель приложения';b.title='Экспериментальная геометрия V38 — только отображение';
   status.setAttribute('aria-live','polite');input.type='file';input.hidden=true;
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Импорт V38';importButton.hidden=true;importButton.style.cssText='pointer-events:auto;background:#303035;min-height:44px;';input.accept='.aev38,.gz,application/octet-stream,application/gzip';tabs.append(a,b);el.append(tabs,status,importButton,input);stage.append(el);
-  let ready=null,active=false,wanted=false,loading=false,cached=null;
-  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body2: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
+  let ready=null,active=false,wanted=false,loading=false,cached=null,lastLoadReport=null;
+  const profileEnabled=new URLSearchParams(location.search).get('benchmark')==='1';
+  const variantLabel=()=>(ready?.smooth?'V38 · Sculpt Smooth'+ready.smooth:'V38 · только внешний вид')+(ready?.protectedCount?' · череп: эталон '+ready.protectedCount:'')+(ready?.face2Bones?' · Face2d: '+ready.face2Bones+' кости / '+ready.face2GeometryVertices+' форма / '+ready.face2NormalVertices+' нормали':'')+(ready?.bodyBones?' · Body1: '+ready.bodyBones+' кости / '+ready.bodyNormalVertices+' нормали':'')+(ready?.body2Changed?' · Body7: '+ready.body2Changed+'/'+ready.body2Eligible+' кости / '+ready.body2Vertices+' нормали':'')+(ready?.body3?' · Body3: '+Object.values(ready.body3).reduce((s,r)=>s+r.changed,0)+'/'+Object.values(ready.body3).reduce((s,r)=>s+r.total,0)+' форма':'');
   async function unpack(blob){const head=new Uint8Array(await blob.slice(0,2).arrayBuffer());if(head[0]!==31||head[1]!==139)return blob;assert(typeof DecompressionStream==='function','Браузер не поддерживает распаковку V38');return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
   async function fetchSmooth(){for(const [version,sha] of [[3,SMOOTH3_SHA],[2,SMOOTH2_SHA],[1,SMOOTH_SHA]]){try{if(cached?.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await cached.arrayBuffer()))===sha)return cached;const response=await fetch('./Skeleton-38-Sculpt-Smooth'+version+'.aev38.gz',{cache:'no-store'});if(!response.ok)continue;const blob=await unpack(await response.blob());if(blob.size===PACK_BYTES&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))===sha)return blob}catch{}}return null}
   const sync=()=>{a.setAttribute('aria-pressed',String(!active));b.setAttribute('aria-pressed',String(active));b.disabled=loading;importButton.disabled=loading};
@@ -400,10 +718,13 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
   async function load(blob,persist){
     if(loading)return;loading=true;sync();status.textContent='Проверка V38…';
     let shader=null,vbo=null,ibo=null;
+    const loadStart=performance.now(),profile=profileEnabled?{version:'Body17',status:'loading',rows:[]}:null;
+    if(profile)lastLoadReport=profile;
     try{
       assert(gl.getExtension('OES_element_index_uint'),'Устройство не поддерживает индексные буферы V38');
       assert(referenceIndices,'Индексы основного скелета недоступны');
       const p=displayEntries(await parsePack(blob,bones,fingerprint()),rest,bones,referenceIndices);assert(!gl.isContextLost(),'WebGL недоступен');
+      if(profile)Object.assign(profile,{parseAndDisplayMs:performance.now()-loadStart,smooth:p.smooth,vertices:p.nv,triangles:p.ni/3,allocatedBufferBytes:p.nv*24+p.ni*4,sourceFingerprint:fingerprint()});
       const frames=bones.map((_,i)=>frame(rest,bones[i][6]*6,i+1<bones.length?bones[i+1][6]*6:rest.length));
       shader=program(gl,original);vbo=gl.createBuffer();ibo=gl.createBuffer();assert(vbo&&ibo,'Недостаточно памяти');
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,p.nv*24,gl.STATIC_DRAW);
@@ -413,15 +734,17 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
       const body3=Object.fromEntries(Object.keys(BODY3_PROFILES).map(k=>[k,{total:0,changed:0,vertices:0,maxMove:0,skipped:{}}]));
       const bodyBounds=body3Bounds(p.entries);
       for(let i=0;i<p.entries.length;i++){
-        const e=p.entries[i];let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
+        const e=p.entries[i],boneStart=profile?performance.now():0;let verts=e.packed||packVertices(e.v,e.ix);const ix=new Uint32Array(e.ix.length);
         if(e.packed&&face2Eligible(e.label)){
           let slice=performance.now();const pause=async()=>{if(performance.now()-slice>=7){await new Promise(r=>setTimeout(r,0));slice=performance.now()}};
-          const contact=await face2ContactMask(e,p.entries,pause);
-          const geometry=await face2Geometry(verts,e.ix,pause,contact);
-          if(geometry){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
+          const contact=await body9ReliefMask(verts,e.ix,await face2ContactMask(e,p.entries,pause),pause);
+          const geometry=await face2Geometry(verts,e.ix,pause,contact,BODY10_SKULL_PROFILE);
+          const geometryOK=geometry&&await body14Accept(verts,geometry.packed,e.ix,pause,contact,.035);
+          if(geometryOK){verts=geometry.packed;face2GeometryVertices+=geometry.changed;}
           const result=face2Normals(verts,e.ix,contact,0.965925826,e.label==='Occipital bone');
-          if(result){verts=result.packed;face2NormalVertices+=result.changed;}
-          if(geometry||result)face2Bones++;
+          const normalOK=result&&await body14Accept(verts,result.packed,e.ix,pause,contact);
+          if(normalOK){verts=result.packed;face2NormalVertices+=result.changed;}
+          if(geometryOK||normalOK)face2Bones++;
           await pause();
         }else if(!e.packed){
           const body=bodyShaftNormals(e.label,verts,e.ix);
@@ -433,13 +756,24 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
             let slice=performance.now(),spent=0;const budgetStop={};
             const pause=async()=>{const elapsed=performance.now()-slice;if(spent+elapsed>=65||!wanted)throw budgetStop;if(elapsed>=6){spent+=elapsed;await new Promise(r=>setTimeout(r,0));slice=performance.now();}};
             let g;
-            try{g=await body3Geometry(e,verts,p.entries,bodyBounds,i,pause);await pause();}
+            try{g=await body3Geometry(e,verts,p.entries,bodyBounds,i,pause);if(g.packed&&!await body14Accept(verts,g.packed,e.ix,pause,null,BODY3_PROFILES[region].maxMove))g={state:'quality-rejected'};await pause();}
             catch(error){if(error!==budgetStop)throw error;g={state:'budget'};}
             if(g.state==='changed'){verts=g.packed;audit.changed++;audit.vertices+=g.changed;audit.maxMove=Math.max(audit.maxMove,g.maxMove);}
             else audit.skipped[g.state]=(audit.skipped[g.state]||0)+1;
             body2Eligible++;
-            const refined=body2Normals(e.label,verts,e.ix);
-            if(refined){verts=refined.packed;body2Changed++;body2Vertices+=refined.changed;}
+            // Body5: preserve Body3 shape and contact locks; dense normals only.
+            let normalSlice=performance.now(),normalSpent=0;const stopNormals={};
+            const normalPause=async()=>{const elapsed=performance.now()-normalSlice;if(normalSpent+elapsed>=250||!wanted)throw stopNormals;if(elapsed>=5){normalSpent+=elapsed;await new Promise(r=>setTimeout(r,0));normalSlice=performance.now();}};
+            let refined;
+            try{
+              if(verts.length/6>160000||e.ix.length>960000)refined={status:'budget'};
+              else if(e.label==='Coccyx (reconstruction)')refined={status:'reference'};
+              else{const contact=await body5ContactMask(e,verts,p.entries,bodyBounds,i,BODY3_PROFILES[region],normalPause);refined=await body5Normals(e.label,verts,e.ix,normalPause,contact);if(refined.packed&&!await body14Accept(verts,refined.packed,e.ix,normalPause,contact))refined={status:'quality-rejected'};await normalPause();}
+            }catch(error){if(error!==stopNormals)throw error;refined={status:'budget'};}
+            audit.normalStatus??={};audit.normalStatus[refined.status]=(audit.normalStatus[refined.status]||0)+1;
+            if(refined.status==='changed'){audit.normalEnergy??={before:0,after:0,bones:0};audit.normalEnergy.before+=refined.beforeEnergy;audit.normalEnergy.after+=refined.afterEnergy;audit.normalEnergy.bones++;}
+            if(g.state==='changed')audit.maxThicknessLoss=Math.max(audit.maxThicknessLoss??0,g.maxLoss);
+            if(refined.packed){verts=refined.packed;body2Changed++;body2Vertices+=refined.changed;}
             await new Promise(r=>setTimeout(r,0));
           }
         }
@@ -448,13 +782,15 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
         gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferSubData(gl.ARRAY_BUFFER,e.baseVertex*24,verts);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,e.firstIndex*4,ix);
         assert(gl.getError()===gl.NO_ERROR,'WebGL: ошибка загрузки кости');restore();
+        if(profile)profile.rows.push({label:e.label,vertices:e.vertices,triangles:e.indices/3,wallMs:performance.now()-boneStart});
         if(i%8===7){status.textContent='V38 · '+(i+1)+'/206';await new Promise(r=>setTimeout(r,0))}
       }
       const model={shader,vbo,ibo,frames,smooth:p.smooth,triangles:p.ni/3,protectedCount:p.protectedCount,face2Bones,face2GeometryVertices,face2NormalVertices,bodyBones,bodyNormalVertices,body2Changed,body2Eligible,body2Vertices,body3,entries:p.entries.map(e=>({anchor:e.anchor,count:e.indices,first:e.firstIndex}))};
       dispose(ready);ready=model;shader=vbo=ibo=null;active=wanted;cached=blob;
+      if(profile)Object.assign(profile,{status:'ready',loadMs:performance.now()-loadStart,body3,face2Bones,face2GeometryVertices,face2NormalVertices});
       status.textContent=active?variantLabel():'';
       if(persist)stored(blob).catch(()=>{if(active)status.textContent='V38 · сохранение только в этой сессии'});
-    }catch(error){if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V38: '+(error.message||error)}
+    }catch(error){if(profile)Object.assign(profile,{status:'failed',loadMs:performance.now()-loadStart,error:String(error.message||error)});if(vbo)gl.deleteBuffer(vbo);if(ibo)gl.deleteBuffer(ibo);if(shader)gl.deleteProgram(shader.p);cached=null;active=false;wanted=false;importButton.hidden=false;status.textContent='V38: '+(error.message||error)}
     finally{restore();loading=false;sync();render()}
   }
   const cacheRead=stored().then(blob=>{if(blob instanceof Blob&&!cached)cached=blob}).catch(()=>{});
@@ -475,7 +811,7 @@ function create({gl,original,rest,pose,bones,referenceIndices,stage,restore,rend
     finally{restore()}
   }
   sync();
-  return {draw,mode:()=>active?'v18':'original',body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
+  return {draw,mode:()=>active?'v18':'original',benchmarkSnapshot:()=>lastLoadReport?JSON.parse(JSON.stringify(lastLoadReport)):null,body3Audit:()=>ready?.body3?JSON.parse(JSON.stringify(ready.body3)):null};
 }
-return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES};
+return {create,frame,transform,packVertices,parsePack,displayEntries,face2Normals,face2Geometry,face2ContactMask,face2Eligible,bodyShaftNormals,body2Region,body2Normals,body3Bounds,body3ContactMask,body3Geometry,BODY3_PROFILES,body4SortEdges,body5Normals,body5ContactMask,body5ReliefEdge,body6NormalScore,body6PeakCandidate,body7MeshAudit,body9ReliefMask,body10Strength,BODY10_SKULL_PROFILE,body11SweptBounds,body11ContactRisk,body11CheckSelfContact,body12Separated,body13EdgeKeys,body14Accept};
 })();

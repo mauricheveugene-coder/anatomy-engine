@@ -98,7 +98,7 @@ const {chromium,webkit}=require('playwright');
  const lodCases=[];
  for(const view of [{mag:1,a:0},{mag:1,a:1.57},{mag:1,a:3.14},{mag:1.4,a:.7,pitch:.1}]){
    const ref=await page.evaluate(view=>window.anatomyC20Capture({view,fullLod:true}),view),lod=await page.evaluate(view=>window.anatomyC20Capture({view}),view);
-   assert.equal(ref.width,lod.width);assert.equal(ref.height,lod.height);assert.equal(ref.stats.submittedBoneTriangles,ref.stats.visibleFullTriangles);
+   assert.equal(ref.width,lod.width);assert.equal(ref.height,lod.height);assert.equal(ref.stats.submittedBoneTriangles,ref.stats.visibleFullTriangles);assert.equal(ref.stats.boneChunks.culledTriangles,0);assert.equal(ref.stats.boneChunks.enabled,false);
    const A=Buffer.from(ref.pixels,'base64'),B=Buffer.from(lod.pixels,'base64');assert.equal(A.length,B.length);
    const bg=[27,27,30];let foreground=0,lost=0,gained=0,absError=0,changed=0;
    const body=(x,i)=>Math.max(...bg.map((v,k)=>Math.abs(x[i+k]-v)))>12;
@@ -140,6 +140,13 @@ const {chromium,webkit}=require('playwright');
  assert(nearA.equals(nearB),'MP15 close-zoom chunk culling changed visible pixels');
  console.log('C20_NEAR_CHUNKS '+JSON.stringify({name,reference:nearReference.stats.submittedBoneTriangles,submitted:nearOptimized.stats.submittedBoneTriangles,culled:nearOptimized.stats.boneChunks.culledTriangles,pixelExact:true}));
  await page.evaluate(()=>window.anatomyC20Capture({occlusion:false}));
+ // At close zoom compare chunk culling against a truly unculled full-LOD reference.
+ const chunkRef=await page.evaluate(()=>window.anatomyC20Capture({fullLod:true}));
+ const chunkOptimized=await page.evaluate(()=>window.anatomyC20Capture({fullLod:false}));
+ assert.equal(chunkRef.stats.submittedBoneTriangles,chunkRef.stats.visibleFullTriangles);
+ assert.equal(chunkOptimized.stats.submittedBoneTriangles+chunkOptimized.stats.boneChunks.culledTriangles,chunkOptimized.stats.visibleFullTriangles);
+ assert.equal(chunkRef.width,chunkOptimized.width);assert.equal(chunkRef.height,chunkOptimized.height);
+ assert(Buffer.from(chunkRef.pixels,'base64').equals(Buffer.from(chunkOptimized.pixels,'base64')),'Chunk culling changed visible pixels');
  await clickControl(page,'resetView');await page.waitForFunction(()=>window.anatomyC20Render().zoom===1);
  const reset=await page.evaluate(()=>window.anatomyC20Render());assert.equal(reset.renderScale,.75);assert.equal(reset.visibleBones,far.visibleBones);
  await clickControl(page,'cartilageLayer');await page.waitForFunction(()=>{const x=window.anatomyCartilage();return x.meshes===627&&x.contacts.length===546&&x.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});

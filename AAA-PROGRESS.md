@@ -177,6 +177,15 @@ C20: тесты инвентаря учитывают добавленную х�
 
 MP76 + IK: все 11 активных CI прошли на 57b0808. MP77: обработчик челюсти перенесён в обёртку solveIK, чтобы сохранить изолированный тест нового решателя. После синхронизации полный CI и физический iPhone ещё не проверены.
 
+
+## Sculpt Body16 — integration candidate (not released)
+
+Body8–15 isolated CI passed, including signed V38 offline audit, exact regional baseline comparisons, protected skull relief, swept separation tests, compact edge buffers and quality gate decision regression. Body16 starts from current main db45e328, retains concurrent engines and updates only sculpt files, tests and cache revision. Full integration CI, actual iPhone measurements and visual acceptance pending. No AAA certification claimed.
+
+Body18 browser acceptance passed in Chromium and WebKit (47032832629); real device and integrated C20 acceptance pending. Synchronized latest main 86af26dd including cartilage and mobile IK changes.
+
 ## Pelvis IK — exact scoped foot probes
 
 The pelvis search can run up to 505 pose probes per target. During lockFeet only the two actual foot anchors are reset/transformed using the same joint matrices and iteration order; all normal commits retain full geometry and attachment updates. The reference mode is available via pelvisProbeScope=0. Browser A/B audit covers translation and axial rotation, exact accepted angles/foot coordinates, and a real pointer drag. No measured iPhone FPS or new CI result yet.
+
+Previous candidate: 10 successful CI workflows, browser regression cancelled, 4 skipped. 200 synthetic anchor transform comparisons were exact. Rebased integration preserves Body18.2 and Telegram notification workflow; repeat CI required.
