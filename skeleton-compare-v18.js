@@ -382,7 +382,9 @@ async function body3Geometry(entry,packed,entries,bounds,index,pause=async()=>{}
  const n=packed.length/6;
  if(!Number.isInteger(n)||n<4||n>12000||entry.ix.length>72000||entry.ix.length%3)return {state:'size',region};
  if(entry.label==='Coccyx (reconstruction)')return {state:'reference',region};
- const mask=body3ContactMask(entry,packed,entries,bounds,index,profile);
+ // Body8: same contact predicate, scalar loop with cooperative cancellation.
+ const mask=await body5ContactMask(entry,packed,entries,bounds,index,profile,pause);
+ await pause();
  if(!mask.includes(0))return {state:'contact',region};
  const diagnostics={};
  const result=await face2Geometry(packed,entry.ix,pause,mask,profile,diagnostics);
