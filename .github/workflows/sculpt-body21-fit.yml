@@ -1,0 +1,30 @@
+name: Sculpt Body21 constrained bone fit
+on:
+  pull_request:
+    paths:
+      - 'tests/sculpt-body21-fit.cjs'
+      - 'tests/sculpt-body19-surface.cjs'
+      - 'skeleton-compare-v18.js'
+      - 'skeleton-data.js'
+      - 'renderer.js'
+      - '.github/workflows/sculpt-body21-fit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/sculpt-body21-fit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: body21-fit-evidence
+          path: body21-evidence/

@@ -123,4 +123,5 @@ async function main(){
  fs.mkdirSync('body19-evidence',{recursive:true});fs.writeFileSync('body19-evidence/surface-audit.json',JSON.stringify(report,null,2));
  console.log(JSON.stringify({bones:rows.length,sourceFingerprint:fingerprint,body20,top:rows.slice(0,20).map(r=>({label:r.label,p95Mm:r.priorityMm,maxSampleMm:r.maxSampleMm})),aboveP95:Object.fromEntries([.05,.1,.25,.5,1,2].map(t=>[t,rows.filter(r=>r.priorityMm>t).length]))},null,2));
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={bvh,direction,fixtures};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
