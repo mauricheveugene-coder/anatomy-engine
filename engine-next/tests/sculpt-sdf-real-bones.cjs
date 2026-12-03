@@ -154,3 +154,40 @@ for(const [id,reason] of [[200,'no-multiple-shells'],[201,'candidate-topology'],
  uReport.push({id,reason:r.reason,cells:r.cells,work:r.work});
 }
 console.log('SHELL UNION 2.6 '+JSON.stringify(uReport));
+
+ // 2.7: local repair preserves source IDs and accepts only strict contact-subset improvement.
+const {proposeLocalRepair}=require('../studio/local-repair-preview.js');
+const repair=(m,o)=>proposeLocalRepair(m,G,unionC,o);
+assert.equal(repair({...uA,revision:'clean'}).reason,'no-within-shell-contact');
+assert.equal(repair(uPair).reason,'no-within-shell-contact');
+assert.equal(repair(uPair,{protection:{sourceRevision:'stale',vertexIds:[],faceIds:[]}}).reason,'invalid-or-stale-protection');
+assert.equal(repair(uPair,{maxPairs:1}).reason,'contact-audit-incomplete');
+const lrReport=[];
+for(const [id,pairs] of counts){
+ const m=boneSnapshot(bones,positions,indices,id,'local-repair-v27:'+id),before=JSON.stringify(m);
+ const protection={sourceRevision:m.revision,vertexIds:[0],faceIds:[0]};
+ const r=repair(m,{protection,maxTrials:48});
+ assert.equal(r.readyForCommit,false);assert.equal(r.previewOnly,true);assert.equal(JSON.stringify(m),before);
+ assert.equal(r.before.total,pairs);
+ assert.equal(r.before.total,r.before.withinShell+r.before.betweenShell);
+ if(id===202||id===205)assert(r.before.withinShell>0);
+ if(r.ok){
+  assert(r.after.withinShell<r.before.withinShell);assert(r.after.betweenShell<=r.before.betweenShell);
+  assert.deepEqual(r.candidate.tri,m.tri);
+  const fixed=new Set([0,...m.tri.slice(0,3)]);
+  for(const i of fixed)assert.deepEqual(r.candidate.vertices[i],m.vertices[i]);
+  assert(r.changedVertexIds.every(i=>!fixed.has(i)));
+  assert(r.maxMoveMm<=.1+1e-10);assert(r.maxVolumeChangeFraction<=.005+1e-10);
+  const original=unionC.createCollisionGuard(m.tri).audit(m.vertices,{maxExamples:4096});
+  const after=unionC.createCollisionGuard(m.tri).audit(r.candidate.vertices,{maxExamples:4096});
+  const keys=new Set(original.examples.map(e=>e.face+':'+e.otherFace));
+  assert(after.complete);assert(after.examples.every(e=>keys.has(e.face+':'+e.otherFace)));
+  assert.equal(r.sdfRebuildRequired,true);assert.equal(r.attachmentInventoryVerified,false);
+ }else assert.equal(r.candidate,undefined);
+ if(r.before.withinShell){
+  const locked=repair(m,{protection:{sourceRevision:m.revision,vertexIds:m.vertices.map((_,i)=>i),faceIds:[]}});
+  assert.equal(locked.reason,'all-defect-vertices-protected');assert.equal(locked.candidate,undefined);
+ }
+ lrReport.push({id,ok:r.ok,reason:r.reason,before:r.before,after:r.after,trials:r.trials,changed:r.changedVertexIds?.length,maxMoveMm:r.maxMoveMm,maxVolumeChangeFraction:r.maxVolumeChangeFraction});
+}
+console.log('LOCAL REPAIR 2.7 '+JSON.stringify(lrReport));
