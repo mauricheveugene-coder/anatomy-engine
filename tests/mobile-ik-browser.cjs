@@ -63,7 +63,7 @@ async function testIK(name,browser){
   assert(Math.abs(before.rings[4].r-25*10/6)<1e-8);
   assert.equal(before.dots.length,5);
   assert(before.dots.every(d=>d.r===6));
-  assert(before.rings.slice(7).every(r=>r.r===15));
+  assert(before.rings.slice(7).every(r=>r.r===22));
   const controls=await page.evaluate(()=>window.anatomyDistalIK());
   assert.equal(controls.filter(h=>h.kind==='point').length,4);
   assert.equal(controls.filter(h=>h.kind==='hand').length,2);
@@ -197,6 +197,8 @@ async function testIK(name,browser){
     await resetDistal();
     const state=async()=> (await distalState()).find(h=>h.kind===kind&&h.side===side);
     const handle=(await overlay()).rings[index],original=await state();
+    assert.equal(original.radius,22,'enlarged grip radius');
+    assert.equal(original.touchHalfSize,30,'60 CSS px touch target');
     const otherBefore=(await distalState()).filter(h=>h.kind!==kind||h.side!==side);
     const hit=await page.evaluate(({x,y})=>{
       const el=document.elementFromPoint(x,y),rect=id=>{const r=document.getElementById(id)?.getBoundingClientRect();return r?{x:r.x,y:r.y,w:r.width,h:r.height}:null;};
@@ -205,6 +207,9 @@ async function testIK(name,browser){
     const target=hit.id;
     assert.equal(target,'c',kind+' '+side+' center must reach canvas '+JSON.stringify({handle,hit}));
     assert.deepEqual(hit.canvas,hit.overlay,'canvas and overlay must share identical CSS bounds');
+    // The full enlarged ring lies within the canvas, including the twist marker.
+    assert(handle.x-handle.r-5>=hit.canvas.x&&handle.x+handle.r+5<=hit.canvas.x+hit.canvas.w,kind+' '+side+' horizontal clearance');
+    assert(handle.y-handle.r-5>=hit.canvas.y&&handle.y+handle.r+5<=hit.canvas.y+hit.canvas.h,kind+' '+side+' vertical clearance');
     await drag(handle,44,false);await settled();
     const closed=await state();
     console.log('DISTAL_GRIP '+JSON.stringify({name,kind,side,handle,target,original,closed}));
