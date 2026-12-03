@@ -45,17 +45,18 @@ async function run(browser,label,fast,cartilage,airway=false){
   if(cartilage&&airway){
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const previous=await page.evaluate(()=>({uploads:window.anatomyAirwayCartilage().uploads,reuses:window.anatomyAirwayCartilage().poseDependencies.reuses,revision:window.anatomyPoseWork().revision}));
-   await page.locator('#joint').selectOption('0');await page.locator('#motion').selectOption('0');
+   await page.evaluate(()=>{const joint=document.getElementById('joint'),motion=document.getElementById('motion');joint.value='0';joint.dispatchEvent(new Event('change',{bubbles:true}));motion.value='0';motion.dispatchEvent(new Event('change',{bubbles:true}));});
+   const oldArm=await page.evaluate(()=>document.getElementById('bend').value);
    await page.evaluate(()=>{const el=document.getElementById('bend');el.value=el.value==='10'?'20':'10';el.dispatchEvent(new Event('input',{bubbles:true}));});
    await page.waitForFunction(p=>window.anatomyPoseWork().revision>p.revision&&window.anatomyAirwayCartilage().poseDependencies.reuses>p.reuses,previous,{timeout:30000});
    armReuse=await page.evaluate(()=>window.anatomyAirwayCartilage());
    assert.equal(armReuse.uploads,previous.uploads,'unrelated arm motion rebuilt airway');
-   audit=await page.evaluate(()=>window.anatomyAirwayPoseAudit());assert.equal(audit.bones,12);assert(audit.checked>0);assert.equal(audit.different,0);
+   await page.evaluate(async old=>{const el=document.getElementById('bend');el.value=old;el.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));},oldArm);
   }
   const motionProfiles=[];
   if(cartilage&&fast){
    for(const [joint,label] of [[0,'shoulder'],[1,'elbow'],[3,'hip'],[4,'knee'],[12,'neck'],[13,'jaw'],[14,'lumbar']]){
-    await page.locator('#joint').selectOption(String(joint));await page.locator('#motion').selectOption('0');
+    await page.evaluate(id=>{const j=document.getElementById('joint'),m=document.getElementById('motion');j.value=String(id);j.dispatchEvent(new Event('change',{bubbles:true}));m.value='0';m.dispatchEvent(new Event('change',{bubbles:true}));},joint);
     const profile=await page.evaluate(async()=>{
      const el=document.getElementById('bend'),old=Number(el.value),lo=Number(el.min),hi=Number(el.max),target=old+10<=hi?old+10:Math.max(lo,old-10),wait=()=>new Promise(r=>requestAnimationFrame(r)),samples=[];
      const start=window.anatomyAirwayCartilage();window.anatomyPerformance(true);
@@ -67,6 +68,7 @@ async function run(browser,label,fast,cartilage,airway=false){
    }
    assert.deepEqual(errors,[]);
   }
+  if(cartilage&&airway){audit=await page.evaluate(()=>window.anatomyAirwayPoseAudit());assert.equal(audit.bones,12);assert(audit.checked>0);assert.equal(audit.different,0);}
   return {label,motionProfiles,audit,armReuse,airway:report.airway,normalMaterializations:report.bones.normalMaterializations-before.bones.normalMaterializations,policy:report.policy,cartilage:report.cartilage,groups:report.groups,work:report.work,workCpu:report.workCpu,stages:report.stages,render:report.render,positionMaterializations:report.bones.positionMaterializations-before.bones.positionMaterializations,compactFrames:report.shader.frames-before.shader.frames};
  }finally{await page.close();}
 }
