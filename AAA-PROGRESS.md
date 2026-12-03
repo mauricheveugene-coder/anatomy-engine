@@ -193,3 +193,5 @@ Previous candidate: 10 successful CI workflows, browser regression cancelled, 4 
 ## All IK — exact selected-anchor probes and lower-body fast path
 
 Extend scoped probes to every ordinary IK handle (one anchor per probe). For pelvis foot probes, skip unrelated upper-body transforms only when topology proves disjointness; stop deterministic iterations that no longer change joint angles, skip zero-angle-delta probes and unnecessary commits on rejected translations. Retain all original anatomical constraints and full commits on accepted changes. Browser A/B checks cover 20 target cases on all ordinary rings, four pelvis comparisons and actual drag. Target 60 FPS; new CI and physical device measurements pending.
+
+Skeleton-only automatic graphics policy retains the 60 Hz render target even during sustained load; explicit economy mode and heavy-layer fallback remain unchanged. Pelvis axial twist is coalesced with the existing IK RAF queue, with rejected/no-change commits skipped. Added real chest pointer-motion frame timing report. Headless measurements are diagnostic, not an iPhone FPS acceptance result.

@@ -175,6 +175,17 @@ async function testIK(name,browser){
   assert(perf.fastFeet,'foot topology no longer supports exact fast path');
   assert.equal(perf.scopeAnchors[10],1);
   console.log('ALL_IK_PROBE_AUDIT '+JSON.stringify({name,fastFootProbes:perf.fastFootProbes,stagnantIterations:perf.stagnantIterations,zeroDeltaProbes:perf.zeroDeltaProbes,cases:allIK.map(q=>({index:q.index,dx:q.dx,dy:q.dy,referenceMs:q.reference.elapsedMs,scopedMs:q.scoped.elapsedMs,probes:q.scoped.probes}))}));
+  const beforeChest=await overlay();
+  const chest=beforeChest.rings[10];
+  await page.evaluate(()=>window.anatomyBenchmarkStart());
+  await page.mouse.move(chest.x,chest.y);await page.mouse.down();
+  for(let i=1;i<=16;i++){await page.mouse.move(chest.x+Math.sin(i*Math.PI/8)*12,chest.y+Math.sin(i*Math.PI/8)*5);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
+  await page.mouse.up();
+  const chestBenchmark=await page.evaluate(()=>window.anatomyBenchmarkStop());
+  assert(chestBenchmark,'missing chest frame report');
+  const chestPerf=await page.evaluate(()=>window.anatomyIKPerformance());assert(chestPerf.solves>perf.solves);
+  console.log('CHEST_IK_FRAME_REPORT '+JSON.stringify({name,benchmark:chestBenchmark,solves:chestPerf.solves-perf.solves}));
+  await clickControl(page,'resetView');
   const pelvisBefore=await page.evaluate(()=>window.anatomyPelvisIK());
   assert.equal(pelvisBefore.scopeAnchors,2);assert(pelvisBefore.totalAnchors>2);
   const pelvis=(await overlay()).rings[9];await drag(pelvis,8);
