@@ -15,13 +15,14 @@ function createGeometryGuard(vertices,tri,options={}){
   if(used.some(v=>!v)||Array.from(edges.values()).some(([n,d])=>n!==2||d!==0))throw Error('Guard requires closed consistently oriented mesh without unused vertices');
   const groups=new Map();for(let k=0;k<f.length;k+=3){const id=root(f[k]);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(k);}
   const components=Array.from(groups.values()),volumes=v=>components.map(ks=>{const origin=v[f[ks[0]]];let vol=0;for(const k of ks)vol+=dot(sub(v[f[k]],origin),cross(sub(v[f[k+1]],origin),sub(v[f[k+2]],origin)))/6;return vol;});
+  const baselineNormals=new Float64Array(f.length),baselineAreas=new Float64Array(f.length/3);for(let k=0;k<f.length;k+=3){const n=normal(base,f[k],f[k+1],f[k+2]);baselineNormals.set(n,k);baselineAreas[k/3]=Math.hypot(...n);}
   const baselineVolumes=volumes(base);if(baselineVolumes.some(x=>!Number.isFinite(x)||Math.abs(x)<1e-12))throw Error('Invalid baseline component volume');
   function check(candidate){
     if(!valid(candidate))return {ok:false,reason:'invalid-vertices'};
     let maxMove=0;
     for(let i=0;i<base.length;i++){const d=Math.hypot(...sub(candidate[i],base[i]));maxMove=Math.max(maxMove,d);if(locked.has(i)&&d>1e-10)return {ok:false,reason:'landmark-moved',vertex:i};}
     if(maxMove>maxVertexMoveMm+1e-10)return {ok:false,reason:'cumulative-displacement',maxMoveMm:maxMove};
-    for(let k=0;k<f.length;k+=3){const [a,b,c]=[f[k],f[k+1],f[k+2]],n=normal(base,a,b,c),m=normal(candidate,a,b,c);if(dot(n,m)<=0||Math.hypot(...m)<.6*Math.hypot(...n))return {ok:false,reason:'face-orientation-or-area',face:k/3};}
+    for(let k=0;k<f.length;k+=3){const a=f[k],b=f[k+1],c=f[k+2],m=normal(candidate,a,b,c);if(baselineNormals[k]*m[0]+baselineNormals[k+1]*m[1]+baselineNormals[k+2]*m[2]<=0||Math.hypot(...m)<.6*baselineAreas[k/3])return {ok:false,reason:'face-orientation-or-area',face:k/3};}
     const vv=volumes(candidate);let maxVolumeChange=0;
     for(let i=0;i<vv.length;i++){const d=Math.abs((vv[i]-baselineVolumes[i])/baselineVolumes[i]);maxVolumeChange=Math.max(maxVolumeChange,d);if(!Number.isFinite(d)||Math.sign(vv[i])!==Math.sign(baselineVolumes[i])||d>maxVolumeChangeFraction+1e-10)return {ok:false,reason:'component-volume',component:i,volumeChangeFraction:d};}
     return {ok:true,maxMoveMm:maxMove,maxVolumeChangeFraction:maxVolumeChange,components:components.length,selfIntersectionsVerified:false};
