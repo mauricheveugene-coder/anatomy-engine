@@ -1,6 +1,9 @@
 const {openPanel,clickControl,selectControl}=require('./panel-controls.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
+const airwayManifest=JSON.parse(fs.readFileSync('airway-v13/manifest.json','utf8'));
+const expectedAirwayCartilage=airwayManifest.parts.filter(p=>['thyroid','cricoid','tracheal-cartilage','bronchial-cartilage'].includes(p.role)).map(p=>p.id).concat('carinal-cartilage-v18').sort();
+assert.equal(expectedAirwayCartilage.length,17);
 (async()=>{
  const results=[];
  for(const [name,type] of Object.entries({chromium,webkit})){
@@ -12,14 +15,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.waitForFunction(()=>typeof window.anatomyOrgans==='function');if(await page.evaluate(()=>window.anatomyOrgans().visible))await clickControl(page,'organLayer');
    await page.waitForFunction(()=>typeof window.anatomyCartilage==='function');
    await clickControl(page,'cartilageLayer');
-   await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===626&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+   await page.waitForFunction(()=>{const s=window.anatomyCartilage();return s.meshes===627&&s.vertices>0&&s.contacts.length===546&&s.contacts.every(c=>c.complete&&Number.isFinite(c.residualMm));},{},{timeout:120000});
+   const airway=await page.evaluate(()=>window.anatomyAirwayCartilage());
+   assert.equal(airway.error,'');assert.equal(airway.version,'V13');assert.deepEqual(airway.layerMeshes.cartilage.slice().sort(),expectedAirwayCartilage);
+   assert(airway.layerMeshes.organs.includes('tracheal-soft-wall'));assert(!airway.layerMeshes.cartilage.includes('tracheal-soft-wall'));
    const snapshot=await page.evaluate(()=>{
     const c=window.anatomyCartilage(),d=window.anatomyDiscs(),m=window.anatomyMenisci(),l=window.anatomyLabra(),n=window.anatomyNasal(),p=window.anatomyPubicDisc(),j=window.anatomyC16Discs();
     return {total:c.meshes,vertices:c.vertices,costal:c.costalMeshes,articular:c.articularMeshes,discs:d.meshes,menisci:m.meshes,labra:l.meshes,nasal:n.meshes,ears:c.earMeshes,airway:c.airwayMeshes,larynx:c.laryngealExtraMeshes,pubic:p.loaded?1:0,jointDiscs:j.meshes.length,errors:[c.error,d.error,m.error,l.error,n.error].filter(Boolean),maxArticularResidualMm:Math.max(...c.contacts.map(x=>x.residualMm)),contactCount:c.contacts.length};
    });
    assert.equal(snapshot.total,snapshot.costal+snapshot.articular+snapshot.discs+snapshot.menisci+snapshot.labra+snapshot.nasal+snapshot.ears+snapshot.airway+snapshot.pubic+snapshot.jointDiscs);
    assert.deepEqual(snapshot.errors,[]);
-   assert.equal(snapshot.total,626);assert.equal(snapshot.ears,2);assert.equal(snapshot.airway,23);assert.equal(snapshot.larynx,7);
+   assert.equal(snapshot.total,627);assert.equal(snapshot.ears,2);assert.equal(snapshot.airway,24);assert.equal(snapshot.larynx,7);
    // Measure end-to-end UI input handling plus the next two animation callbacks,
    // not GPU time or device FPS. No absolute CI timing gate.
    async function trial(on){
@@ -49,7 +55,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     assert.equal(await page.evaluate(()=>window.anatomyCartilage().filter),filter);
    }
    await selectControl(page,'cartilageSelect','all');
-   assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),626);
+   assert.equal(await page.evaluate(()=>window.anatomyCartilage().meshes),627);
    assert.deepEqual(errors,[]);
    results.push({browser:name,snapshot,disabled,enabled,profile,filters:options});
   }finally{await browser.close();}
