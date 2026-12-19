@@ -917,6 +917,73 @@
         ]
       },
       "next": "Verify exact-head CI; if failures diagnose and fix, then review visual fit and contacts, merge only after required gates; no inner lumens or chambers."
+    },
+    {
+      "pr": 156,
+      "title": "Organs (Движок органов) — Intestine V2",
+      "head": "343e836054dfd0b63dadaf0e4e9fd31221d639f6",
+      "branch": "organs/intestine-v2-integration",
+      "base": "50aa93b33621190f868eb3d96b199839f859ab71",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/156",
+      "merged": false,
+      "mergeable": true,
+      "runs": [
+        {
+          "name": "Audit SDF coverage",
+          "id": 50472993914,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Browser regression tests",
+          "id": 50472993934,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "PWA lifecycle regression",
+          "id": 50472993916,
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "name": "Sculpt 0.2 isolated release gate",
+          "id": 50472993947,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import B1 rebuilt coccyx",
+          "id": 50472993910,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Import C11 and C12 validated geometry",
+          "id": 50472993877,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Main stable zoom verification",
+          "id": 50472993897,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Sculpt real mesh regression",
+          "id": 50472993885,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Modular smoke tests",
+          "id": 50472993905,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "next": "Wait for all applicable exact-head checks, verify current main compatibility, merge only when passed; verify Pages deployment. Soft tissue / dynamic contacts and physical iPhone not accepted."
     }
   ],
   "openPRs": [
@@ -1647,6 +1714,14 @@
       "branch": "sdf2-forearm",
       "base": "acc4ddbc8430acac71b228c0c8c06735eeb0dce0",
       "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/6"
+    },
+    {
+      "pr": 156,
+      "title": "Organs (Движок органов) — Intestine V2",
+      "head": "343e836054dfd0b63dadaf0e4e9fd31221d639f6",
+      "branch": "organs/intestine-v2-integration",
+      "base": "50aa93b33621190f868eb3d96b199839f859ab71",
+      "url": "https://github.com/mauricheveugene-coder/anatomy-engine/pull/156"
     }
   ],
   "notes": "Partial refresh of IK/performance direction only; other tracks retain historical snapshots. Current main CI not queried in this update. Workflow list may be incomplete while registering. No new performance or device measurement yet.",
