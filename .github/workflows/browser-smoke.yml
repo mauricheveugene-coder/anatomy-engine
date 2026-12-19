@@ -24,3 +24,4 @@ jobs:
           node tests/ligament-app-browser.cjs --preview
           node tests/mobile-ik-browser.cjs
           node tests/browser-smoke.cjs
+          node tests/intestine-v2-browser.cjs
