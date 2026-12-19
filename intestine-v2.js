@@ -11,12 +11,23 @@ const AnatomyIntestineV2=(()=>{
   if(!(data instanceof ArrayBuffer)||data.byteLength!==size)throw Error('Intestine V2: неверный размер');
   let off=0;
   return spec.map(p=>{
-   const rest=new Float32Array(data,off,p.nv*6);off+=p.nv*24;
+   const view=new Float32Array(data,off,p.nv*6),rest=p.id==="colon"?view.slice():view;off+=p.nv*24;
    const tri=new Uint16Array(data,off,p.nt*3);off+=p.nt*6;
    for(let i=0;i<rest.length;i+=6){
     if(!Number.isFinite(rest[i])||Math.abs(rest[i])>180||!Number.isFinite(rest[i+1])||rest[i+1]<-300||rest[i+1]>20||!Number.isFinite(rest[i+2])||rest[i+2]<700||rest[i+2]>1150||Math.abs(Math.hypot(rest[i+3],rest[i+4],rest[i+5])-1)>.002)throw Error('Intestine V2: вершина');
    }
    for(let i=0;i<tri.length;i+=3)if(tri[i]>=p.nv||tri[i+1]>=p.nv||tri[i+2]>=p.nv||tri[i]===tri[i+1]||tri[i]===tri[i+2]||tri[i+1]===tri[i+2])throw Error('Intestine V2: индекс');
+   // Move only the pelvic bend posteriorly. Inverse transpose transports normals.
+   if(p.id==='colon'){
+    for(let i=0;i<rest.length;i+=6){
+     const u=Math.max(0,Math.min(1,(rest[i+2]-764)/115));
+     const w=16*u*u*(1-u)*(1-u),dw=32*u*(1-u)*(1-2*u)/115;
+     rest[i+1]+=19*w;
+     rest[i+5]-=19*dw*rest[i+4];
+     const len=Math.hypot(rest[i+3],rest[i+4],rest[i+5]);
+     for(let j=3;j<6;j++)rest[i+j]/=len;
+    }
+   }
    return {...p,rest,tri,vbo:null,ebo:null,geometry:null,key:null,dirty:true};
   });
  }
