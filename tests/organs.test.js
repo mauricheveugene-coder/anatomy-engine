@@ -12,3 +12,6 @@ const status={};const origin=[0,-102,1387.2],frame=[origin,...[0,1,2].map(k=>ori
 const bOrigin=[0,-105,1279.6],bronchFrame=[bOrigin,...[0,1,2].map(k=>bOrigin.map((x,i)=>x+(k===i?10:0)))].map(now=>({now:now.slice()}));
 global.fetch=async p=>{requests++;return p.includes('bronchial')?{ok:true,json:async()=>bronch}:{ok:true,text:async()=>parts[Number(p.match(/-(\d+)\.txt$/)[1])]}};
 (async()=>{const layer=A.create({gl,frame,bronchFrame,bindOffset(){},restore(){restores++},tint:null,render(){},button,status});await layer.load();layer.draw();assert.equal(draws,16);assert.equal(uploads,2);layer.draw();assert.equal(uploads,2);button.onclick();layer.invalidatePose();layer.draw();assert.equal(draws,32);assert.equal(uploads,2);assert.equal(button.attributes['aria-pressed'],'false');button.onclick();layer.draw();assert.equal(draws,48);assert.equal(uploads,3);assert.equal(requests,10);assert.equal(restores,3);assert.equal(button.attributes['aria-pressed'],'true');console.log('PASS organ mesh, visibility, buffer reuse and pose update');})().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Run the static thorax integration suite in isolation from the airway fetch mock.
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'thorax-v161.test.cjs')],{cwd:root,stdio:'inherit'});
