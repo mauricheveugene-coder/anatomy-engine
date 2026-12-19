@@ -226,7 +226,11 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
   }
   return mesh(v,m.tri);
  }
- function solid(kind,side=1){if(kind==='kidney'&&side<0)return mesh(rightKidneyAtlasV147.vertices,rightKidneyAtlasV147.tri);if(kind==='kidney'&&side>0)return mesh(leftKidneyAtlasV1451.vertices,leftKidneyAtlasV1451.tri);if(kind==='stomach')return stomachV152(mesh);if(kind==='liver')return liverV152(mesh);if(kind==='kidney'||kind==='adrenal')return base.shape(kind,side);const detailed=kind==='spleen'||kind==='pancreas',N=detailed?64:32,M=detailed?48:24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
+ function solid(kind,side=1){if(kind==='kidney'&&side<0)return mesh(rightKidneyAtlasV147.vertices,rightKidneyAtlasV147.tri);if(kind==='kidney'&&side>0)return mesh(leftKidneyAtlasV1451.vertices,leftKidneyAtlasV1451.tri);if(kind==='stomach')return stomachV152(mesh);if(kind==='liver')return liverV152(mesh);if(kind==='adrenal'){
+  const gland=base.shape(kind,side);
+  return mesh(gland.vertices.map(([x,y,z])=>[x*1.12,y*.75,z*1.25]),gland.tri);
+ }
+ if(kind==='kidney')return base.shape(kind,side);const detailed=kind==='spleen'||kind==='pancreas',N=detailed?64:32,M=detailed?48:24,v=[],f=[];const dims={liver:[112,53,60],stomach:[48,32,63],spleen:[29,25,55],pancreas:[74,17,14],bladder:[35,31.5,25.776]}[kind];
  function point(t,p){const s=Math.sin(t),x=s*Math.cos(p),y=s*Math.sin(p),z=Math.cos(t);if(kind==='liver'){const taper=1-.30*Math.max(0,x)-.22*Math.max(0,-z);return [dims[0]*x,dims[1]*y*taper,dims[2]*z*taper-13*x];}if(kind==='stomach')return [dims[0]*x+18*z,dims[1]*y*(.95+.13*z),dims[2]*z-12*x];if(kind==='spleen'){
  // V153: deeper but bounded medial impression and second shallow superior notch.
  const medial=Math.max(0,-x),hilum=4.0*medial**3*Math.exp(-((z/.44)**2+(y/.55)**2));
@@ -240,7 +244,7 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  const lobes=1-.028*(1+Math.sin(23*x+2*Math.cos(p)))*s*s
  -.018*fade*(1+Math.sin(39*x+3*Math.sin(p)))*(.65+.35*Math.cos(5*p+7*x)**2);
  const k=neck*tail*lobes;
- return [dims[0]*x,dims[1]*y*(1-.25*x)*k,dims[2]*z*(1-.25*x)*k+9*x+2*Math.cos(x*7)];
+ return [dims[0]*x,dims[1]*y*(1-.25*x)*k+32*x*x+16*x,dims[2]*z*(1-.25*x)*k+26*x+2*Math.cos(x*7)];
  }
  const front=Math.max(0,-y),lower=Math.max(0,-z);
  const k=1-.16*lower*front;
@@ -277,16 +281,16 @@ const StomachS2Anchors=Object.freeze({"cardia":[-27,32,48],"pylorus":[-64,-18,-3
  const refT12=[-.6249,-62.31215,1089.71503];
  const register=(atlas,local=[0,0,0])=>tc.map((q,i)=>q+atlas[i]-refT12[i]-local[i]);
  const kidney=side=>side<0?register([-65.46865,-71.34405,1050.70798],[-1.50163,0,0]):register([54.86180,-74.49730,1066.10999],[1.50163,0,0]);
- const b=add(register([-.66465,-97.30335,815.30048]),[0,12,10]);
+ const b=add(register([-.66465,-97.30335,815.30048]),[0,4,19]);
  // V142.1: ureter centerlines fitted against full neutral bone triangles and checked against neighboring soft surfaces.
  const ureterFit={"1":[0,32,5,5],"-1":[0,32,5,5]};
  return [
  ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-kidney',kind:'kidney',side,bone:L,origin:kidney(side),color:[.69,.25,.24]})),
- ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-adrenal',kind:'adrenal',side,bone:L,origin:add(kidney(side),[-side*7,-3,61]),color:[.83,.66,.28]})),
+ ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-adrenal',kind:'adrenal',side,bone:L,origin:add(kidney(side),[-side*10,-6,59]),color:[.83,.66,.28]})),
  {id:'liver',kind:'liver',bone:T,origin:register([-18.46585,-117.42425,1117.33502],[0,4.81470,5.31030]),color:[.49,.22,.16]},
- {id:'stomach',kind:'stomach',bone:T,origin:register([43.33365,-137.92560,1121.76999],[-1.29,.105,2.77]),color:[.76,.46,.39]},
- {id:'spleen',kind:'spleen',bone:T,origin:register([79.46490,-97.84195,1112.97504]),color:[.51,.24,.36]},
- {id:'pancreas',kind:'pancreas',bone:L2,origin:[sx+8,front-57,lc[2]+13],color:[.83,.65,.38]},
+ {id:'stomach',kind:'stomach',bone:T,origin:register([43.33365,-137.92560,1121.76999],[1.71,5.105,9.77]),color:[.76,.46,.39]},
+ {id:'spleen',kind:'spleen',bone:T,origin:register([81.46490,-78.84195,1112.97504]),color:[.51,.24,.36]},
+ {id:'pancreas',kind:'pancreas',bone:L2,origin:[sx+8,front-24,lc[2]-8],color:[.83,.65,.38]},
  {id:'bladder',kind:'bladder',bone:S,origin:b,color:[.76,.54,.42]},
  ...[-1,1].map(side=>({id:(side<0?'right':'left')+'-ureter',kind:'ureter',side,color:[.89,.76,.56],route:[{bone:L3,p:[kidney(side)[0]-side*21,kidney(side)[1]-3+ureterFit[side][0],center(L3)[2]]},{bone:S,p:[b[0]+side*ureterFit[side][1],bones[S][2][1]-ureterFit[side][2],sc[2]+ureterFit[side][3]]}]}))
  ];}
