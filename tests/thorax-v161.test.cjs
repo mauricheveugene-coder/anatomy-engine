@@ -13,6 +13,30 @@ const bad=Uint8Array.from(chunks[0]);bad[3]^=1;assert.throws(()=>api.verify(bad,
 assert.throws(()=>api.decode(new ArrayBuffer(16)),/length/);
 const meshes=api.decode(Uint8Array.from(Buffer.concat(chunks)).buffer);
 const I=Float32Array.from({length:16},(_,i)=>+(i%5===0));
+// Intersect the actual anterior cartilages with the sagittal plane through the
+// LV apex. The fifth and sixth bony ribs end lateral to this plane.
+function checkLeftFifthInterspace(x,y,z){
+ const cartilage=require('../cartilage-engine.js');
+ const data=new Function(read('cartilage-data.js')+';return cartilageData')();
+ const {raw,ix}=new Function(read('skeleton-data.js')+';return {raw,ix}')();
+ const renderer=new Function(read('renderer.js')+';return AnatomyRenderer')();
+ const {v}=renderer.prepareMesh({getExtension:()=>null},raw,ix,bones);
+ const ends=['Left fifth rib','Left sixth rib'].map(name=>bones.findIndex(b=>b[0]===name));
+ const pieces=cartilage.create(data.filter(m=>ends.includes(m.bone)),(id,p)=>({now:p}),bones,v);
+ const [upper,lower]=ends.map(b=>{
+  const m=pieces.find(q=>q.bone===b),zs=[];
+  for(let i=0;i<m.tri.length;i+=3)for(let k=0;k<3;k++){
+   const a=m.tri[i+k]*3,c=m.tri[i+(k+1)%3]*3;
+   const t=(x-m.rest[a])/(m.rest[c]-m.rest[a]);
+   if(t>=0&&t<=1&&m.rest[a+1]+t*(m.rest[c+1]-m.rest[a+1])<y)
+    zs.push(m.rest[a+2]+t*(m.rest[c+2]-m.rest[a+2]));
+  }
+  assert(zs.length>0);
+  return [Math.min(...zs),Math.max(...zs)];
+ });
+ assert(z>lower[1]+1&&z<upper[0]-1,'LV apex outside left fifth interspace');
+ console.log('LV apex and interspace (mm)',z,lower[1],upper[0]);
+}
 let total=0;
 for(const p of meshes){
  const edges=new Map(),{vertices,tri}=api.geometry(p,I);
@@ -33,6 +57,7 @@ for(const p of meshes){
  }else{
   // End of LV long axis, left fifth interspace of this skeleton.
   const [x,y,z]=vertices[74261];assert(x>60&&x<74&&y<-140&&z>1155&&z<1188);
+  checkLeftFifthInterspace(x,y,z);
  }
  for(let i=0;i<tri.length;i+=3){
   const [a,b,c]=[vertices[tri[i]],vertices[tri[i+1]],vertices[tri[i+2]]];

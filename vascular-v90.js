@@ -104,9 +104,9 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
  const proximal=new Set(['ascending-aorta','aortic-arch','superior-vena-cava','pulmonary-trunk',
   'left-pulmonary-artery','right-pulmonary-artery','left-pulmonary-vein-upper','left-pulmonary-vein-lower',
   'right-pulmonary-vein-upper','right-pulmonary-vein-lower']);
- const caps={'thoracic-aorta':[[30.8,-94.1,1276],0],'brachiocephalic-trunk':[[-19.9,-119.9,1322],0],
-  'left-common-carotid':[[11.8,-107.3,1327],0],'left-subclavian-artery':[[31.9,-95.4,1321],0],
-  'inferior-vena-cava':[[-23.2,-118.9,1207],-1]};
+ const caps={'thoracic-aorta':[[35.0,-94.1,1272.2],0],'brachiocephalic-trunk':[[-11.8,-119.9,1322.1],0],
+  'left-common-carotid':[[20.2,-107.3,1324.5],0],'left-subclavian-artery':[[39.7,-95.4,1316.9],0],
+  'inferior-vena-cava':[[-24.3,-118.9,1207.7],-1]};
  function onHeart(m,[x,y,z]){
   return [0,1,2].map(k=>m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12]);
  }
@@ -115,7 +115,7 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
  function setVascularSelection(ids,activate=false){selection=new Set(ids);if(activate&&selection.size)setVascularVisible(true);else render();}
  function draw(){inner.draw();drawCalls=0;mp26Residency?.observe();if(!visible)return;const stamp=opts.layerProfiler?.start();try{const breath=inner.getBreath(),pulse=inner.getPulse(),posed=Object.fromEntries(Object.entries(nodes).map(([id,n])=>[id,n.z?add(n.a.now,mul(sub(n.z[1].now,n.z[0].now),-n.breath*breath)):n.a.now.slice()]));
  const matrix=combined()?inner.heartPose():null;
- if(matrix)posed['svc-top']=onHeart(matrix,[-37.8,-122.1,1295]);
+ if(matrix)posed['svc-top']=onHeart(matrix,[-31.8,-122.1,1296.6]);
  for(const p of parts){
   if((selection.size&&!selection.has(p.id))||(matrix&&proximal.has(p.id)))continue;
   const points=p.route.map(id=>posed[id]);
