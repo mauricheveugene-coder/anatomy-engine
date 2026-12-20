@@ -4,8 +4,8 @@ const assert=require('node:assert/strict');
 (async()=>{
  for(const [name,type] of Object.entries({chromium,webkit})){
   const browser=await type.launch(name==='chromium'?{args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});try{
-   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[],requests=[];
-   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/intestine-v2-\d+\.bin$/.test(r.url()))requests.push(r.url());});
+   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),errors=[],requests=[],viscera=[];
+   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/viscera-v163-\d+\.bin$/.test(r.url()))viscera.push(r.url());if(/intestine-v2-\d+\.bin$/.test(r.url()))requests.push(r.url());});
    await page.goto('http://127.0.0.1:8000/index.html',{waitUntil:'load',timeout:120000});
    await page.waitForFunction(()=>typeof window.anatomyOrgansV110==='function'&&typeof window.anatomyJointSpec==='function',{},{timeout:120000});
    const read=()=>page.evaluate(()=>window.anatomyOrgansV110().digestive);
@@ -17,8 +17,26 @@ const assert=require('node:assert/strict');
    await page.waitForFunction(()=>window.anatomyOrgansV110().digestive.parts.some(p=>p.id==='appendix'&&p.triangles===1984),{},{timeout:60000});
    await list.locator('input[value="small-intestine"]').uncheck();
    await page.waitForFunction(()=>window.anatomyStructureSelection().organ.join(',')==='appendix');
+   // Selecting the bowel alone must not fetch the abdominal HD pack.
+   assert.equal(viscera.length,0);
    await clickControl(page,'organLayer');if(await page.locator('#organLayer').getAttribute('aria-pressed')!=='false')await clickControl(page,'organLayer');
    await page.waitForFunction(()=>!window.anatomyOrgansV110().digestive.visible&&window.anatomyOrgansV110().digestive.drawCalls===0,{},{timeout:60000});
+   await clickControl(page,'organLayer');
+   await page.waitForFunction(()=>{
+    const d=window.anatomyOrgansV110();
+    return d.v163?.loaded&&d.v163.residentBytes>0&&d.thorax.v161.loaded&&
+     d.drawCalls===15&&d.thorax.drawCalls===7&&d.digestive.drawCalls===4;
+   },null,{timeout:120000});
+   const hd=await page.evaluate(()=>window.anatomyOrgansV110());
+   assert.equal(hd.v163.triangles,541566);assert.equal(viscera.length,16);
+   assert.equal(hd.error+hd.thorax.error+hd.digestive.error+hd.v163.error,'');
+   assert.equal(hd.parts.find(p=>p.id==='liver').triangles,103000);
+   assert.equal(hd.thorax.parts.find(p=>p.id==='diaphragm').triangles,117998);
+   assert.equal(hd.parts.find(p=>p.id==='stomach').triangles+
+    hd.digestive.parts.find(p=>p.id==='esophagus').triangles,117000);
+   await clickControl(page,'organLayer');
+   await page.waitForFunction(()=>window.anatomyOrgansV110().v163.residentBytes===0);
+   console.log(name+': V163 complete organ layer, V161 and intestinal coexistence, release verified');
    assert.deepEqual(errors,[]);
    console.log(name+': intestine V2 actual organ filters, lazy loading, hide verified');
   }finally{await browser.close();}
