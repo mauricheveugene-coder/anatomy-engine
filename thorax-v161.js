@@ -9,16 +9,16 @@ const AnatomyThoraxV161=(()=>{
   for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);
   return c;
  });
- function verify(bytes,i){
-  if(bytes.length!==Math.min(block,size-i*block))throw Error('Thorax V161: chunk length '+i);
+ function verify(bytes,i,asset={size,block,crc}){
+  if(bytes.length!==Math.min(asset.block,asset.size-i*asset.block))throw Error('Thorax V161: chunk length '+i);
   let hash=-1;
   for(let j=0;j<bytes.length;j++)hash=(hash>>>8)^table[(hash^bytes[j])&255];
-  if((~hash>>>0)!==crc[i])throw Error('Thorax V161: checksum '+i);
+  if((~hash>>>0)!==asset.crc[i])throw Error('Thorax V161: checksum '+i);
  }
- function decode(buffer){
-  if(buffer.byteLength!==size)throw Error('Thorax V161: asset length');
+ function decode(buffer,asset={size,spec}){
+  if(buffer.byteLength!==asset.size)throw Error('Thorax V161: asset length');
   let off=0;
-  return spec.map(item=>{
+  return asset.spec.map(item=>{
    const {n,ranges}=item, count=ranges.reduce((s,r)=>s+r[1],0);
    const positions=new Float32Array(buffer,off,n*3);off+=12*n;
    const normals=new Int8Array(buffer,off,n*3);off+=3*n;

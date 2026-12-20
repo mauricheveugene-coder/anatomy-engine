@@ -15,3 +15,4 @@ global.fetch=async p=>{requests++;return p.includes('bronchial')?{ok:true,json:a
 
 // Run the static thorax integration suite in isolation from the airway fetch mock.
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'thorax-v161.test.cjs')],{cwd:root,stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'viscera-v163.test.cjs')],{cwd:root,stdio:'inherit'});

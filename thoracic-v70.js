@@ -99,10 +99,10 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  // V149 illustrative respiratory travel in reference mm; no clinical amplitude calibration.
  function abdominalTravel(id,lumbar,thoracic){return id===thoracic.at(-1)?8:id===lumbar[0]?6:id===lumbar[1]?3:id===lumbar[2]?1.5:0;}
  function respiratoryAnchor(anchor,id,p,lumbar,thoracic,getBreath,frames){const a=anchor(id,p),amount=abdominalTravel(id,lumbar,thoracic);if(!amount)return a;let f=frames.get(id);if(!f){f=[anchor(id,[0,0,0]),anchor(id,[0,0,1])];frames.set(id,f);}return {rest:a.rest,get now(){return add(a.now,mul(sub(f[1].now,f[0].now),-amount*getBreath()));}};}
- function create(opts){const {gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render}=opts,L=layout(bones,center,lumbar,thoracic),upper=frame(anchor,L.upperBone),lower=frame(anchor,L.lowerBone);
+ function create(opts){const {viscera:hd,gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render}=opts,L=layout(bones,center,lumbar,thoracic),upper=frame(anchor,L.upperBone),lower=frame(anchor,L.lowerBone);
  let pulse=0,heartRunning=false,heartId=0,heartStart=null,lastHeartTick=-Infinity;let breath=0,visible=false,selection=new Set(),uploads=0,updates=0,drawCalls=0,key='',error='',running=false,animationId=0,start=null;
  const colors={'right-lung':[.68,.37,.38],'left-lung':[.68,.37,.38],heart:[.72,.23,.21],diaphragm:[.60,.31,.29]},parts=thoraxNames.map(([id])=>({id,vbo:null,ebo:null,dirty:true,geometry:null,restVolume:geometry(id,L,0).volume,
-  get registered(){return id!=='diaphragm'&&detail?.ready();}
+  get registered(){return id==='diaphragm'?hd?.ready():detail?.ready();}
  }));
  const detail=opts.breathingEnabled===false&&typeof AnatomyThoraxV161!=='undefined'
   ?AnatomyThoraxV161.create({...opts,render:()=>{sync();render();}},L):null;
@@ -121,9 +121,11 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  const dom=typeof document==='undefined'?null:document,button=opts.thoraxButton||dom?.getElementById('thoracicV60Toggle'),slider=opts.breathSlider||dom?.getElementById('thoracicV60Breath'),output=opts.breathOutput||dom?.getElementById('thoracicV60Value'),play=opts.breathPlay||dom?.getElementById('thoracicV60Play'),status=opts.thoraxStatus||dom?.getElementById('thoracicV60Status');
  function sync(){button?.setAttribute('aria-pressed',String(visible));if(slider)slider.value=String(Math.round(breath*100));if(output)output.textContent=Math.round(breath*100)+'%';if(play){play.textContent=running?'■ Остановить дыхание':'▶ Дыхание';play.setAttribute('aria-pressed',String(running));}if(status){
   const failed=visible&&detail?.diagnostics().error;
-  status.hidden=!error&&!failed;
-  status.textContent=error?'Органы: '+error:failed?'Не удалось загрузить сердце и лёгкие. Показана прежняя форма. Выключите и включите органы для повтора.':'';
+  const failedHD=visible&&hd?.diagnostics().error;
+  status.hidden=!error&&!failed&&!failedHD;
+  status.textContent=error?'Органы: '+error:failedHD?'Не удалось загрузить диафрагму V163. Показана прежняя форма.':failed?'Не удалось загрузить сердце и лёгкие. Показана прежняя форма. Выключите и включите органы для повтора.':'';
  }}
+ hd?.onChange(sync);
  function setBreath(b){if(opts.breathingEnabled===false||!Number.isFinite(b))return false;const next=Math.round(clamp(b,0,1)*50)/50;if(next!==breath){breath=next;sync();opts.onBreath?.(breath);render();}return true;}
  function stop(){running=false;if(animationId&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(animationId);animationId=0;start=null;sync();}
  function tick(t){if(!running)return;if(start===null)start=t;setBreath((1-Math.cos(2*Math.PI*(t-start)/5000))/2);animationId=requestAnimationFrame(tick);}
@@ -134,25 +136,27 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  function beat(t){if(!heartRunning)return;if(heartStart===null)heartStart=t;if(t-lastHeartTick>=45){lastHeartTick=t;const u=((t-heartStart)%833.333)/833.333;setPulse(u<.32?Math.sin(Math.PI*u/.32)**2:0);}heartId=requestAnimationFrame(beat);}
  if(heartPlay&&detail)heartPlay.hidden=true;
  if(heartPlay&&!detail)heartPlay.onclick=()=>{if(heartRunning)stopHeart();else if(typeof requestAnimationFrame==='function'){setThoraxVisible(true);heartRunning=true;heartStart=null;cardiacUI();heartId=requestAnimationFrame(beat);}};cardiacUI();
- function setThoraxVisible(v){visible=!!v;mp40Residency?.observe();error='';detail?.show(visible,selection);if(!visible){stop();stopHeart();}sync();render();}
+ function setThoraxVisible(v){visible=!!v;mp40Residency?.observe();error='';detail?.show(visible,selection);hd?.show('thorax',visible,selection);if(!visible){stop();stopHeart();}sync();render();}
  if(button)button.onclick=()=>setThoraxVisible(!visible);if(slider)slider.oninput=()=>{stop();setBreath(+slider.value/100);};if(play&&opts.breathingEnabled!==false)play.onclick=()=>{if(running)stop();else if(typeof requestAnimationFrame==='function'){setThoraxVisible(true);running=true;start=null;sync();animationId=requestAnimationFrame(tick);}};sync();
- function setSelection(ids,activate=false){selection=new Set(ids);abdominal.setSelection(ids,activate);if(activate&&[...selection].some(id=>thoraxNames.some(n=>n[0]===id)))setThoraxVisible(true);else{detail?.show(visible,selection);sync();render();}}
+ function setSelection(ids,activate=false){selection=new Set(ids);abdominal.setSelection(ids,activate);if(activate&&[...selection].some(id=>thoraxNames.some(n=>n[0]===id)))setThoraxVisible(true);else{detail?.show(visible,selection);hd?.show('thorax',visible,selection);sync();render();}}
  function update(only=null){const next=[breath,...upper.flatMap(a=>a.now),...lower.flatMap(a=>a.now)].join(',');let changed=false;for(const p of parts){if(p.registered||(only?.size&&!only.has(p.id)))continue;const localKey=next+(p.id==='heart'?'|'+pulse:'');if(localKey===p.key)continue;p.key=localKey;changed=true;if(p.localBreath!==breath||!p.localMesh){p.localMesh=geometry(p.id,L,breath);p.localBreath=breath;}const m=p.localMesh;let local=m.vertices;if(p.id==='heart'){local=local.map(q=>cardiacDeform(q,L,breath,pulse));}const world=local.map(q=>{const w=p.id==='diaphragm'?1:smooth((L.apex-q[2])/Math.max(1,L.apex-L.edge));return mix(map(upper,q),map(lower,q),w);});p.geometry=base.mesh(world,m.tri);p.localVolume=p.id==='heart'&&pulse!==0?base.mesh(local,m.tri).volume:m.volume;p.dirty=true;}if(changed)updates++;key=next;}
  function draw(){abdominal.draw();drawCalls=0;mp40Residency?.observe();if(!visible)return;const stamp=opts.layerProfiler?.start();try{
-  if(detail?.ready())disposeFallback();
+  if(detail?.ready()||hd?.ready())disposeFallback();
   update(selection);
   for(const p of parts){if(p.registered||!selected(p.id))continue;const m=p.geometry;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.geometryVisible==='function'&&!AnatomyRenderer.geometryVisible(gl,m))continue;if(!p.vbo){p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffers');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.uploadOrganPacked==='function')AnatomyRenderer.uploadOrganPacked(gl,m);else{const size=m.vertices.length*6;const out=p.packed?.length===size?p.packed:(p.packed=new Float32Array(size));for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);}p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,colors[p.id]);const drawPart=()=>{if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawGeometryRanges==='function')drawCalls+=AnatomyRenderer.drawGeometryRanges(gl,m);else{gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}};if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawOrganSurface==='function')AnatomyRenderer.drawOrganSurface(gl,p.id,drawPart);else drawPart();}
+  if(hd?.ready())drawCalls+=hd.draw('thorax',selection);
   if(detail?.ready()&&detail.diagnostics().active)drawCalls+=detail.draw(selection);
  }catch(e){detail?.release();error=String(e.message||e);visible=false;key='';for(const p of parts)p.key=null;stop();stopHeart();sync();}finally{try{restore();}finally{opts.layerProfiler?.finish('layer:thorax',stamp);}}}
  function detailStats(p){
+  if(p.id==='diaphragm'&&hd?.ready())return hd.info(p.id);
   const mesh=detail?.parts().find(q=>q.id===p.id);
   if(mesh)return {id:p.id,triangles:mesh.tri.length/3,volume:mesh.volume,restVolume:mesh.volume,posedVolume:mesh.volume};
   return {id:p.id,triangles:p.geometry?.tri.length/3||0,volume:p.localVolume,restVolume:p.restVolume,posedVolume:p.geometry?.volume};
  }
  function diagnostics(){if(visible)update();return {...abdominal.diagnostics(),thorax:{memory:mp40Residency?.stats()||null,visible,breath,running,pulse,heartRunning,uploads,updates,drawCalls,error,layout:L,parts:parts.map(detailStats),v161:detail?.diagnostics(),registration:detail?.ready()?'V161: five lobes and external static heart in T4 frame; overlapping component volumes, no dynamic contact or clinical validation':'V160 fallback: V3 pleural envelopes and procedural heart'}};}
  function auditParts(ids){
-  if(!detail?.ready())return parts;
-  return [...detail.audit(ids),parts.find(p=>p.id==='diaphragm')];
+  const body=detail?.ready()?detail.audit(ids):parts.filter(p=>p.id!=='diaphragm');
+  return body.concat(hd?.ready()?hd.audit('thorax',ids):parts.find(p=>p.id==='diaphragm'));
  }
  function auditBounds(){if(visible)update(selection);return [...(abdominal.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(visible?auditParts(selection):[],visible,selection,'thorax'):[])];}
  function fitBounds(){update();return [...abdominal.fitBounds(),...anatomyAuditBoundsV110(auditParts(new Set()),true,new Set(),'thorax')];}
