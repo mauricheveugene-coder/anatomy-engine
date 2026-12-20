@@ -7,6 +7,8 @@ let anatomyMemoryOrganId=0;
 // V155: gross external tissue appearance, not a histological or cutaway material.
 // Parameters: highlight strength, highlight exponent, soft diffuse fill.
 const anatomyOrganSurfaceV155=Object.freeze({
+ 'vessel':[.155,30,.19],
+ 'nerve':[.14,32,.19],
  'heart':[.15,30,.14],'right-lung':[.055,12,.20],'left-lung':[.055,12,.20],
  'liver':[.16,32,.14],'stomach':[.12,24,.18],'spleen':[.13,27,.16],
  'pancreas':[.055,14,.20],'right-kidney':[.14,30,.15],'left-kidney':[.14,30,.15],
@@ -22,6 +24,8 @@ const anatomyOrganSurfaceLocationsV155=new WeakMap();
 const anatomyOrganSurfaceOffV155=[0,0,0];
 // V156: external-only procedural appearance. [pigment amplitude, bump slope, spatial scale].
 const anatomyOrganDetailV156=Object.freeze({
+ 'vessel':[.054,.058,2.1],
+ 'nerve':[.044,.086,1.8],
  'heart':[.045,.055,1.10],'right-lung':[.085,.095,1.55],'left-lung':[.085,.095,1.55],
  'liver':[.045,.035,1.10],'stomach':[.055,.055,.95],'spleen':[.045,.045,1.25],
  'pancreas':[.075,.095,1.35],'right-kidney':[.040,.035,1.20],'left-kidney':[.040,.035,1.20],
@@ -200,13 +204,18 @@ boneVertexSource(){return `attribute vec3 pos,norm;uniform vec2 rot,scale,tilt,t
 createProgram(gl,rigid=false,palette=0){
  const bend=typeof AnatomyOrganBendV165!=='undefined'&&AnatomyOrganBendV165.enabled?AnatomyOrganBendV165:null;
  if(bend){
+  if(typeof AnatomyVesselsV166!=='undefined'&&(AnatomyVesselsV166.enabled||(typeof AnatomyNervesV167!=='undefined'&&AnatomyNervesV167?.enabled))){
+   try{return this.buildMainProgram(gl,rigid,palette,bend,AnatomyVesselsV166);}
+   catch(e){console.warn('V167: using previous vascular and nerve bindings',e);}
+  }
   try{return this.buildMainProgram(gl,rigid,palette,bend);}
   catch(e){console.warn('V165: using previous organ bindings',e);}
  }
  return this.buildMainProgram(gl,rigid,palette,null);
 },
-buildMainProgram(gl,rigid,palette,bend){function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}const p=gl.createProgram();const vertexSource=`attribute vec3 pos,norm;attribute float tendonMask;attribute vec3 fibreCoord;varying mediump vec3 fibreShade;varying float tendonShade;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying float light;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;void main(){fibreShade=fibreCoord;tendonShade=tendonMask;float x=pos.x*rot.x+(pos.y+100.0)*rot.y;float z=-pos.x*rot.y+(pos.y+100.0)*rot.x;float y=pos.z-782.895; vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x); q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x); gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);organNormal=n;organPoint=vec4(pos*0.05,camera.x);organRotC=vec3(rot.x,tilt.x,twist.x);organRotS=vec3(rot.y,tilt.y,twist.y);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}`;const src=rigid?this.rigidVertexSource(vertexSource,palette):vertexSource;
-gl.attachShader(p,shader(gl.VERTEX_SHADER,bend?bend.shader(src,rigid):src));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 tint;uniform bool organVertexColor;uniform vec3 organSurface;uniform vec3 organDetail;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;varying float light;varying float tendonShade;varying mediump vec3 fibreShade;uniform float fibreStrength;uniform float ligamentMaterial;uniform float ligamentStrain;void main(){if(organSurface.x>0.0){vec3 n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));// Smooth, band-limited procedural colour and analytic normal perturbation.
+buildMainProgram(gl,rigid,palette,bend,vessels){function shader(t,s){let x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x}const p=gl.createProgram();const vertexSource=`attribute vec3 pos,norm;attribute float tendonMask;attribute vec3 fibreCoord;varying mediump vec3 fibreShade;varying float tendonShade;uniform vec2 rot,scale,tilt,twist;uniform float factor;uniform vec3 camera;varying float light;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;void main(){fibreShade=fibreCoord;tendonShade=tendonMask;float x=pos.x*rot.x+(pos.y+100.0)*rot.y;float z=-pos.x*rot.y+(pos.y+100.0)*rot.x;float y=pos.z-782.895; vec3 q=vec3(x,y*tilt.x-z*tilt.y,y*tilt.y+z*tilt.x); q.xy=vec2(q.x*twist.x-q.y*twist.y,q.x*twist.y+q.y*twist.x); gl_Position=vec4(q.x*factor*scale.x*camera.x+camera.y,(-0.88+(q.y+853.375)*factor*scale.y)*camera.x+camera.z,q.z*factor/2200.0,1.0);vec3 n=vec3(norm.x*rot.x+norm.y*rot.y,norm.z,-norm.x*rot.y+norm.y*rot.x);n.yz=vec2(n.y*tilt.x-n.z*tilt.y,n.y*tilt.y+n.z*tilt.x);n.xy=vec2(n.x*twist.x-n.y*twist.y,n.x*twist.y+n.y*twist.x);organNormal=n;organPoint=vec4(pos*0.05,camera.x);organRotC=vec3(rot.x,tilt.x,twist.x);organRotS=vec3(rot.y,tilt.y,twist.y);light=0.55+0.45*abs(dot(n,normalize(vec3(-0.3,0.5,-1.0))));}`;const src=rigid?this.rigidVertexSource(vertexSource,palette):vertexSource;
+const vs=bend?bend.shader(src,rigid):src;
+gl.attachShader(p,shader(gl.VERTEX_SHADER,vessels?vessels.shader(vs):vs));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 tint;uniform bool organVertexColor;uniform vec3 organSurface;uniform vec3 organDetail;varying mediump vec3 organNormal;varying mediump vec4 organPoint;varying mediump vec3 organRotC,organRotS;varying float light;varying float tendonShade;varying mediump vec3 fibreShade;uniform float fibreStrength;uniform float ligamentMaterial;uniform float ligamentStrain;void main(){if(organSurface.x>0.0){vec3 n=organNormal*inversesqrt(max(dot(organNormal,organNormal),0.0001));// Smooth, band-limited procedural colour and analytic normal perturbation.
 vec3 q=organPoint.xyz*organDetail.z;
 vec3 d1=vec3(.83,.46,.31),d2=vec3(-.41,.76,.53),d3=vec3(.32,-.57,.76);
 float a1=dot(q,d1),a2=dot(q,d2)*1.61+1.7,a3=dot(q,d3)*2.37+3.1;

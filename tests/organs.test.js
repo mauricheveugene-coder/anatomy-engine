@@ -17,3 +17,5 @@ global.fetch=async p=>{requests++;return p.includes('bronchial')?{ok:true,json:a
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'thorax-v161.test.cjs')],{cwd:root,stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'viscera-v163.test.cjs')],{cwd:root,stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'organ-bend-v165.test.cjs')],{cwd:root,stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'vessels-v166.test.cjs')],{cwd:root,stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'nerves-v167.test.cjs')],{cwd:root,stdio:'inherit'});
