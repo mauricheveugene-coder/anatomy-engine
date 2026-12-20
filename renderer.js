@@ -8,6 +8,7 @@ let anatomyMemoryOrganId=0;
 // Parameters: highlight strength, highlight exponent, soft diffuse fill.
 const anatomyOrganSurfaceV155=Object.freeze({
  'vessel':[.155,30,.19],
+ 'nerve':[.14,32,.19],
  'heart':[.15,30,.14],'right-lung':[.055,12,.20],'left-lung':[.055,12,.20],
  'liver':[.16,32,.14],'stomach':[.12,24,.18],'spleen':[.13,27,.16],
  'pancreas':[.055,14,.20],'right-kidney':[.14,30,.15],'left-kidney':[.14,30,.15],
@@ -24,6 +25,7 @@ const anatomyOrganSurfaceOffV155=[0,0,0];
 // V156: external-only procedural appearance. [pigment amplitude, bump slope, spatial scale].
 const anatomyOrganDetailV156=Object.freeze({
  'vessel':[.054,.058,2.1],
+ 'nerve':[.044,.086,1.8],
  'heart':[.045,.055,1.10],'right-lung':[.085,.095,1.55],'left-lung':[.085,.095,1.55],
  'liver':[.045,.035,1.10],'stomach':[.055,.055,.95],'spleen':[.045,.045,1.25],
  'pancreas':[.075,.095,1.35],'right-kidney':[.040,.035,1.20],'left-kidney':[.040,.035,1.20],
@@ -202,9 +204,9 @@ boneVertexSource(){return `attribute vec3 pos,norm;uniform vec2 rot,scale,tilt,t
 createProgram(gl,rigid=false,palette=0){
  const bend=typeof AnatomyOrganBendV165!=='undefined'&&AnatomyOrganBendV165.enabled?AnatomyOrganBendV165:null;
  if(bend){
-  if(typeof AnatomyVesselsV166!=='undefined'&&AnatomyVesselsV166.enabled){
+  if(typeof AnatomyVesselsV166!=='undefined'&&(AnatomyVesselsV166.enabled||(typeof AnatomyNervesV167!=='undefined'&&AnatomyNervesV167?.enabled))){
    try{return this.buildMainProgram(gl,rigid,palette,bend,AnatomyVesselsV166);}
-   catch(e){console.warn('V166: using previous vessel bindings',e);}
+   catch(e){console.warn('V167: using previous vascular and nerve bindings',e);}
   }
   try{return this.buildMainProgram(gl,rigid,palette,bend);}
   catch(e){console.warn('V165: using previous organ bindings',e);}
