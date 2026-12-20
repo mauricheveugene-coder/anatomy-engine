@@ -1,4 +1,4 @@
-const {openGroup,clickControl}=require('./panel-controls.cjs');
+const {openGroup,clickControl,openPanel}=require('./panel-controls.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -35,6 +35,19 @@ const assert=require('node:assert/strict');
    assert.equal(hd.parts.find(p=>p.id==='stomach').triangles+
     hd.digestive.parts.find(p=>p.id==='esophagus').triangles,117000);
    assert(hd.v165?.neutral,'V165 shader or neutral pose missing');
+   assert.equal(hd.vascular.v166?.requests,0);
+   const vessel=()=>page.evaluate(()=>window.anatomyOrgansV110().vascular);
+   await openPanel(page,'assembly');
+   await page.locator('#vascularLayer').click();
+   await page.waitForFunction(()=>{
+    const v=window.anatomyOrgansV110().vascular.v166;
+    return v?.combined&&v.triangles===249274;
+   },null,{timeout:120000});
+   const network=await vessel();
+   assert.equal(network.v166.requests,10);
+   assert.equal(network.v166.uploads,6);
+   assert.equal(network.error+network.v166.error,'');
+   assert.equal(network.drawCalls,6);
    // The optional joint integrator has its own tests. Use exact slider values
    // to check all four directions on the same loaded organ buffers.
    await page.evaluate(()=>{window.__bendHybrid=window.anatomyHybrid;window.anatomyHybrid=null;});
@@ -54,6 +67,9 @@ const assert=require('node:assert/strict');
      assert.equal(d.v163.uploads,hd.v163.uploads);
      assert.equal(d.thorax.v161.uploads,hd.thorax.v161.uploads);
      assert.equal(d.digestive.uploads,hd.digestive.uploads);
+     assert.equal(d.vascular.v166.uploads,network.v166.uploads);
+     assert.equal(d.vascular.v166.triangles,249274);
+     assert.equal(d.vascular.error+d.vascular.v166.error,'');
      assert.equal(d.error+d.thorax.error+d.digestive.error,'');
     }
     console.log(name+': V165 forward, back, left, right and neutral with static meshes verified');
@@ -63,6 +79,14 @@ const assert=require('node:assert/strict');
    await clickControl(page,'organLayer');
    await page.waitForFunction(()=>window.anatomyOrgansV110().v163.residentBytes===0);
    console.log(name+': V163 complete organ layer, V161 and intestinal coexistence, release verified');
+   await page.waitForFunction(()=>window.anatomyOrgansV110().vascular.v166?.triangles===286400,null,{timeout:60000});
+   const solo=await vessel();
+   assert.equal(solo.parts.length,92);assert(solo.parts.every(p=>p.triangles>0));
+   assert.equal(solo.v166.uploads,6);assert.equal(solo.drawCalls,6);
+   await openPanel(page,'assembly');
+   await page.locator('#vascularLayer').click();
+   await page.waitForFunction(()=>window.anatomyOrgansV110().vascular.v166?.residentBytes===0);
+   console.log(name+': V166 vascular mesh, 92 segments, V161 overlay, 4 bends, 6 static batches and release verified');
    assert.deepEqual(errors,[]);
    console.log(name+': intestine V2 actual organ filters, lazy loading, hide verified');
   }finally{await browser.close();}

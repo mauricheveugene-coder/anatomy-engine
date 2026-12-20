@@ -90,7 +90,7 @@ const AnatomyOrgansV70=(function digestiveV70(base,thorax){
  if(visible&&bend)for(let i=0;i<list.length;i++)if(list[i].aliases)list[i]={...list[i],geometry:v2.auditElastic(list[i])};
  if(visible&&hd?.ready()&&list[0]?.id==='esophagus')list[0]=hd.audit('digestive',selection)[0];
  return [...(inner.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(list,visible,new Set(),'digestive'):[])];}
- return {...inner,draw,setSelection,setDigestiveVisible,setAtlasBowel,setPackingV158,diagnostics,auditBounds,fitBounds};}
+ return {...inner,vesselBend:bend,draw,setSelection,setDigestiveVisible,setAtlasBowel,setPackingV158,diagnostics,auditBounds,fitBounds};}
  return {names,digestiveNames,layout,tube,tubeBounds,sampleRoute,digestiveRadius,digestiveGeometry,create};
 })(typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:require('./abdominal-v50.js'),typeof AnatomyThoracicV70!=='undefined'?AnatomyThoracicV70:require('./thoracic-v70.js'));
 if(typeof module!=='undefined')module.exports=AnatomyOrgansV70;
