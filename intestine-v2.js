@@ -58,9 +58,32 @@ const AnatomyIntestineV2=(()=>{
    }
    p.geometry={vertices,normals,tri:p.tri};p.key=key;p.dirty=true;
   }
+  // One static upload per mesh. Audit positions are evaluated only on demand.
+  function auditElastic(p){
+   const data=opts.bend.positions(p.rest);
+   return {tri:p.tri,vertices:Array.from({length:p.nv},(_,i)=>[data[i*6],data[i*6+1],data[i*6+2]])};
+  }
+  function drawElastic(p){
+   const {gl,bend,bindOffset,tint}=opts;
+   try{
+    bend.begin();
+    if(AnatomyRenderer.cameraVisible&&!AnatomyRenderer.cameraVisible(gl,bend.bounds(p),p.nt))return 0;
+    if(!p.vbo){
+     p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();
+     if(!p.vbo||!p.ebo){release();throw Error('Intestine V2: buffers');}
+     gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);gl.bufferData(gl.ARRAY_BUFFER,p.rest,gl.STATIC_DRAW);
+     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.tri,gl.STATIC_DRAW);
+    }else{
+     gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);
+    }
+    bindOffset(0);gl.uniform3fv(tint,p.color);
+    AnatomyRenderer.drawOrganSurface(gl,p.id,()=>gl.drawElements(gl.TRIANGLES,p.tri.length,gl.UNSIGNED_SHORT,0));
+    return 1;
+   }finally{bend.end();}
+  }
   function selected(p,ids){return !ids.size||p.aliases.some(id=>ids.has(id));}
   function release(){for(const p of parts){if(p.vbo)opts.gl.deleteBuffer(p.vbo);if(p.ebo)opts.gl.deleteBuffer(p.ebo);p.vbo=p.ebo=null;p.geometry=null;p.key=null;p.dirty=true;}}
-  return {enabled,load,update,selected,release,parts:()=>parts,ready:()=>loaded,diagnostics:()=>({enabled,loaded,loading:!!loading,error,requests,triangles:parts.reduce((n,p)=>n+p.nt,0),registration:'Rigid sacral frame; experimental combined colon/rectum and small bowel/duodenum; remaining soft tissue contacts unverified'})};
+  return {enabled,load,update,selected,release,drawElastic,auditElastic,parts:()=>parts,ready:()=>loaded,diagnostics:()=>({enabled,loaded,loading:!!loading,error,requests,triangles:parts.reduce((n,p)=>n+p.nt,0),registration:opts.bend?'V165 shared spinal bend':'Rigid sacral frame; experimental combined colon/rectum and small bowel/duodenum; remaining soft tissue contacts unverified'})};
  }
  return {create,decode,size,chunkSize,spec};
 })();

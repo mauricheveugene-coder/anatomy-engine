@@ -151,7 +151,7 @@ const AnatomyVisceraV163=(()=>{
  }
  function smooth(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);}
  function create(opts){
-  const {gl,anchor,lumbar,thoracic,bones,bindOffset,render}=opts;
+  const {gl,anchor,lumbar,thoracic,bones,bindOffset,render,bend}=opts;
   const T=thoracic.at(-1),K=lumbar[0],S=195;
   const cervical=bones.findIndex(b=>/^sixth cervical vertebra$/i.test(b[0]));
   const frames=new Map();
@@ -172,7 +172,7 @@ const AnatomyVisceraV163=(()=>{
    return [id==='bladder'?S:T];
   };
   // Anchors must exist before the first skeleton update, even on a cold load.
-  const routes=new Map(spec.map(p=>[p.id,bonesFor(p.id).map(frame)]));
+  const routes=bend?null:new Map(spec.map(p=>[p.id,bonesFor(p.id).map(frame)]));
   const pose=id=>{const f=frames.get(id);return codec.matrix(f.a,f.o);};
   function rig(p){
    p.route=routes.get(p.id);
@@ -224,7 +224,7 @@ const AnatomyVisceraV163=(()=>{
    }
    await Promise.all([worker(),worker(),worker()]);
    const items=decode(bytes.buffer);
-   items.forEach(rig);
+   if(!bend)items.forEach(rig);
    return items;
   }
   function release(p){
@@ -277,24 +277,25 @@ const AnatomyVisceraV163=(()=>{
    const b=bindings||(bindings=locate());
    let calls=0;
    try{
+    bend?.begin();
     gl.uniform1i(b.painted,1);
     gl.enableVertexAttribArray(b.color);
     selected(layer,ids,(p,id,start,count)=>{
-     const rigid=b.gpu&&p.route.length===1;
-     const m=p.route.map(pose);
+     const rigid=!bend&&b.gpu&&p.route.length===1;
+     const m=bend?null:p.route.map(pose);
      if(!p.vbo){
       p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();
       if(!p.vbo||!p.ebo){release(p);throw Error('V163: buffers');}
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.tri,gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);
-      gl.bufferData(gl.ARRAY_BUFFER,p.bytes,rigid?gl.STATIC_DRAW:gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER,p.bytes,rigid||bend?gl.STATIC_DRAW:gl.DYNAMIC_DRAW);
       uploads++;
      }
      gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);
      if(b.gpu)gl.uniform1i(b.enabled,rigid?1:0);
      if(rigid)gl.uniformMatrix4fv(b.matrix,false,m[0]);
-     else{
+     else if(!bend){
       const key=m.join('|');
       if(p.poseKey!==key){
        gl.bufferSubData(gl.ARRAY_BUFFER,0,skin(p,m));p.poseKey=key;uploads++;
@@ -306,6 +307,7 @@ const AnatomyVisceraV163=(()=>{
      });
     });
    }finally{
+    bend?.end();
     gl.disableVertexAttribArray(b.color);gl.vertexAttrib3f(b.color,0,0,0);
     gl.uniform1i(b.painted,0);
     if(b.gpu)gl.uniform1i(b.enabled,0);
@@ -316,30 +318,30 @@ const AnatomyVisceraV163=(()=>{
    const result=[];
    selected(layer,ids,(p,id,start,count)=>{
     // Compact the shared shell by index range so fit bounds stay independent.
-    const out=skin(p,p.route.map(pose)),vertices=[],tri=new Uint16Array(count);
+    const out=bend?bend.positions(p.rest):skin(p,p.route.map(pose)),vertices=[],tri=new Uint16Array(count);
     const map=new Int32Array(p.n).fill(-1);
     for(let j=0;j<count;j++){
      const i=p.tri[start+j];
      if(map[i]<0){map[i]=vertices.length;vertices.push([out[6*i],out[6*i+1],out[6*i+2]]);}
      tri[j]=map[i];
     }
-    result.push({id,geometry:{vertices,tri,volume:p.es?undefined:p.volume}});
+    result.push({id,geometry:{vertices,tri,volume:p.es||bend?undefined:p.volume}});
    });
    return result;
   }
   function info(id){
    const p=parts.find(p=>p.id===(id==='esophagus'?'stomach':id));
    if(!p)return null;
-   const item={id,triangles:(id==='esophagus'?p.es:p.count-p.es)/3,bone:p.route[0]};
-   if(!p.es)item.volume=item.restVolume=item.posedVolume=p.volume;
+   const item={id,triangles:(id==='esophagus'?p.es:p.count-p.es)/3,bone:bend?bonesFor(p.id)[0]:p.route[0]};
+   if(!p.es){item.volume=item.restVolume=p.volume;if(!bend)item.posedVolume=p.volume;}
    return item;
   }
   function diagnostics(){
-   return {loaded:!!parts.length,loading:!!loading,requests,error,uploads,gpu:bindings?.gpu,
+   return {loaded:!!parts.length,loading:!!loading,requests,error,uploads,elastic:!!bend,gpu:!!bend||bindings?.gpu,
     active:[...active],triangles:parts.reduce((s,p)=>s+p.count/3,0),
     residentBytes:parts.reduce((s,p)=>s+(p.vbo?p.bytes.byteLength+p.tri.byteLength:0),0)};
   }
-  return {show,draw,audit,info,diagnostics,ready:()=>!!parts.length,onChange:fn=>handlers.add(fn)};
+  return {show,draw,audit,info,diagnostics,elastic:!!bend,ready:()=>!!parts.length,onChange:fn=>handlers.add(fn)};
  }
  return {create,decode,verify,spec,size,block};
 })();

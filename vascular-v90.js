@@ -108,6 +108,7 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
   'left-common-carotid':[[20.2,-107.3,1324.5],0],'left-subclavian-artery':[[39.7,-95.4,1316.9],0],
   'inferior-vena-cava':[[-24.3,-118.9,1207.7],-1]};
  function onHeart(m,[x,y,z]){
+  if(inner.heartPoint)return inner.heartPoint([x,y,z]);
   return [0,1,2].map(k=>m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12]);
  }
  function combined(){return !selection.size&&inner.detailedHeartVisible?.();}

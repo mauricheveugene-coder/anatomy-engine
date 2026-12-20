@@ -34,6 +34,32 @@ const assert=require('node:assert/strict');
    assert.equal(hd.thorax.parts.find(p=>p.id==='diaphragm').triangles,117998);
    assert.equal(hd.parts.find(p=>p.id==='stomach').triangles+
     hd.digestive.parts.find(p=>p.id==='esophagus').triangles,117000);
+   assert(hd.v165?.neutral,'V165 shader or neutral pose missing');
+   // The optional joint integrator has its own tests. Use exact slider values
+   // to check all four directions on the same loaded organ buffers.
+   await page.evaluate(()=>{window.__bendHybrid=window.anatomyHybrid;window.anatomyHybrid=null;});
+   try{
+    await page.locator('#joint').selectOption('14');
+    let revision=hd.v165.revision;
+    for(const [axis,value,key] of [[0,25,'backward'],[1,15,'left'],[1,-15,'right'],[1,0,'backward'],[0,-15,'forward'],[0,0,'neutral']]){
+     await page.locator('#motion').selectOption(String(axis));
+     await page.locator('#bend').fill(String(value));
+     await page.waitForFunction(([axis,value,revision])=>{
+      const d=window.anatomyOrgansV110();
+      return window.anatomyJointValue(14,axis)===value&&d.v165.revision>revision;
+     },[axis,value,revision],{timeout:60000});
+     const d=await page.evaluate(()=>window.anatomyOrgansV110());
+     revision=d.v165.revision;
+     assert(key==='neutral'?d.v165.neutral:d.v165.weights[key]>.08,JSON.stringify(d.v165));
+     assert.equal(d.v163.uploads,hd.v163.uploads);
+     assert.equal(d.thorax.v161.uploads,hd.thorax.v161.uploads);
+     assert.equal(d.digestive.uploads,hd.digestive.uploads);
+     assert.equal(d.error+d.thorax.error+d.digestive.error,'');
+    }
+    console.log(name+': V165 forward, back, left, right and neutral with static meshes verified');
+   }finally{
+    await page.evaluate(()=>{window.anatomyHybrid=window.__bendHybrid;delete window.__bendHybrid;});
+   }
    await clickControl(page,'organLayer');
    await page.waitForFunction(()=>window.anatomyOrgansV110().v163.residentBytes===0);
    console.log(name+': V163 complete organ layer, V161 and intestinal coexistence, release verified');
