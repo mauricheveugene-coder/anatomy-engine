@@ -150,17 +150,17 @@ const AnatomyThoracicV70=(function thoracicV60(base){
  function detailStats(p){
   if(p.id==='diaphragm'&&hd?.ready())return hd.info(p.id);
   const mesh=detail?.parts().find(q=>q.id===p.id);
-  if(mesh)return {id:p.id,triangles:mesh.tri.length/3,volume:mesh.volume,restVolume:mesh.volume,posedVolume:mesh.volume};
+  if(mesh)return {id:p.id,triangles:mesh.tri.length/3,volume:mesh.volume,restVolume:mesh.volume,posedVolume:opts.bend?undefined:mesh.volume};
   return {id:p.id,triangles:p.geometry?.tri.length/3||0,volume:p.localVolume,restVolume:p.restVolume,posedVolume:p.geometry?.volume};
  }
- function diagnostics(){if(visible)update();return {...abdominal.diagnostics(),thorax:{memory:mp40Residency?.stats()||null,visible,breath,running,pulse,heartRunning,uploads,updates,drawCalls,error,layout:L,parts:parts.map(detailStats),v161:detail?.diagnostics(),registration:detail?.ready()?'V161: five lobes and external static heart in T4 frame; overlapping component volumes, no dynamic contact or clinical validation':'V160 fallback: V3 pleural envelopes and procedural heart'}};}
+ function diagnostics(){if(visible)update();return {...abdominal.diagnostics(),thorax:{memory:mp40Residency?.stats()||null,visible,breath,running,pulse,heartRunning,uploads,updates,drawCalls,error,layout:L,parts:parts.map(detailStats),v161:detail?.diagnostics(),registration:detail?.ready()&&opts.bend?'V165 shared spinal bend, V161 surfaces':detail?.ready()?'V161: five lobes and external static heart in T4 frame; overlapping component volumes, no dynamic contact or clinical validation':'V160 fallback: V3 pleural envelopes and procedural heart'}};}
  function auditParts(ids){
   const body=detail?.ready()?detail.audit(ids):parts.filter(p=>p.id!=='diaphragm');
   return body.concat(hd?.ready()?hd.audit('thorax',ids):parts.find(p=>p.id==='diaphragm'));
  }
  function auditBounds(){if(visible)update(selection);return [...(abdominal.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(visible?auditParts(selection):[],visible,selection,'thorax'):[])];}
  function fitBounds(){update();return [...abdominal.fitBounds(),...anatomyAuditBoundsV110(auditParts(new Set()),true,new Set(),'thorax')];}
- return {draw,auditBounds,fitBounds,detailedHeartVisible,heartPose:()=>detail?.pose(),setVisible:abdominal.setVisible,setThoraxVisible,setBreath,setPulse,setSelection,diagnostics,stop,stopHeart,getBreath:()=>breath,getPulse:()=>pulse};}
+ return {draw,auditBounds,fitBounds,detailedHeartVisible,heartPose:()=>detail?.pose(),heartPoint:opts.bend?.point,setVisible:abdominal.setVisible,setThoraxVisible,setBreath,setPulse,setSelection,diagnostics,stop,stopHeart,getBreath:()=>breath,getPulse:()=>pulse};}
  return {names,thoraxNames,layout,geometry,cardiacDeform,abdominalTravel,respiratoryAnchor,create};
 })(typeof AnatomyAbdominalV50!=='undefined'?AnatomyAbdominalV50:typeof require==='function'?require('./abdominal-v50.js'):null);
 if(typeof module!=='undefined')module.exports=AnatomyThoracicV70;

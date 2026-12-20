@@ -60,15 +60,15 @@ const AnatomyThoraxV161=(()=>{
   }
   return dst;
  }
- function geometry(p,m){
-  const v=transform(p.rest,new Float32Array(p.rest.length),m);
+ function geometry(p,m,bend){
+  const v=bend?bend.positions(p.rest):transform(p.rest,new Float32Array(p.rest.length),m);
   const vertices=Array.from({length:p.n},(_,i)=>[v[6*i],v[6*i+1],v[6*i+2]]);
   const tri=new Uint32Array(p.tri.length);let i=0;
   for(const [base,count] of p.ranges)for(const end=i+count;i<end;i++)tri[i]=base+p.tri[i];
   return {vertices,tri,volume:p.volume};
  }
  function create(opts,L){
-  const {gl,anchor,thoracic,render,bindOffset}=opts;
+  const {gl,anchor,thoracic,render,bindOffset,bend}=opts;
   const origin=[0,-105,1279.6].map((x,i)=>x+L.cageShift[i]);
   const frame=[origin,...[0,1,2].map(j=>origin.map((x,k)=>x+(j===k?32:0)))].map(p=>anchor(thoracic[3],p));
   const pose=()=>{
@@ -90,7 +90,11 @@ const AnatomyThoraxV161=(()=>{
     }
    }
    await Promise.all([worker(),worker(),worker()]);
-   return decode(data.buffer);
+   const decoded=decode(data.buffer);
+   if(bend&&L.cageShift.some(x=>Math.abs(x)>1e-8)){
+    for(const p of decoded)for(let i=0;i<p.rest.length;i+=6)for(let k=0;k<3;k++)p.rest[i+k]+=L.cageShift[k];
+   }
+   return decoded;
   }
   function show(visible,selected){
    active=visible&&(!selected.size||spec.some(p=>selected.has(p.id)));
@@ -120,10 +124,11 @@ const AnatomyThoraxV161=(()=>{
    return {color,enabled,matrix,painted,gpu:enabled!=null&&matrix!=null};
   }
   function draw(selected){
-   const b=bindings||(bindings=locate()),m=pose(),key=b.gpu?null:m.join(',');
+   const b=bindings||(bindings=locate()),m=bend?null:pose(),key=b.gpu||bend?null:m.join(',');
    let calls=0;
    try{
-    if(b.gpu){gl.uniform1i(b.enabled,1);gl.uniformMatrix4fv(b.matrix,false,m);}
+    if(bend)bend.begin();
+    else if(b.gpu){gl.uniform1i(b.enabled,1);gl.uniformMatrix4fv(b.matrix,false,m);}
     gl.uniform1i(b.painted,1);
     gl.enableVertexAttribArray(b.color);
     for(const p of parts){
@@ -134,11 +139,11 @@ const AnatomyThoraxV161=(()=>{
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,p.tri,gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);
-      gl.bufferData(gl.ARRAY_BUFFER,p.bytes,b.gpu?gl.STATIC_DRAW:gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER,p.bytes,b.gpu||bend?gl.STATIC_DRAW:gl.DYNAMIC_DRAW);
       uploads++;
      }
      gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);
-     if(!b.gpu&&p.poseKey!==key){
+     if(!bend&&!b.gpu&&p.poseKey!==key){
       p.cpu=p.cpu||new Float32Array(p.rest.length);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,transform(p.rest,p.cpu,m));
       p.poseKey=key;uploads++;
@@ -154,6 +159,7 @@ const AnatomyThoraxV161=(()=>{
      });
     }
    }finally{
+    bend?.end();
     gl.disableVertexAttribArray(b.color);gl.vertexAttrib3f(b.color,0,0,0);
     gl.uniform1i(b.painted,0);
     if(b.gpu)gl.uniform1i(b.enabled,0);
@@ -162,11 +168,11 @@ const AnatomyThoraxV161=(()=>{
   }
   function audit(selected){
    const m=pose();
-   return parts.filter(p=>!selected.size||selected.has(p.id)).map(p=>({id:p.id,geometry:geometry(p,m)}));
+   return parts.filter(p=>!selected.size||selected.has(p.id)).map(p=>({id:p.id,geometry:geometry(p,m,bend)}));
   }
   function diagnostics(){
    return {loaded:parts.length===spec.length,loading:!!loading,requests,error,uploads,
-    active:active&&!!parts.length,gpu:bindings?.gpu,residentBytes:parts.reduce((s,p)=>s+(p.vbo?p.bytes.byteLength+p.tri.byteLength:0),0),
+    active:active&&!!parts.length,gpu:!!bend||bindings?.gpu,residentBytes:parts.reduce((s,p)=>s+(p.vbo?p.bytes.byteLength+p.tri.byteLength:0),0),
     triangles:parts.reduce((s,p)=>s+p.tri.length/3,0)};
   }
   return {show,draw,audit,release,pose,diagnostics,ready:()=>!!parts.length,parts:()=>parts};
