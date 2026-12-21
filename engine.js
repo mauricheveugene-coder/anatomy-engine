@@ -216,7 +216,7 @@ c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
 document.getElementById('resetView').onclick=()=>{
   clearCameraPointers();
   a=pitch=roll=savedAngle=savedPitch=savedRoll=0;mag=1;panX=panY=0;
-  stopCamera();resetTPose();savePose();render();
+  stopCamera();resetAPose();savePose();render();
 };
 c.addEventListener('wheel',e=>{
   if(!zoomMode)return;
@@ -1949,7 +1949,16 @@ bend.addEventListener('pointermove',e=>{if(e.pointerId===bendPointer)pointerBend
 bend.addEventListener('pointerup',e=>{if(e.pointerId===bendPointer){pointerBend(e);bendPointer=null;}});
 for(const type of ['pointercancel','lostpointercapture'])bend.addEventListener(type,()=>{bendPointer=null});
 for(const el of [js,motion,document.getElementById('resetView'),c])el.addEventListener(el===c?'pointerdown':el===js||el===motion?'change':'click',cancelBend,true);
-function resetTPose(){resetLigamentTemporal();cancelIKDrag();pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=77;syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return;joints.forEach((j,i)=>{for(const k of i===0||i===6?[1,0,2]:j.m.map((_,k)=>k))j.m[k].value=savedPose[i][k];});syncJoint();applyPose()}
+// V168. The source humeri are already abducted about 13 degrees. The controller
+// rescales positive abduction in shoulderMotionAngle; invert it for a 45° A pose.
+function initialAbduction(k){
+ const d=sub(joints[k+1].p,joints[k].p);
+ const tilt=Math.atan2(Math.abs(d[0]),-d[2])*180/Math.PI;
+ return Math.round((45-tilt)*180/(180-tilt));
+}
+function resetAPose(){resetArmPose(initialAbduction);}
+function resetTPose(){resetArmPose(()=>77);}
+function resetArmPose(abduction){resetLigamentTemporal();cancelIKDrag();pelvisShift=[0,0,0];swallowLift=0;swallowPhaseValue=null;syncSwallowUI();joints.forEach(j=>j.m.forEach(m=>m.value=0));for(const k of [0,6])joints[k].m[1].value=abduction(k);syncJoint();applyPose();captureFeet()}let savedPose=null;function savePose(){savedPose=joints.map(j=>j.m.map(m=>m.value))}function restorePose(){if(!savedPose)return;joints.forEach((j,i)=>{for(const k of i===0||i===6?[1,0,2]:j.m.map((_,k)=>k))j.m[k].value=savedPose[i][k];});syncJoint();applyPose()}
 const allBoneIds=bones.map((_,i)=>i);const ikHandles=[];const footLocks=[];
 // The old 6% setting controls opacity. Apply the requested 10:6 ratio to the visual radii.
 const ikRingScale=10/6,ikTouchHalfSize=22,ikDistalRadius=22,ikDistalTouchHalfSize=30,ikDistalSpacing=50;
@@ -2386,6 +2395,7 @@ window.anatomyDeltoidLoads=()=>{const out={};for(const m of anatomyMeshes){const
 // Original periodic diagnostic poses. Values are slider coordinates, not clinical motion data.
 const posePresets={
  neutral:{label:'Стойка',ms:4000,keys:[{}, {'0:1':22,'6:1':22,'1:0':12,'7:0':12}]},
+ apose:{label:'А-поза',ms:5000,keys:[{'0:1':initialAbduction(0),'6:1':initialAbduction(6)},{'0:1':15,'6:1':15},{'0:1':77,'6:1':77}]},
  tpose:{label:'Т-поза · плечи',ms:5000,keys:[{'0:1':77,'6:1':77},{'0:1':15,'6:1':15},{'0:1':150,'6:1':150}]},
  overhead:{label:'Руки вверх · лопатки',ms:6000,keys:[{'0:1':180,'6:1':180},{'0:1':15,'6:1':15}]},
  elbow:{label:'Сгибание локтей',ms:3600,keys:[{'0:0':20,'6:0':20,'1:0':115,'7:0':115},{'0:0':20,'6:0':20,'1:0':10,'7:0':10}]},
@@ -2401,7 +2411,7 @@ function applyDiagnosticPose(p,phase){const values=poseSample(p,phase);cancelIKD
 function poseUI(){posePlay.disabled=!posePresets[poseSelect.value];posePlay.setAttribute('aria-pressed',String(poseLoop));posePlay.setAttribute('aria-label',poseLoop?'Пауза циклического движения':'Запустить циклическое движение');poseStatus.value=poseLoop?'Цикл · повторяется':(posePresets[poseSelect.value]?'Поза · нажмите ▶ для движения':'');}
 function stopPoseLoop(clear=false){if(poseFrame)cancelAnimationFrame(poseFrame);poseFrame=0;const was=poseLoop;poseLoop=false;poseLast=0;poseDraw=0;if(was)captureFeet();if(clear){poseSelect.value='';posePhase=0;}poseUI();}
 function poseTick(now){poseFrame=0;if(!poseLoop)return;const p=posePresets[poseSelect.value];if(!p){stopPoseLoop();return;}if(document.hidden){poseLast=0;poseDraw=0;return;}if(poseLast)posePhase=(posePhase+Math.min(100,Math.max(0,now-poseLast))/p.ms)%1;poseLast=now;if(!poseDraw||now-poseDraw>=1000/24){poseDraw=now;applyDiagnosticPose(p,posePhase);}if(poseLoop)poseFrame=requestAnimationFrame(poseTick);}
-poseSelect.onchange=()=>{stopPoseLoop();cancelBend();posePhase=0;const p=posePresets[poseSelect.value];if(p){applyDiagnosticPose(p,0);captureFeet();}poseUI();};
+poseSelect.onchange=()=>{stopPoseLoop();cancelBend();posePhase=0;const p=posePresets[poseSelect.value];if(p===posePresets.apose)resetAPose();else if(p===posePresets.tpose)resetTPose();else if(p){applyDiagnosticPose(p,0);captureFeet();}poseUI();};
 posePlay.onclick=()=>{if(poseLoop){stopPoseLoop();return;}if(!posePresets[poseSelect.value])return;cancelBend();cancelIKDrag();poseLoop=true;poseLast=0;poseDraw=0;poseUI();poseFrame=requestAnimationFrame(poseTick);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(poseFrame)cancelAnimationFrame(poseFrame);poseFrame=0;poseLast=0;poseDraw=0;}else if(poseLoop&&!poseFrame)poseFrame=requestAnimationFrame(poseTick);});
 document.getElementById('resetView').addEventListener('click',()=>stopPoseLoop(true),true);
@@ -2557,4 +2567,4 @@ function mp58BenchmarkUI(){
  button.onclick=()=>{if(!mp58Frame.recording()){panel.hidden=true;window.anatomyBenchmarkStart();button.textContent='Стоп · двигайте модель';}else{const data=window.anatomyBenchmarkStop();report.value=JSON.stringify(data,null,2);summary.textContent=data?.groups?.map(g=>g.scene+'\nКадры: '+g.frames+' · CPU p95: '+(g.cpuMs?.p95.toFixed(1)||'—')+' мс · FPS при движении: '+(g.interactiveRenderedFps?.toFixed(1)||'—')).join('\n\n')||'Нет кадров';panel.hidden=false;copy.textContent='Копировать JSON';button.textContent='Тест FPS / кадра · старт';}};
 }
 
-mp58BenchmarkUI();resetTPose();savePose();poseGround=footLocks.map(f=>f.h.a.now.slice());window.addEventListener('resize',render);window.visualViewport?.addEventListener('resize',render);if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>render());observer.observe(c);}info();draw(true);softTissue.setVisible(showOrgans);if(!mp50Streaming)setTimeout(preloadSdf,0);else mp50SdfQueue.observe()}try{main()}catch(e){document.getElementById('info').textContent='Ошибка рендера: '+e.message};
+mp58BenchmarkUI();resetAPose();savePose();poseGround=footLocks.map(f=>f.h.a.now.slice());window.addEventListener('resize',render);window.visualViewport?.addEventListener('resize',render);if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>render());observer.observe(c);}info();draw(true);softTissue.setVisible(showOrgans);if(!mp50Streaming)setTimeout(preloadSdf,0);else mp50SdfQueue.observe()}try{main()}catch(e){document.getElementById('info').textContent='Ошибка рендера: '+e.message};
