@@ -59,15 +59,18 @@ const AnatomyVesselsV166=(()=>{
  }
  // Draw contiguous ranges as one batch. Closing triangles only span an exposed
  // seam, never the interior of a full network. V161 already has the great vessels.
- function plan(parts,selection,heart){
+ function plan(parts,selection,heart,omit=null){
   const selected=selection.size>0;
-  const include=i=>selected?selection.has(spec.ids[layerIndex(i)]):!(heart&&hidden.has(i));
+  // A replacement exposes the same seam as an isolated filter. Keep the
+  // closing triangles on the retained side, even in a whole-body view.
+  const excluded=i=>omit?.has(spec.ids[layerIndex(i)]);
+  const include=i=>!excluded(i)&&(selected?selection.has(spec.ids[layerIndex(i)]):!(heart&&hidden.has(i)));
   const triangles=new Uint32Array(spec.namedCount);
   let count=0;
   const batches=parts.map(p=>{
    const spans=[],byId=[];let start=0;
    for(const [id,other,n] of p.ranges){
-    if(include(id)&&(other<0||(selected&&!include(other)))){
+    if(include(id)&&(other<0||excluded(other)||(selected&&!include(other)))){
      const prev=spans.at(-1);
      if(prev&&prev[0]+prev[1]===start)prev[1]+=n;
      else spans.push([start,n]);
@@ -131,7 +134,7 @@ const AnatomyVesselsV166=(()=>{
   const wc=gl.getAttribLocation(prog,'vesselWeights'),rgb=gl.getAttribLocation(prog,'fibreCoord');
   if(skin==null||matrix==null||painted==null||wc<0||rgb<0||wc===rgb)return null;
   const banks=spec.parts.map(p=>frames(p.bones,opts));
-  let shown=false,parts=[],pending=null,requests=0,uploads=0,error='',view=null,ids=null,combined=false;
+  let shown=false,parts=[],pending=null,requests=0,uploads=0,error='',view=null,ids=null,combined=false,omitted=null;
   function release(){
    for(const p of parts){
     if(p.vbo)gl.deleteBuffer(p.vbo);
@@ -169,10 +172,10 @@ const AnatomyVesselsV166=(()=>{
     if(shown)render();
    });
   }
-  function draw(selection,heart){
+  function draw(selection,heart,omit=null){
    if(!parts.length)return null;
-   if(!view||ids!==selection||combined!==heart){
-    view=plan(parts,selection,heart);ids=selection;combined=heart;
+   if(!view||ids!==selection||combined!==heart||omitted!==omit){
+    view=plan(parts,selection,heart,omit);omitted=omit;ids=selection;combined=heart;
    }
    let calls=0;
    try{
@@ -211,8 +214,8 @@ const AnatomyVesselsV166=(()=>{
     bend.end();
    }
   }
-  function audit(selection,heart){
-   const selected=plan(parts,selection,heart);
+  function audit(selection,heart,omit=null){
+   const selected=plan(parts,selection,heart,omit);
    const rows=new Map();
    parts.forEach((p,i)=>{
     const groups=selected.batches[i].byId;

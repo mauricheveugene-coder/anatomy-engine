@@ -95,6 +95,7 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
  const colors={artery:[.84,.20,.17],vein:[.20,.40,.77],'pulmonary-artery':[.28,.43,.75],'pulmonary-vein':[.82,.25,.23]};
  function radius(e,t,pulse){const r=e.r0+(e.r1-e.r0)*t;return r*(1+(e.type==='artery'||e.type==='pulmonary-artery'?.035*pulse*Math.sin(Math.PI*t)**2:0));}
  function create(opts){const {gl,bones,center,lumbar,thoracic,anchor,bindOffset,restore,tint,render}=opts,inner=digest.create(opts),net=layout(bones,center,lumbar,thoracic,opts.joints),nodes=Object.fromEntries(Object.entries(net.nodes).map(([id,n])=>[id,{...n,a:anchor(n.bone,n.p),z:n.breath?[anchor(n.bone,[0,0,0]),anchor(n.bone,[0,0,1])]:null}])),parts=net.edges.map(e=>({...e,vbo:null,ebo:null,key:null}));let visible=false,selection=new Set(),uploads=0,drawCalls=0,error='';
+ const regional=typeof AnatomyRegionalV169!=='undefined'?AnatomyRegionalV169:null;
  const hd=typeof AnatomyVesselsV166!=='undefined'?AnatomyVesselsV166.create(opts,net.edges,inner.vesselBend):null;
  const dom=typeof document==='undefined'?null:document,button=opts.vascularButton||dom?.getElementById('vascularLayer'),status=opts.vascularStatus||dom?.getElementById('vascularV80Status');
  function sync(){button?.setAttribute('aria-pressed',String(visible));if(status){status.hidden=!error;status.textContent=error?'V90: '+error:'';}}
@@ -113,13 +114,16 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
   return [0,1,2].map(k=>m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12]);
  }
  function combined(){return !selection.size&&inner.detailedHeartVisible?.();}
- function setVascularVisible(v){visible=!!v;error='';hd?.show(visible);sync();mp26Residency?.observe();render();}if(button){button.disabled=false;button.onclick=()=>setVascularVisible(!visible);}sync();
+ const face=hd&&regional?.face.create(opts,regional.faceItems,inner.vesselBend);
+ function setVascularVisible(v){visible=!!v;error='';hd?.show(visible);face?.show(visible);sync();mp26Residency?.observe();render();}if(button){button.disabled=false;button.onclick=()=>setVascularVisible(!visible);}sync();
  function setVascularSelection(ids,activate=false){selection=new Set(ids);if(activate&&selection.size)setVascularVisible(true);else render();}
  function draw(){inner.draw();drawCalls=0;mp26Residency?.observe();if(!visible)return;const stamp=opts.layerProfiler?.start();try{
- if(hd?.loading())return;
+ if(hd?.loading()||face?.loading())return;
+ if(face?.stats().error&&!error){error='V169 · Сосуды лица не загружены. Включена базовая модель.';sync();}
  if(hd?.ready()){
-  const calls=hd.draw(selection,!!combined());
-  if(calls!==null){drawCalls=calls;return;}
+  const facial=face?.draw(selection,false);
+  const calls=hd.draw(selection,!!combined(),facial!=null?regional.replaced:null);
+  if(calls!==null){drawCalls=calls+(facial||0);return;}
  }
  const breath=inner.getBreath(),pulse=inner.getPulse(),posed=Object.fromEntries(Object.entries(nodes).map(([id,n])=>[id,n.z?add(n.a.now,mul(sub(n.z[1].now,n.z[0].now),-n.breath*breath)):n.a.now.slice()]));
  const matrix=combined()?inner.heartPose():null;
@@ -132,14 +136,22 @@ const AnatomyVascularV90=(function vascularV80(base,thor,digest){
   }
   const arterial=p.type==='artery'||p.type==='pulmonary-artery',phase=arterial?(p.peripheral?Math.round(pulse*5)/5:pulse):0,key=points.flat().join(',')+'|'+phase;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.deferTube==='function'&&AnatomyRenderer.deferTube(gl,p,key,points,t=>radius(p,t,phase),p.segments,12,digest.tubeBounds,()=>digest.tube(points,t=>radius(p,t,phase),p.segments,12)))continue;p.deferredGeometry=null;if(key!==p.key){p.geometry=digest.tube(points,t=>radius(p,t,phase),p.segments,12);p.key=key;p.dirty=true;}const m=p.geometry;if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.geometryVisible==='function'&&!AnatomyRenderer.geometryVisible(gl,m))continue;if(!p.vbo){p.dirty=true;p.vbo=gl.createBuffer();p.ebo=gl.createBuffer();if(!p.vbo||!p.ebo)throw Error('WebGL buffers');gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.tri,gl.STATIC_DRAW);}gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);if(p.dirty){if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.uploadOrganPacked==='function')AnatomyRenderer.uploadOrganPacked(gl,m);else{const out=new Float32Array(m.vertices.length*6);for(let i=0;i<m.vertices.length;i++){out.set(m.vertices[i],i*6);out.set(m.normals[i],i*6+3);}gl.bufferData(gl.ARRAY_BUFFER,out,gl.DYNAMIC_DRAW);}p.dirty=false;uploads++;}bindOffset(0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ebo);gl.uniform3fv(tint,colors[p.type]);if(typeof AnatomyRenderer!=='undefined'&&typeof AnatomyRenderer.drawGeometryRanges==='function')drawCalls+=AnatomyRenderer.drawGeometryRanges(gl,m);else{gl.drawElements(gl.TRIANGLES,m.tri.length,gl.UNSIGNED_SHORT,0);drawCalls++;}}}catch(e){error=String(e.message||e);visible=false;sync();}finally{try{restore();}finally{opts.layerProfiler?.finish('layer:vascular',stamp);}}}
  function diagnostics(){
-  const v166=hd?.stats();
-  if(v166?.loaded)return {...inner.diagnostics(),vascular:{visible,uploads:uploads+v166.uploads,drawCalls,error,v166,
+  const v166=hd?.stats(),v169=face?.stats();
+  if(v166?.loaded&&v169?.loaded){
+   const keep=parts.map((p,i)=>({id:p.id,type:p.type,route:p.route,deferred:false,triangles:hd.triangles(i),endpoints:null})).filter(p=>!regional.replaced.has(p.id));
+   const added=regional.faceItems.map((p,i)=>({...p,deferred:false,triangles:face.triangles(i),endpoints:null}));
+   return {...inner.diagnostics(),vascular:{visible,uploads:uploads+v166.uploads+v169.uploads,drawCalls,error,v166,v169,
+    memory:mp26Residency?.stats()||null,parts:keep.concat(added),registration:'V166 + V169 facial branches, skull and mandible frames'}};
+  }
+  if(v166?.loaded)return {...inner.diagnostics(),vascular:{visible,uploads:uploads+v166.uploads,drawCalls,error,v166,v169,
    memory:mp26Residency?.stats()||null,parts:parts.map((p,i)=>({id:p.id,type:p.type,route:p.route,deferred:false,triangles:hd.triangles(i),endpoints:null})),
    registration:'V166 exterior surfaces, shared torso bend, regional bone attachments; contacts provisional'}};
-  return {...inner.diagnostics(),vascular:{visible,uploads,drawCalls,error,v166,memory:mp26Residency?.stats()||null,parts:parts.map(p=>({id:p.id,type:p.type,route:p.route,deferred:!!p.deferredGeometry,triangles:p.geometry?.tri.length/3||0,endpoints:p.geometry?[p.geometry.centers[0],p.geometry.centers.at(-1)]:null})),registration:'procedural central/peripheral tubes, bone and joint bridge anchors; no verified tissue collisions, fused lumens or hemodynamics'}};}
+  return {...inner.diagnostics(),vascular:{visible,uploads,drawCalls,error,v166,v169,memory:mp26Residency?.stats()||null,parts:parts.map(p=>({id:p.id,type:p.type,route:p.route,deferred:!!p.deferredGeometry,triangles:p.geometry?.tri.length/3||0,endpoints:p.geometry?[p.geometry.centers[0],p.geometry.centers.at(-1)]:null})),registration:'procedural central/peripheral tubes, bone and joint bridge anchors; no verified tissue collisions, fused lumens or hemodynamics'}};}
  function auditBounds(){
  if(visible&&hd?.ready()&&typeof anatomyAuditBoundsV110==='function'){
-  const surfaces=hd.audit(selection,!!combined());
+  const active=face?.ready();
+  const surfaces=hd.audit(selection,!!combined(),active?regional.replaced:null);
+  if(active)surfaces.push(...face.audit(selection,false));
   return [...(inner.auditBounds?.()||[]),...anatomyAuditBoundsV110(surfaces,true,selection,'vascular')];
  }
  const shown=combined()?parts.filter(p=>!proximal.has(p.id)):parts;if(visible)for(const p of shown)if(!selection.size||selection.has(p.id))p.deferredGeometry?.();return [...(inner.auditBounds?.()||[]),...(typeof anatomyAuditBoundsV110==='function'?anatomyAuditBoundsV110(shown,visible,selection,'vascular'):[])];}
