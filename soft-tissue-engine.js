@@ -5,6 +5,35 @@ const AnatomySoftTissue=(()=>{
  function boundedGaze(yaw,pitch){if(!Number.isFinite(yaw)||!Number.isFinite(pitch))return null;const k=15/Math.max(15,Math.hypot(yaw,pitch));return {yaw:yaw*k,pitch:pitch*k};}
  function rotateGaze(p,g){const a=g.yaw*Math.PI/180,b=g.pitch*Math.PI/180,c=Math.cos(a),s=Math.sin(a),C=Math.cos(b),S=Math.sin(b),x=p[0]*c-p[1]*s,y=p[0]*s+p[1]*c;return [x,y*C+p[2]*S,-y*S+p[2]*C];}
  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+ // V168. Independent orbital paths in native skull coordinates. The anterior
+ // disc follows gaze, while the canal and the attachment to the chiasm are fixed.
+ const opticPaths=[[[-27.47,-140.923,1517.085],[-25.942,-138.295,1518.645],[-24.43,-135.646,1520.216],[-22.99,-133.028,1521.793],[-21.573,-130.46,1523.416],[-20.17,-127.951,1525.044],[-18.935,-125.538,1526.468],[-18.063,-123.154,1527.415],[-17.952,-120.709,1527.369],[-18.194,-117.979,1526.486],[-17.541,-115.12,1526.096],[-16.09,-112.496,1526.355],[-13.948,-110.231,1527.472],[-11.395,-108.25,1529.352],[-8.638,-106.463,1531.847],[-5.771,-104.722,1534.711],[-2.85,-103.0,1537.75]],[[26.158,-140.974,1517.071],[24.784,-138.383,1518.576],[23.367,-135.81,1520.106],[21.915,-133.255,1521.651],[20.43,-130.737,1523.234],[18.938,-128.256,1524.826],[17.603,-125.803,1526.223],[16.632,-123.361,1527.145],[16.318,-120.898,1527.183],[16.634,-118.3,1526.237],[16.143,-115.529,1525.801],[14.736,-112.971,1526.144],[12.648,-110.686,1527.338],[10.117,-108.688,1529.326],[7.342,-106.797,1531.856],[4.464,-104.907,1534.723],[1.55,-103.0,1537.75]]];
+ function opticMesh(side){
+  const k=side==='right'?0:1,path=opticPaths[k],center=eyeCenters[k];
+  const rows=(path.length-1)*4,N=28,v=[],tri=[];
+  const point=t=>{
+   t=Math.max(0,Math.min(rows,t))/4;
+   const i=Math.min(path.length-2,Math.floor(t)),u=t-i;
+   const a=path[Math.max(0,i-1)],b=path[i],c=path[i+1],d=path[Math.min(path.length-1,i+2)];
+   return b.map((q,j)=>q+.5*u*(c[j]-a[j]+u*(2*a[j]-5*q+4*c[j]-d[j]+u*(3*(q-c[j])+d[j]-a[j]))));
+  };
+  const emit=q=>v.push(q[0]-center[0],q[2]-center[2],center[1]-q[1]);
+  for(let i=0;i<=rows;i++){
+   const p=point(i),l=point(i-.1),h=point(i+.1),d=h.map((x,j)=>x-l[j]);
+   const len=Math.hypot(...d),[dx,dy,dz]=d.map(x=>x/len),a=Math.hypot(dx,dy);
+   const r=1.22+.42*(1-smooth(i/25))+.44*smooth((i-48)/16);
+   for(let j=0;j<N;j++){
+    const u=r*Math.cos(2*Math.PI*j/N),w=r*Math.sin(2*Math.PI*j/N);
+    emit([p[0]+(dy*u+dx*dz*w)/a,p[1]+(-dx*u+dy*dz*w)/a,p[2]-a*w]);
+    if(i){const o=(i-1)*N+j,b=(i-1)*N+(j+1)%N;tri.push(o,b,o+N,b,b+N,o+N);}
+   }
+  }
+  for(const end of [0,rows]){
+   const index=v.length/3;emit(point(end));
+   for(let j=0;j<N;j++){const a=end*N+j,b=end*N+(j+1)%N;tri.push(index,end?a:b,end?b:a);}
+  }
+  return {id:side+'-optic-nerve',role:'optic-nerve',v,tri};
+ }
  function nerveWeight(z){return smooth((z+22)/10);}
 
 
@@ -181,7 +210,10 @@ const AnatomySoftTissue=(()=>{
    if(kind==4){c=vec3(.035,.029,.026);light=1.;}
    if(kind==6)c*=.97+.03*sin(qLocal.x*2.+qLocal.z*.8);
    gl_FragColor=vec4(c*light,alpha);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));program=p;}
-  function load(){if(eyes.length||loading)return loading;error='';loading=fetch('./eye-data-v01.json').then(r=>{if(!r.ok)throw Error('Eye data '+r.status);return r.json();}).then(d=>{if(d.units!=='mm'||d.meshes?.length!==12)throw Error('Eye inventory');const built=d.meshes.map(m=>setup(m,headFrame,eyeCenters[m.id.startsWith('right-')?0:1],true));eyes=built;}).catch(e=>{error=String(e.message||e);}).finally(()=>{loading=null;ui();render();});ui();return loading;}
+  function load(){if(eyes.length||loading)return loading;error='';loading=fetch('./eye-data-v01.json').then(r=>{if(!r.ok)throw Error('Eye data '+r.status);return r.json();}).then(d=>{if(d.units!=='mm'||d.meshes?.length!==12)throw Error('Eye inventory');const built=d.meshes.map(m=>{
+    const right=m.id.startsWith('right-');
+    return setup(m.role==='optic-nerve'?opticMesh(right?'right':'left'):m,headFrame,eyeCenters[right?0:1],true);
+   });eyes=built;}).catch(e=>{error=String(e.message||e);}).finally(()=>{loading=null;ui();render();});ui();return loading;}
   function ui(){if(status){status.hidden=!error;status.textContent=error?'Глаза: '+error:'';}}
   function setVisible(v){showEyes=!!v;if(showEyes)load();render();}function setNervesVisible(v){showNerves=!!v;if(showNerves)load();render();}function setSelection(kind,ids){const set=kind==='nerve'?nerveSelection:eyeSelection;set.clear();for(const id of ids)set.add(id);render();}function isVisible(m){const side=m.id.startsWith('right-')?'right':'left';return m.role==='optic-nerve'?showNerves&&(!nerveSelection.size||nerveSelection.has(side)):showEyes&&(!eyeSelection.size||eyeSelection.has(side));}
   function setGaze(yaw,pitch){const g=boundedGaze(yaw,pitch);if(!g)return false;if(g.yaw!==gaze.yaw||g.pitch!==gaze.pitch){gaze=g;gazeRevision++;render();}return true;}function getGaze(){return {...gaze,revision:gazeRevision};}
@@ -211,5 +243,5 @@ const AnatomySoftTissue=(()=>{
   function diagnostics(){return {visible:showEyes,nervesVisible:showNerves,visibleMeshes:eyes.filter(isVisible).map(m=>m.id),loading:!!loading,loaded:eyes.length===12,error,meshes:eyes.map(m=>m.id),eyeUploads,eyeDraws,cartUploads,cartDraws,larynx:cart.map(m=>m.id),vocalFolds:folds.map(m=>m.id),epiglotticLigaments:ligamentReport,larynxMotion:swallowState(),eyeCenters:eyeCenters.map(c=>c.slice()),gaze:getGaze(),lids:getLids(),registration:'V24 volume-preserving epiglottic attachment bands and V22 flexion; no clinical airway seal or flow calibration'};}
   return {load,setVisible,setNervesVisible,setSelection,drawEyes,drawLarynx,larynxDemand,diagnostics,setGaze,getGaze,setLids,getLids};
  }
- return {create,larynx,check,larynxState,swallowPhase,foldMesh,epiglotticLigaments,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
+ return {create,opticMesh,larynx,check,larynxState,swallowPhase,foldMesh,epiglotticLigaments,cartilagePose,lidMesh,lidEdge,blinkEnvelope,boundedGaze,rotateGaze,nerveWeight,eyeCenter:side=>eyeCenters[side==='left'?1:0].slice()};
 })();

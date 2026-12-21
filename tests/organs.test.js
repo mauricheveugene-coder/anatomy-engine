@@ -19,3 +19,4 @@ require('node:child_process').execFileSync(process.execPath,[path.join(__dirname
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'organ-bend-v165.test.cjs')],{cwd:root,stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'vessels-v166.test.cjs')],{cwd:root,stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'nerves-v167.test.cjs')],{cwd:root,stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'brain-v168.test.cjs')],{cwd:root,stdio:'inherit'});
