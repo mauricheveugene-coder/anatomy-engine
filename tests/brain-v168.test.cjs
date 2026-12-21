@@ -31,16 +31,26 @@ for(const [,,,hi,start,len] of bones){
   }
  }
 }
-for(const [i,p] of parts.entries()){
+// The backup must follow the same cavity and connect to the same endpoints,
+// even if the device has never fetched the detailed meshes.
+const backup=spec.ids.map(id=>{
+ const g=net.brainMesh(id),rest=new Float32Array(6*g.vertices.length);
+ for(const [i,v] of g.vertices.entries()){
+  rest.set(v,6*i);rest.set(g.normals[i],6*i+3);
+ }
+ return {rest,tri:g.tri,n:g.vertices.length};
+});
+for(const [index,p] of [...parts,...backup].entries()){
+ const i=index%parts.length,full=index<parts.length;
  const {rest:r,tri:t,n,bytes}=p;
- assert.deepEqual(p.bones,[46]);
- assert.equal(brain.plan(parts,new Set([spec.ids[i]]),false).count,t.length/3);
+ if(full)assert.deepEqual(p.bones,[46]);
+ if(full)assert.equal(brain.plan(parts,new Set([spec.ids[i]]),false).count,t.length/3);
  assert(r.every(Number.isFinite));
  assert(t.every(j=>j<n));
  let front=Infinity,back=-Infinity;
  for(let j=0;j<n;j++){
   const k=j*6,w=n*27+j*4;
-  assert(bytes[w]===255&&!bytes[w+1]&&!bytes[w+2]&&!bytes[w+3]);
+  if(full)assert(bytes[w]===255&&!bytes[w+1]&&!bytes[w+2]&&!bytes[w+3]);
   assert(Math.abs(Math.hypot(r[k+3],r[k+4],r[k+5])-1)<1e-5);
   assert(!bone.has(cell(r[k],r[k+1],r[k+2])),spec.ids[i]+' overlaps bone');
   front=Math.min(front,r[k+1]);back=Math.max(back,r[k+1]);
@@ -53,6 +63,7 @@ for(const [i,p] of parts.entries()){
   edges.set(id,1);
  }
  for(const id of edges.keys())assert(edges.has((id%65536)*65536+Math.floor(id/65536)));
+ if(!full)continue;
  // Exercise the same rigid weights used by the shader, independent of torso bend.
  for(const angle of [-Math.PI/4,Math.PI/4]){
   const c=Math.cos(angle),s=Math.sin(angle),m=new Float32Array(64);
@@ -66,8 +77,7 @@ for(const [i,p] of parts.entries()){
  }
 }
 // A ray from each connection cap must start inside the closed stem/chiasm.
-function insideStem([x,y,z]){
- const {rest:r,tri:t}=parts[3];
+function insideStem([x,y,z],{rest:r,tri:t}){
  let hits=0;
  for(let i=0;i<t.length;i+=3){
   const a=6*t[i],b=6*t[i+1],c=6*t[i+2];
@@ -87,11 +97,13 @@ cord.batches.forEach(({spans},i)=>{
   const j=tri[k]*6;if(rest[j+2]>top[2])top=rest.slice(j,j+3);
  }
 });
-assert(insideStem(top),'medullary junction');
-for(const side of ['left','right']){
- const m=eye.opticMesh(side),c=eye.eyeCenter(side),[x,y,z]=m.v.slice(-3);
- assert.equal(eye.nerveWeight(z),0);
- assert(eye.check(m).volume>0);
- assert(insideStem([c[0]+x,c[1]-z,c[2]+y]),side+' optic junction');
+for(const stem of [parts[3],backup[3]]){
+ assert(insideStem(top,stem),'medullary junction');
+ for(const side of ['left','right']){
+  const m=eye.opticMesh(side),c=eye.eyeCenter(side),[x,y,z]=m.v.slice(-3);
+  assert.equal(eye.nerveWeight(z),0);
+  assert(eye.check(m).volume>0);
+  assert(insideStem([c[0]+x,c[1]-z,c[2]+y],stem),side+' optic junction');
+ }
 }
-console.log('PASS V168: cranial surface samples, 4 closed meshes, rigid ±45° rotations, cord and both optic junctions');
+console.log('PASS V168: cranial surface samples, 4 detailed and 4 fallback meshes, rigid ±45° rotations, cord and both optic junctions');
